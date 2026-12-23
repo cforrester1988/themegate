@@ -1,0 +1,25 @@
+# Shopify's tests that the engine doesn't pass, as: file and name | reason
+
+basics/error-handling.yml unknown_filter_strict_in_liquid_ruby | an unknown filter is an error in gate, where the gem passes its input through
+basics/filter-chains.yml chain_nested_objects | an unknown filter is an error in gate, where the gem passes its input through
+basics/security.yml security_unknown_filter_not_executed | an unknown filter is an error in gate, where the gem passes its input through
+basics/security.yml security_unknown_send_filter_not_executed | an unknown filter is an error in gate, where the gem passes its input through
+liquid_ruby/blank_body_error_handling.yml assign_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/blank_body_error_handling.yml blank_for_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/blank_body_error_handling.yml blank_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/blank_body_error_handling.yml blank_unless_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/blank_body_error_handling.yml capture_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/blank_body_error_handling.yml comment_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/blank_body_error_handling.yml whitespace_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
+liquid_ruby/filesystem.yml fs_dotdot_does_not_match_normalized | only the wording: gate gives the line too, and a snippet's path in the theme
+liquid_ruby/filesystem.yml fs_not_found_empty_filesystem | only the wording: gate gives the line too, and a snippet's path in the theme
+liquid_ruby/filesystem.yml fs_not_found_inline | only the wording: gate gives the line too, and a snippet's path in the theme
+liquid_ruby/filesystem.yml fs_not_found_render_inline | only the wording: gate gives the line too, and a snippet's path in the theme
+liquid_ruby/filesystem.yml fs_self_recursive_nesting_too_deep | only the wording: gate gives the line too, and a snippet's path in the theme
+liquid_ruby/filter_argument_semantics.yml unknown_filter_in_chain_passes_through | an unknown filter is an error in gate, where the gem passes its input through
+liquid_ruby/filter_argument_semantics.yml unknown_filter_on_number_returns_input | an unknown filter is an error in gate, where the gem passes its input through
+liquid_ruby/filter_argument_semantics.yml unknown_filter_returns_input_unchanged | an unknown filter is an error in gate, where the gem passes its input through
+liquid_ruby/specs.yml FiltersTest#test_nonexistent_filter_is_ignored_1c234de5 | an unknown filter is an error in gate, where the gem passes its input through
+liquid_ruby/specs.yml StandardFiltersTest#test_cannot_access_private_methods_206e696a | an unknown filter is an error in gate, where the gem passes its input through
+liquid_ruby/standard_filters.yml StandardFilterTest#test_slice_9ae49561 | the data has a number of 65 bits, which gate reads as a decimal
+liquid_ruby/standard_filters.yml StandardFilterTest#test_slice_c717f177 | the data has a number of 65 bits, which gate reads as a decimal

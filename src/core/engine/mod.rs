@@ -9,6 +9,8 @@ mod run;
 mod system_calls;
 
 #[cfg(test)]
+mod shopify_specs;
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
