@@ -11,7 +11,7 @@ What each check reports, what it leaves alone, and how it treats what it can't k
 
 | Check | Severity | On by default | Plan |
 | --- | --- | --- | --- |
-| `UndefinedSetting` | error | yes | [undefined-settings](../undefined-settings.md) |
+| `UndefinedSetting` | error | yes | [undefined-settings](../undefined-settings.done.md) |
 | `UnknownProperty` | warning | no, until it passes its precision test | [object-properties](../object-properties.md) |
 | `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.md) |
 | `UndefinedMetaobject` | warning | no | [metaobject-definitions](../metaobject-definitions.md) |

@@ -38,7 +38,7 @@ Formatting, editor language servers, `theme dev`, `push` and `pull`, local store
 | Skeleton | set by [object-properties](../object-properties.md) | not measured |
 | The private theme in `.agents/local.md` | named there | named there |
 
-The 26 known cases are described in [research/corpus/types.md](../../../research/corpus/types.md). The full list of files and lines is written down as test data by [undefined-settings](../undefined-settings.md).
+The 26 known cases are described in [research/corpus/types.md](../../../research/corpus/types.md). The full list of files and lines is written down as test data by [undefined-settings](../undefined-settings.done.md).
 
 ## Speed
 

@@ -1,6 +1,6 @@
 # Undefined settings (roadmap 3)
 
-Status: in review
+Status: done, merged in 0e84b30
 Repository: themegate · Branch: `feature/undefined-settings` from `main`
 Verified against: `theme-check` 0.2.0; the probe in `research/prototype/native-check/`; a text search of the private theme, 2026-12-23
 Specs: checks.md (CK1 to CK11), findings.md (FN5, FN8, FN24 to FN26)

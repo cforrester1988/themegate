@@ -67,4 +67,4 @@ Not reviewed.
 
 ## References
 - https://shopify.dev/docs/storefronts/themes/store/success/updates says a changed ID "should be avoided".
-- The settings model and the rules for which reads can be decided come from [undefined-settings](undefined-settings.md).
+- The settings model and the rules for which reads can be decided come from [undefined-settings](undefined-settings.done.md).

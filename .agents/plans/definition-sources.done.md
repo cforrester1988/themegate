@@ -48,7 +48,7 @@ Step 3 and A3 need a saved result, so they wait for the user, who runs the comma
 - The project's check command, the reference-theme test and the parity script pass.
 
 ## Steps
-1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.md).
+1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.done.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.md).
 2. The query and import (R2, R3, R8, A1, A2, A6).
 3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format and what a failure looks like, whether the list queries leave out definitions that other apps own, and whether Shopify gives a repeated page the same cursors, which joining the pages relies on (R2, R3, R6, A3). All of these are unverified.
 
