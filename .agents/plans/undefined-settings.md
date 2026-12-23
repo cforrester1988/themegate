@@ -73,7 +73,7 @@ All steps are built.
 - A3 to A10, A13: tests in `src/check/undefined_setting.rs` and `similar_name.rs`. A11, A14: `tests/own_checks.rs`, and a run of Shopify's CLI 5.2.4 with an `UndefinedSetting` block, which gave its usual findings and code.
 - A4: also with the argument in a tag that Shopify's parser leaves as text, in a tag it doesn't know, and in an inline `{% snippet %}`.
 - A13: a separate scan of the text finds no read that gate misses, on all three themes. What gate has beyond it are settings under another name, such as `block_settings`. Tests cover those as well.
-- A12: Horizon 0.61 to 0.64 s and 89 MB, Dawn 0.38 to 0.41 s and 77 MB, the private theme 0.62 to 0.64 s and 95 MB.
+- A12: Horizon 0.79 to 0.81 s and 88 MB, Dawn 0.49 to 0.58 s and 78 MB, the private theme 0.76 to 0.91 s and 95 MB, on a busy machine. Run in turns with the build from before the review's fixes, there was no difference.
 - Why reads are unchecked: nearly always (485, 189 and 523) the settings come from the file that renders the snippet, or belong to something else, such as a color scheme. Static blocks cost no read on any of the three. The rest is `section.settings` outside a section, and names in a variable.
 
 Calls made by the implementer:
