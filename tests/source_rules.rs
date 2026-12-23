@@ -28,11 +28,16 @@ fn code_follows_the_architecture_rules() {
     add_rust_files(Path::new("tests"), &mut files);
 
     let mut problems = Vec::new();
+    let mut unsafe_lines = 0;
     for file in files {
         let source = fs::read_to_string(&file).unwrap();
         for (index, line) in source.lines().enumerate() {
             if line.trim_start().starts_with("//") {
                 continue;
+            }
+            // The lint's own name is `unsafe_code`.
+            if file.starts_with("src") && line.replace("unsafe_code", "").contains("unsafe") {
+                unsafe_lines += 1;
             }
             if let Some(problem) = problem_in(line, &file, &modules) {
                 problems.push(format!("{}:{}: {problem}", file.display(), index + 1));
@@ -45,6 +50,7 @@ fn code_follows_the_architecture_rules() {
         "See AR1, AR2, CR4 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
         problems.join("\n")
     );
+    assert_eq!(unsafe_lines, 1, "only one call may be unsafe, see CR4");
 }
 
 /// Every folder in src is a module, except the core.
