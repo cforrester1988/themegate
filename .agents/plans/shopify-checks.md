@@ -22,17 +22,17 @@ Integrate: automatically, once the checks and review pass
 - R9 Crash: a panic inside Shopify's library ends with code 2 and a plain message, not a stack trace.
 
 ## Acceptance criteria
-- [ ] A1 Parity (R1, R2, R8): no differences on Horizon, Dawn and the private theme with the same CLI, object list and config. Shown by: the parity script's output for each. A difference caused by the crate being older than the CLI may stay if it's listed with its upstream changelog entry.
-- [ ] A2 Parity can fail (R8): changing one line in the output makes the script report it. Shown by: trying it once.
-- [ ] A3 Accents and emoji (R3): a finding after `é` and after an emoji on the same line has the column VS Code shows. Shown by: a test.
-- [ ] A4 Exit codes (R4): a clean theme gives 0; one with only warnings gives 0, and 1 with `--fail-level warning`; one with an error gives 1. Shown by: tests.
-- [ ] A5 Wrong places (R5): an empty folder, a missing path and an app project each give code 2 and their own message. Shown by: tests.
-- [ ] A6 Config cases (R6): no file, a file with `extends` and `ignore`, invalid YAML, and one with `require`. Shown by: tests.
-- [ ] A7 Crash (R9): a panic forced inside the call gives code 2. Shown by: a test.
-- [ ] A8 Speed: Horizon and the private theme stay within the overview's limits, after one run to fill the object list. Shown by: three timed runs each, with memory.
-- [ ] A9 Nothing written (R1): checking a theme leaves it unchanged. Shown by: `git status` on the reference themes after a run.
+- [x] A1 Parity (R1, R2, R8): no differences on Horizon, Dawn and the private theme with the same CLI, object list and config. Shown by: the parity script's output for each. A difference caused by the crate being older than the CLI may stay if it's listed with its upstream changelog entry.
+- [x] A2 Parity can fail (R8): changing one line in the output makes the script report it. Shown by: trying it once.
+- [x] A3 Accents and emoji (R3): a finding after `é` and after an emoji on the same line has the column VS Code shows. Shown by: a test.
+- [x] A4 Exit codes (R4): a clean theme gives 0; one with only warnings gives 0, and 1 with `--fail-level warning`; one with an error gives 1. Shown by: tests.
+- [x] A5 Wrong places (R5): an empty folder, a missing path and an app project each give code 2 and their own message. Shown by: tests.
+- [x] A6 Config cases (R6): no file, a file with `extends` and `ignore`, invalid YAML, and one with `require`. Shown by: tests.
+- [x] A7 Crash (R9): a panic forced inside the call gives code 2. Shown by: a test.
+- [x] A8 Speed: Horizon and the private theme stay within the overview's limits, after one run to fill the object list. Shown by: three timed runs each, with memory.
+- [x] A9 Nothing written (R1): checking a theme leaves it unchanged. Shown by: `git status` on the reference themes after a run.
 - [ ] A11 CI and the fixed list (R10): the job passes, and Shopify's real shared copy is unchanged after the same test on a developer's machine. Shown by: the run, and the folder's content before and after.
-- [ ] A10 Download script (R7): a second run downloads nothing, a different commit in the folder is an error, and Git ignores the folder. Shown by: running it twice, once with a changed checkout.
+- [x] A10 Download script (R7): a second run downloads nothing, a different commit in the folder is an error, and Git ignores the folder. Shown by: running it twice, once with a changed checkout.
 
 ## Out of scope
 - Our own checks, JSON, GitHub output, runs without a network and the baseline: the next three items.
@@ -64,6 +64,7 @@ The private theme is read-only, by the path in `.agents/local.md`. Its results s
 All steps are built. The CI job hasn't run, because the branch isn't pushed (A11).
 
 Calls made by the implementer:
+- The adapter calls `theme_check_run`, the internal function behind the library's `check`. It does the same run and also tells which `root` the config and the files it extends lead to (D11). It gives positions in UTF-16 units already, so nothing is converted from bytes any more, only counted from 1.
 - `gate` counts a folder as a theme when it has `config`, `layout` and `templates`, the same three that Shopify's CLI looks for.
 - The first line of a finding is `path:line:column: severity[Check]: message`. The parity script and the reference test read that line, so a change to it means a change there.
 - The recorded findings also hold the severity, which P3 doesn't name. Without it CI wouldn't notice a wrong one.
@@ -75,12 +76,30 @@ Calls made by the implementer:
 
 Known limits:
 - A JSON file with about 10,000 brackets inside each other overflows the stack in Shopify's library (5,000 is fine). That isn't a panic, so it can't be caught, and the run ends with code 134. Shopify's CLI survives the same file.
-- `root` is read from the theme's own config. If only a file it extends sets `root`, `gate` looks for the theme in the wrong folder and says it found none.
+- A byte order mark at the start of `.theme-check.yml` is refused. In a file it extends, the library ignores the first setting without a word, and `gate` doesn't notice.
+- The library downloads the object list with `curl` and no time limit, so a network that stalls holds up the run.
+- With `require` and a closed standard error, the library can't print its own line and panics, so the run ends with code 2.
 - With `require`, Shopify's library prints its own line about custom checks below ours.
 - With a new home folder, Shopify's CLI replaces its own global install by a newer version. The parity script prevents that with `CI=1`; a run by hand has to do the same.
 
 ## Review
-Not reviewed.
+One round on 9d4b00c, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. No criterion failed. The fixes below haven't been reviewed again.
+
+A1 to A10 as the verifier found them on 9d4b00c:
+- A1: no differences on Horizon, Dawn and the private theme, also by a second comparison script of the verifier's own, and on about 45 small themes.
+- A2: 16 ways of breaking the comparison were all caught.
+- A3 to A7, A9 and A10 passed.
+- A8: Horizon 0.54 to 0.58 s and 88 MB, Dawn 0.35 to 0.37 s and 77 MB, the private theme 0.55 to 0.56 s and 95 MB.
+
+Fixed:
+- `root` was read only from the theme's own config. It's now also followed from a file that one extends, and an absolute `root` is an error that names the config.
+- A byte order mark in `.theme-check.yml` made the library drop the first setting in silence.
+- `gate` panicked with code 101 when nobody read its messages, and reported an error when nobody read its output, as in `gate check | head`.
+- No test tied a crash in the library to code 2.
+- The end of a finding past the end of the file was shown at column 1.
+- The parity script listed everything twice for a theme with a `root`, and could run an old build when `CARGO_TARGET_DIR` was set.
+- The project and adapter folders imported each other, and the adapter returned a finished report instead of findings and files.
+- Five places that had to be read twice.
 
 ## References
 - `research/prototype/native-check/main.rs` calls the same library.
