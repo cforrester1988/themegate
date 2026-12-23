@@ -17,34 +17,31 @@ pub enum Joined {
     },
 }
 
-/// The pages can come in any order.
+/// The pages can come in any order, and the same page can come twice: every run of the query
+/// repeats the first page of the lists that were already finished.
 pub fn join(pages: &[Connection]) -> Result<Joined, Error> {
-    let first = pages.iter().find(|page| !page.page_info.has_previous_page);
-    let Some(mut page) = first else {
+    let mut unused: Vec<Connection> = Vec::new();
+    for page in pages {
+        if !unused.contains(page) {
+            unused.push(page.clone());
+        }
+    }
+
+    let Some(mut current) = take_page(&mut unused, None)? else {
         return Ok(Joined::Missing { after: None });
     };
-
     let mut nodes: Vec<Node> = Vec::new();
-    for edge in &page.edges {
+    for edge in &current.edges {
         nodes.push(edge.node.clone());
     }
-    // Each round adds one page, so more rounds than pages means they go in a circle.
-    for _ in pages {
-        if !page.page_info.has_next_page {
-            return Ok(Joined::Complete(nodes));
-        }
-        let [.., before_last, last] = page.edges.as_slice() else {
+    while current.page_info.has_next_page {
+        let [.., before_last, last] = current.edges.as_slice() else {
             return Err(Error::new(
                 "A page holds fewer than two definitions, so the next one can't be matched to it. \
                  Save the pages again with a pageSize of at least 2",
             ));
         };
-        let next = pages.iter().find(|page| {
-            let first = page.edges.first();
-            page.page_info.has_previous_page
-                && first.is_some_and(|edge| edge.node.id == last.node.id)
-        });
-        let Some(next) = next else {
+        let Some(next) = take_page(&mut unused, Some(&last.node.id))? else {
             return Ok(Joined::Missing {
                 after: Some(before_last.cursor.clone()),
             });
@@ -52,11 +49,44 @@ pub fn join(pages: &[Connection]) -> Result<Joined, Error> {
         for edge in next.edges.iter().skip(1) {
             nodes.push(edge.node.clone());
         }
-        page = next;
+        current = next;
     }
-    Err(Error::new(
-        "The saved pages don't follow each other. Save them again, starting with the first",
-    ))
+
+    // A page that fits nowhere comes from another time, and so might the ones that did fit.
+    if !unused.is_empty() {
+        return Err(mixed_results());
+    }
+    Ok(Joined::Complete(nodes))
+}
+
+/// Takes out the page that starts with this definition or, without one, the first page.
+/// Two different pages for one place are an older and a newer result, and nothing says which.
+fn take_page(
+    unused: &mut Vec<Connection>,
+    starts_with: Option<&str>,
+) -> Result<Option<Connection>, Error> {
+    let mut found = None;
+    for (index, page) in unused.iter().enumerate() {
+        let first_id = page.edges.first().map(|edge| edge.node.id.as_str());
+        let fits = match starts_with {
+            Some(id) => page.page_info.has_previous_page && first_id == Some(id),
+            None => !page.page_info.has_previous_page,
+        };
+        if fits && found.is_some() {
+            return Err(mixed_results());
+        }
+        if fits {
+            found = Some(index);
+        }
+    }
+    Ok(found.map(|index| unused.remove(index)))
+}
+
+fn mixed_results() -> Error {
+    Error::new(
+        "The files hold results from different times, which don't fit together. Delete the old \
+         results and save them again, starting with the first page",
+    )
 }
 
 #[cfg(test)]
@@ -99,6 +129,31 @@ mod tests {
                 panic!("complete without the page after {expected:?}");
             };
             assert_eq!(after.as_deref(), expected);
+        }
+    }
+
+    /// The same page after its last definition was replaced in the store.
+    fn changed(mut page: Connection) -> Connection {
+        page.edges.last_mut().unwrap().node.id = "8".to_string();
+        page
+    }
+
+    #[test]
+    fn results_from_different_times_are_refused_in_any_order() {
+        let cases = [
+            // Two complete results.
+            vec![page(1, 7), changed(page(1, 7))],
+            // An old and a new second page.
+            vec![page(1, 4), page(4, 7), changed(page(4, 7))],
+            // An old page that nothing leads to.
+            vec![page(1, 7), page(3, 7)],
+        ];
+        for mut pages in cases {
+            for _ in 0..2 {
+                let message = join(&pages).unwrap_err().to_string();
+                assert!(message.contains("Delete the old results"), "{message}");
+                pages.reverse();
+            }
         }
     }
 }

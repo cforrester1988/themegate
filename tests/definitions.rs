@@ -57,11 +57,44 @@ fn importing_twice_gives_the_expected_file_both_times() {
     }
 }
 
+/// Without these, a missing page or a missing rule would go unnoticed.
+#[test]
+fn the_query_asks_for_pages_and_rules() {
+    let output = Command::new(env!("CARGO_BIN_EXE_gate"))
+        .args(["definitions", "query"])
+        .output()
+        .unwrap();
+
+    let query = String::from_utf8(output.stdout).unwrap();
+    // Once for metafields and once for metaobjects.
+    for part in [
+        "pageInfo { hasPreviousPage hasNextPage }",
+        "validations { name value }",
+    ] {
+        assert_eq!(query.matches(part).count(), 2, "{part}");
+    }
+}
+
+#[test]
+fn a_failed_write_keeps_the_old_file() {
+    let output = scratch_folder("failed-write").join("definitions.json");
+    fs::write(&output, OLD_FILE).unwrap();
+    // A folder in the place of the unfinished file makes writing it fail.
+    fs::create_dir(output.with_extension("json.tmp")).unwrap();
+
+    let result = import(&[example("shopify-metafields.json")], &output);
+
+    assert_eq!(result.status.code(), Some(2));
+    assert_eq!(fs::read_to_string(&output).unwrap(), OLD_FILE);
+}
+
 #[test]
 fn a_failed_import_keeps_the_old_file_and_says_what_to_do() {
     let page_1 = fs::read_to_string(example("page-1.json")).unwrap();
     let page_2 = fs::read_to_string(example("page-2.json")).unwrap();
     let other_store = page_2.replace("example.myshopify.com", "other.myshopify.com");
+    let bad_rule = page_1.replace(r#""[\"red\", \"blue\"]""#, r#""red""#);
+    let own_file = fs::read_to_string(example("expected.json")).unwrap();
     let denied = "Access denied for metaobjectDefinitions field.";
     let from_api =
         format!(r#"{{"data": {{"product": null}}, "errors": [{{"message": "{denied}"}}]}}"#);
@@ -75,7 +108,10 @@ fn a_failed_import_keeps_the_old_file_and_says_what_to_do() {
             r#"--variables '{"pageSize":3,"product":"cursor-2"}'"#,
         ),
         (vec![page_2.as_str()], r#"--variables '{}'"#),
-        (vec![page_1.as_str(), other_store.as_str()], "two stores"),
+        (
+            vec![page_1.as_str(), other_store.as_str()],
+            "more than one store",
+        ),
         (vec![from_api.as_str()], denied),
         (vec![from_cli.as_str()], denied),
         (
@@ -83,6 +119,12 @@ fn a_failed_import_keeps_the_old_file_and_says_what_to_do() {
             "--query-file",
         ),
         (vec!["[1, 2]"], "--query-file"),
+        (
+            vec![bad_rule.as_str(), page_2.as_str()],
+            "`choices` of `product.metafields.custom.color`",
+        ),
+        (vec![own_file.as_str()], "already a definitions file"),
+        (vec![r#"{"errors": "Throttled"}"#], "Throttled"),
         (vec![r#"{"product": [], "page": []}"#], "metafields pull"),
         (vec![&page_1[..200]], "broken JSON"),
     ];

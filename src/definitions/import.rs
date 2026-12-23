@@ -29,12 +29,23 @@ pub fn import(paths: &[PathBuf], output: &Path) -> Result<String, Error> {
         let text = fs::read_to_string(path)
             .map_err(|error| Error::new(format!("Can't read {}: {error}", path.display())))?;
         let saved: Value = serde_json::from_str(&text).map_err(|error| {
+            let commands = if path.ends_with("metafields.json") {
+                "\n\n  shopify theme metafields pull\n"
+            } else {
+                saved_result::SAVE_COMMANDS
+            };
             Error::new(format!(
-                "{} is broken JSON, so save it again: {error}",
+                "{} is broken JSON ({error}). Save it again with:{commands}",
                 path.display()
             ))
         })?;
 
+        if is_definitions_file(&saved) {
+            return Err(Error::new(format!(
+                "{} is already a definitions file, so it doesn't need importing",
+                path.display()
+            )));
+        }
         if is_shopify_metafields(&saved) {
             if paths.len() > 1 {
                 return Err(Error::new(format!(
@@ -50,13 +61,19 @@ pub fn import(paths: &[PathBuf], output: &Path) -> Result<String, Error> {
         results.push(saved_result::read_page(saved).map_err(|error| in_file(path, &error))?);
     }
 
-    let file = join_results(results, paths)?;
+    let store = only_store(&results)?;
+    let lists = group_by_list(results);
+    let file = join_lists(store, &lists, paths)?;
     file.write(output)?;
     Ok(summary(&file, output))
 }
 
 fn in_file(path: &Path, error: &Error) -> Error {
     Error::new(format!("{}: {error}", path.display()))
+}
+
+fn is_definitions_file(saved: &Value) -> bool {
+    saved.get("version").is_some() && saved.get("read").is_some()
 }
 
 /// Shopify's file is an object with a list for each kind of owner.
@@ -66,18 +83,27 @@ fn is_shopify_metafields(saved: &Value) -> bool {
     lists.is_some_and(|lists| lists.values().all(Value::is_array) && !lists.contains_key("errors"))
 }
 
-fn join_results(results: Vec<Page>, paths: &[PathBuf]) -> Result<DefinitionFile, Error> {
-    let mut store: Option<String> = None;
+fn only_store(results: &[Page]) -> Result<String, Error> {
+    let mut stores: Vec<&str> = Vec::new();
+    for page in results {
+        stores.push(&page.store.myshopify_domain);
+    }
+    stores.sort();
+    stores.dedup();
+    if stores.len() > 1 {
+        return Err(Error::new(format!(
+            "The files come from more than one store: {}. Import one store at a time, each with \
+             its own --output",
+            stores.join(", ")
+        )));
+    }
+    Ok(stores.concat())
+}
+
+/// Puts the pages of each list together: one list for each kind of owner, and the metaobjects.
+fn group_by_list(results: Vec<Page>) -> BTreeMap<String, Vec<Connection>> {
     let mut lists: BTreeMap<String, Vec<Connection>> = BTreeMap::new();
     for page in results {
-        let domain = page.store.myshopify_domain;
-        if let Some(first) = store.as_ref().filter(|first| **first != domain) {
-            return Err(Error::new(format!(
-                "The files come from two stores, {first} and {domain}. Import one store at a time, \
-                 each with its own --output"
-            )));
-        }
-        store = Some(domain);
         for (kind, connection) in page.metafields {
             lists.entry(kind).or_default().push(connection);
         }
@@ -86,7 +112,14 @@ fn join_results(results: Vec<Page>, paths: &[PathBuf]) -> Result<DefinitionFile,
             metaobjects.push(connection);
         }
     }
+    lists
+}
 
+fn join_lists(
+    store: String,
+    lists: &BTreeMap<String, Vec<Connection>>,
+    paths: &[PathBuf],
+) -> Result<DefinitionFile, Error> {
     if lists.is_empty() {
         return Err(Error::new(
             "The files hold no definitions, because the query asked for none. \
@@ -97,7 +130,7 @@ fn join_results(results: Vec<Page>, paths: &[PathBuf]) -> Result<DefinitionFile,
     let mut complete: BTreeMap<String, Vec<Node>> = BTreeMap::new();
     let mut variables = serde_json::Map::new();
     let mut is_missing_a_page = false;
-    for (name, connections) in &lists {
+    for (name, connections) in lists {
         match pages::join(connections)? {
             Joined::Complete(nodes) => {
                 complete.insert(name.clone(), nodes);
@@ -110,10 +143,9 @@ fn join_results(results: Vec<Page>, paths: &[PathBuf]) -> Result<DefinitionFile,
             }
         }
     }
-    let store = store.unwrap_or_default();
     if is_missing_a_page {
         // Keeping the size the user chose keeps the query as cheap as it was.
-        if let Some(size) = page_size(&lists) {
+        if let Some(size) = page_size(lists) {
             variables.insert("pageSize".to_string(), Value::from(size));
         }
         return Err(missing_page(&store, variables, paths));
@@ -160,7 +192,8 @@ fn missing_page(
          shopify store execute --store {} --query-file definitions.graphql --variables {} \
          --output-file definitions-{number}.json --json\n\n\
          Then import all the saved files together, the new one included. If you get this message \
-         again for the same page, a definition was deleted in between: start again with the first page",
+         again for the same page, a definition was deleted in between: delete the saved files and start \
+         again with the first page",
         shell_quoted(store),
         shell_quoted(&Value::Object(variables).to_string()),
     ))
@@ -177,14 +210,18 @@ fn summary(file: &DefinitionFile, output: &Path) -> String {
         metafields += namespaces.values().map(BTreeMap::len).sum::<usize>();
     }
     let kinds: Vec<&str> = file.read.metafields.iter().map(String::as_str).collect();
+    let metafields = if kinds.is_empty() {
+        "Metafields weren't read.".to_string()
+    } else {
+        format!(
+            "Metafields: {metafields}, for these kinds of owner: {}.",
+            kinds.join(", ")
+        )
+    };
     let metaobjects = if file.read.metaobjects {
         format!("Metaobjects: {}.", file.metaobjects.len())
     } else {
         "Metaobjects weren't read.".to_string()
     };
-    format!(
-        "Wrote {}.\nMetafields: {metafields}, for these kinds of owner: {}.\n{metaobjects}\n",
-        output.display(),
-        kinds.join(", ")
-    )
+    format!("Wrote {}.\n{metafields}\n{metaobjects}\n", output.display())
 }
