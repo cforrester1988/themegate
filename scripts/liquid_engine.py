@@ -1,15 +1,17 @@
-"""Prepares the two files that gate renders Liquid with: python3 scripts/liquid_engine.py
+"""Prepares the files that gate renders Liquid with: python3 scripts/liquid_engine.py
 
 They land in liquid-engine/, which Git ignores:
 - ruby.cwasm: Ruby, compiled for this computer's system and processor.
 - library: Shopify's liquid gem and the parts of Ruby's own library that it needs.
+- made-by: the versions, sizes and checksums of both. gate reads it before it loads them.
 
-Everything is downloaded at a fixed version and checked. Nothing is done when the
-files are already there and this script hasn't changed since.
+Everything is downloaded at a fixed version and checked. Nothing is done when both files
+are as this script would make them.
 """
 
 import hashlib
 import io
+import json
 import platform
 import subprocess
 import sys
@@ -19,8 +21,13 @@ import urllib.request
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent.parent / "liquid-engine"
+FILES = ["library", "ruby.cwasm"]
 
-# Ruby 3.3.3 (BSD-2-Clause), built by the Ruby project for WebAssembly. Newer builds
+# gate only loads files with the versions that src/core/engine/made_by.rs names.
+RUBY_VERSION = "3.3.3"
+LIQUID_VERSION = "5.14.1"
+
+# Ruby (BSD-2-Clause), built by the Ruby project for WebAssembly. Newer builds
 # lack bigdecimal, which the gem needs.
 RUBY = (
     "https://github.com/ruby/ruby.wasm/releases/download/2.10.1/ruby-3.3-wasm32-unknown-wasip1-full.tar.gz",
@@ -28,7 +35,7 @@ RUBY = (
 )
 # Shopify's own Liquid (MIT).
 LIQUID = (
-    "https://rubygems.org/downloads/liquid-5.14.1.gem",
+    f"https://rubygems.org/downloads/liquid-{LIQUID_VERSION}.gem",
     "b75119f149a67a667593587119cd6ec19926a198ef714bd49d859768d505d42c",
 )
 # Compiles Ruby (Apache-2.0 with LLVM exception). The version has to be the one in
@@ -55,13 +62,16 @@ RUBY_LIBRARY = [
 ]  # fmt: skip
 
 
-def download(url: str, checksum: str) -> bytes:
+def download(url: str, expected: str) -> bytes:
     print(f"Downloading {url}", flush=True)
-    with urllib.request.urlopen(url, timeout=60) as response:
-        content: bytes = response.read()
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response:
+            content: bytes = response.read()
+    except OSError as error:  # No connection, no such page, or it took too long.
+        sys.exit(f"{url} can't be downloaded: {error}. Run this script again with a connection.")
     found = hashlib.sha256(content).hexdigest()
-    if found != checksum:
-        sys.exit(f"{url} has the checksum {found}, not {checksum}.")
+    if found != expected:
+        sys.exit(f"{url} has the checksum {found}, not {expected}.")
     return content
 
 
@@ -86,43 +96,19 @@ def system_name() -> str:
     return name
 
 
-def without_debug_data(module: bytes) -> bytes:
-    """Leaves out the custom sections, which only debuggers read: half of the file."""
-    kept = bytearray(module[:8])
-    position = 8
-    while position < len(module):
-        start = position
-        kind = module[position]
-        position += 1
-        # The size of a section is written in groups of 7 bits, the lowest first.
-        # The eighth bit says that another group follows.
-        size = shift = 0
-        while True:
-            byte = module[position]
-            position += 1
-            size |= (byte & 0x7F) << shift
-            shift += 7
-            if byte < 0x80:
-                break
-        position += size
-        if kind != 0:
-            kept += module[start:position]
-    return bytes(kept)
-
-
 def compile_ruby(module: bytes, target: Path) -> None:
     name = f"wasmtime-v{WASMTIME_VERSION}-{system_name()}"
     url = f"https://github.com/bytecodealliance/wasmtime/releases/download/v{WASMTIME_VERSION}/{name}.tar.xz"
     wasmtime = files_in(download(url, WASMTIME_CHECKSUMS[system_name()]))[f"{name}/wasmtime"]
     print("Compiling Ruby, which takes about 10 seconds", flush=True)
-    with tempfile.TemporaryDirectory(dir=FOLDER) as folder:
-        program = Path(folder) / "wasmtime"
-        program.write_bytes(wasmtime)
-        program.chmod(0o755)
-        source = Path(folder) / "ruby.wasm"
-        source.write_bytes(module)
-        command = [str(program), "compile", "-W", WASMTIME_OPTIONS, str(source), "-o", str(target)]
-        subprocess.run(command, check=True)
+    program = target.with_name("wasmtime")
+    program.write_bytes(wasmtime)
+    program.chmod(0o755)
+    source = target.with_name("ruby.wasm")
+    source.write_bytes(module)
+    command = [str(program), "compile", "-W", WASMTIME_OPTIONS, str(source), "-o", str(target)]
+    if subprocess.run(command).returncode != 0:
+        sys.exit("wasmtime couldn't compile Ruby. Its message is above.")
 
 
 def write_library(ruby: dict[str, bytes], target: Path) -> None:
@@ -148,20 +134,49 @@ def write_library(ruby: dict[str, bytes], target: Path) -> None:
             file.write(f"{name} {len(content)}\n".encode() + content)
 
 
+def checksum(file: Path) -> str:
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def is_finished() -> bool:
+    """Whether this script, as it is now, made both files, and nothing has changed them."""
+    try:
+        made_by = json.loads((FOLDER / "made-by").read_text())
+        return made_by["script"] == checksum(Path(__file__)) and all(
+            checksum(FOLDER / name) == made_by["files"][name]["sha256"] for name in FILES
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def main() -> int:
-    # Written last, so an interrupted run isn't taken for a finished one.
-    finished = FOLDER / "made-by"
-    this_script = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    if finished.is_file() and finished.read_text() == this_script:
+    if is_finished():
         print(f"The Liquid engine is in {FOLDER}")
         return 0
 
     FOLDER.mkdir(exist_ok=True)
-    finished.unlink(missing_ok=True)
-    ruby = files_in(download(*RUBY))
-    write_library(ruby, FOLDER / "library")
-    compile_ruby(without_debug_data(ruby[f"{RUBY_ROOT}/bin/ruby"]), FOLDER / "ruby.cwasm")
-    finished.write_text(this_script)
+    # Everything is made in a folder beside the old files and moved at the end, because
+    # a gate that is running reads from them. made-by comes last: until then, gate sees
+    # that the new files don't fit the old one.
+    with tempfile.TemporaryDirectory(dir=FOLDER) as folder:
+        new = Path(folder)
+        ruby = files_in(download(*RUBY))
+        write_library(ruby, new / "library")
+        compile_ruby(ruby[f"{RUBY_ROOT}/bin/ruby"], new / "ruby.cwasm")
+        made_by = {
+            "script": checksum(Path(__file__)),
+            "ruby": RUBY_VERSION,
+            "liquid": LIQUID_VERSION,
+            "wasmtime": WASMTIME_VERSION,
+            "system": system_name(),
+            "files": {
+                name: {"size": (new / name).stat().st_size, "sha256": checksum(new / name)}
+                for name in FILES
+            },
+        }
+        (new / "made-by").write_text(json.dumps(made_by, indent=2) + "\n")
+        for name in [*FILES, "made-by"]:
+            (new / name).replace(FOLDER / name)
     print(f"The Liquid engine is in {FOLDER}")
     return 0
 

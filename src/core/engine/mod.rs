@@ -5,6 +5,7 @@
 //! and no network. The Ruby side is in the folder `ruby`.
 
 mod compiled_ruby;
+mod made_by;
 mod run;
 mod system_calls;
 
@@ -79,10 +80,15 @@ enum Answer {
 impl Engine {
     /// `folder` is the one that `installed_folder` gives, except in tests.
     pub fn load(folder: &Path) -> Result<Engine, Error> {
-        let library = folder.join("library");
-        let library = fs::read(&library).map_err(|error| cannot_load(&library, &error))?;
-        let ruby = folder.join("ruby.cwasm");
-        let ruby = CompiledRuby::load(&ruby).map_err(|error| cannot_load(&ruby, &error))?;
+        made_by::check(folder).map_err(|reason| cannot_load(folder, &reason))?;
+        let library = fs::read(folder.join("library")).map_err(|error| {
+            cannot_load(folder, &format!("its file library can't be read: {error}"))
+        })?;
+        let ruby = CompiledRuby::load(&folder.join("ruby.cwasm")).map_err(|error| {
+            let reason =
+                format!("this computer's processor can't run it, or it's damaged. {error:#}");
+            cannot_load(folder, &reason)
+        })?;
         Ok(Engine { ruby, library })
     }
 
@@ -151,11 +157,11 @@ pub fn installed_folder() -> Result<PathBuf, Error> {
     Ok(beside)
 }
 
-fn cannot_load(file: &Path, reason: &dyn std::fmt::Display) -> Error {
+fn cannot_load(folder: &Path, reason: &str) -> Error {
     Error::new(format!(
-        "The Liquid engine can't be loaded from {}: {reason}\n\
+        "The Liquid engine in {} can't be used: {reason}\n\
          Install themegate again. In its repository, run python3 scripts/liquid_engine.py",
-        file.display()
+        folder.display()
     ))
 }
 

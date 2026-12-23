@@ -1,6 +1,5 @@
 //! Loads Ruby, which scripts/liquid_engine.py has compiled for this computer.
 
-use std::fs::File;
 use std::path::Path;
 
 use wasmtime::{Config, Engine, Module};
@@ -14,9 +13,6 @@ pub struct CompiledRuby {
 
 impl CompiledRuby {
     pub fn load(file: &Path) -> wasmtime::Result<CompiledRuby> {
-        // For the usual message when it's missing.
-        File::open(file)?;
-
         let mut config = Config::new();
         // Counts the steps of a render, so an endless one can be stopped.
         config.consume_fuel(true);
@@ -33,8 +29,10 @@ impl CompiledRuby {
 /// only this function loads what is compiled already.
 #[allow(
     unsafe_code,
-    reason = "the file is trusted like the program: it's installed together with it, \
-              and wasmtime refuses one from another version or with other settings"
+    reason = "the file is trusted like the program: it's installed together with it, and \
+              made_by.rs has compared its version and size. A changed byte in it isn't \
+              noticed and could do anything. It must not be written to while gate runs, \
+              so scripts/liquid_engine.py puts a new file in its place instead"
 )]
 fn load_module(engine: &Engine, file: &Path) -> wasmtime::Result<Module> {
     unsafe { Module::deserialize_file(engine, file) }

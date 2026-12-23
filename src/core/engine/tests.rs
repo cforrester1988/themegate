@@ -306,30 +306,56 @@ fn a_render_that_exceeds_a_limit_is_named_and_the_others_go_on() {
 }
 
 #[test]
-fn a_missing_or_damaged_engine_file_is_named() {
+fn a_missing_damaged_or_other_engine_file_is_named() {
     let folder = temporary_folder().join("damaged-engine");
     fs::create_dir_all(&folder).unwrap();
     let real = installed_folder().unwrap();
-
-    let message = message_when_loading(&folder.join("missing"));
-    assert!(
-        message.contains("missing/library: No such file"),
-        "{message}"
-    );
-    assert!(message.contains("Install themegate again"), "{message}");
-
-    fs::copy(real.join("library"), folder.join("library")).unwrap();
-    let compiled = fs::read(real.join("ruby.cwasm")).unwrap();
-    for damaged in [&b""[..], b"text", &compiled[..compiled.len() / 2]] {
-        fs::write(folder.join("ruby.cwasm"), damaged).unwrap();
-        let message = message_when_loading(&folder);
-        assert!(message.contains("ruby.cwasm: "), "{message}");
+    let made_by = fs::read_to_string(real.join("made-by")).unwrap();
+    for name in ["library", "ruby.cwasm"] {
+        fs::copy(real.join(name), folder.join(name)).unwrap();
     }
 
-    // Ruby starts, but without its library.
-    fs::copy(real.join("ruby.cwasm"), folder.join("ruby.cwasm")).unwrap();
-    fs::write(folder.join("library"), "0\n").unwrap();
-    let engine = Engine::load(&folder).unwrap();
+    let message = message_when_loading(&folder.join("missing"));
+    assert!(message.contains("made-by can't be read"), "{message}");
+    assert!(message.contains("Install themegate again"), "{message}");
+
+    for (right, wrong, expected) in [
+        (
+            "\"5.14.1\"",
+            "\"5.10.0\"",
+            "with Liquid 5.10.0, and this gate needs 5.14.1",
+        ),
+        (
+            "\"52.0.1\"",
+            "\"53.0.0\"",
+            "with wasmtime 53.0.0, and this gate needs 52.0.1",
+        ),
+        (
+            std::env::consts::ARCH,
+            "riscv64",
+            "it was made for riscv64-",
+        ),
+    ] {
+        fs::write(folder.join("made-by"), made_by.replace(right, wrong)).unwrap();
+        let message = message_when_loading(&folder);
+        assert!(message.contains(expected), "{message}");
+    }
+
+    fs::write(folder.join("made-by"), &made_by).unwrap();
+    assert!(Engine::load(&folder).is_ok());
+    for name in ["library", "ruby.cwasm"] {
+        let whole = fs::read(real.join(name)).unwrap();
+        fs::write(folder.join(name), &whole[..whole.len() / 2]).unwrap();
+        let message = message_when_loading(&folder);
+        assert!(message.contains(&format!("{name} is damaged")), "{message}");
+        fs::write(folder.join(name), whole).unwrap();
+    }
+}
+
+#[test]
+fn an_engine_that_cannot_start_says_why() {
+    let mut engine = engine();
+    engine.library = b"0\n".to_vec();
     let renders = [strict("sections/a", json!({}))];
     let error = engine.render_all(&files(&[]), &renders).unwrap_err();
     let message = error.to_string();
