@@ -1,6 +1,6 @@
 # Output for scripts, and an honest "finished" (roadmap 4)
 
-Status: in review
+Status: done, merged in 970c4ef
 Repository: themegate · Branch: `feature/findings-output` from `main`
 Verified against: the source of `theme-check` 0.2.0, read but not run, 2026-12-23
 Specs: findings.md (FN5 to FN16), architecture.md (Shopify's crates)
@@ -19,7 +19,7 @@ A script, a CI job or a coding agent can read the result and know whether to bel
 
 ## Acceptance criteria
 - [x] A1 JSON shape (R1, FN12): the output for a clean run, one with findings and one that fails on a wrong option each parse as one object with the spec's fields, with nothing else on standard output. Shown by: tests.
-- [ ] A2 GitHub escaping (R1): a message with `%`, a line break, `:` and `,` shows up whole on GitHub. Shown by: a test, and one real annotation in a CI run of this repository.
+- [x] A2 GitHub escaping (R1): a message with `%`, a line break, `:` and `,` shows up whole on GitHub. Shown by: a test, and one real annotation in a CI run of this repository.
 - [x] A3 A check that fails (R2): with one of our checks made to fail, the code is 2, `finished` is false, the check is named, and the other findings are still there. Shown by: a test.
 - [x] A4 An unreadable file (R3): a theme file without read permission gives code 2 and its name. Shown by: a test, skipped when run as root.
 - [x] A5 No network, saved copy (R5): the same findings as with a network. Shown by: a run with the network cut off (`unshare -rn`, or the closest thing available).
@@ -52,10 +52,10 @@ Tests never touch the real shared copy (`~/.cache/theme-liquid-docs-nodejs`, or 
 3. JSON, GitHub output and their documentation (R1, R6, A1, A2, A7).
 
 ## Progress
-All steps are built. A2 is half open: a run in CI has to show one real annotation.
+All steps are built.
 
 - A1: `tests/output.rs`, and `src/main.rs` for the format that wrong options ask for.
-- A2: the test in `src/core/report/github.rs`. For the real one, the workflow has a step "Show an annotation" that runs on a push to `main`, on Linux only, and gives a warning, so the job stays green. On the run's summary page there has to be one warning titled `UndefinedSetting`, in `annotation theme/templates/page, 100%.liquid` from line 2, with the text ``The theme setting `50% off: a, b``, a line break, and ``second line` isn't defined in config/settings_schema.json.`` The step has two commits of its own, to be reverted after a look at it.
+- A2: the test in `src/core/report/github.rs`, and one real annotation in the CI run of the merge (51419927668). GitHub showed the file `annotation theme/templates/page, 100%.liquid`, lines 2 to 3, the title and the message with its `%`, `:`, comma and line break. The workflow step that made it has been taken out again.
 - A3: the test in `src/check/runner.rs`.
 - A4: `tests/unfinished.rs`, for Liquid, JSON and whole folders, and each is named once. A locked folder is left out only when the config ignores every file that could be in it.
 - A5: Horizon with `unshare -rn` and a saved copy gave the same output, byte for byte, as with the network. `tests/unfinished.rs` does the same on a small theme.

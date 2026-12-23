@@ -10,7 +10,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 1 | [project-setup](project-setup.done.md) | Repository, Rust toolchain, an empty `gate` command, CI | nothing | done, 65796e3 |
 | 2 | [shopify-checks](shopify-checks.done.md) | `gate check` runs every Theme Check rule through Shopify's library | 1 | done, 15653d1 |
 | 3 | [undefined-settings](undefined-settings.done.md) | The first check of our own: settings that no schema defines | 2 | done, 0e84b30 |
-| 4 | [findings-output](findings-output.md) | JSON and GitHub output, and an honest "finished" signal | 3 | in review |
+| 4 | [findings-output](findings-output.done.md) | JSON and GitHub output, and an honest "finished" signal | 3 | done, 970c4ef |
 | 5 | [findings-baseline](findings-baseline.md) | Accept today's findings, report only new ones | 4 | ready |
 | 6 | [theme-trial](theme-trial.md) | A month of real use beside stage 2; not a branch | 5 | ready |
 | | **Stage 2: types** | | | |
@@ -68,4 +68,4 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 
 ## Current state
 
-`gate check` runs Shopify's own rules and finds the same as Shopify's CLI on Horizon, Dawn and the private theme. `UndefinedSetting`, the first check of our own, reports settings that no schema defines: 22 on Horizon, 4 on Dawn, all confirmed by hand. `gate definitions` turns results saved with Shopify's CLI into one definitions file. It has only been tried on results written by hand, so a real one still has to be checked. Item 4 comes next and needs nothing from the user.
+`gate check` runs Shopify's own rules and finds the same as Shopify's CLI on Horizon, Dawn and the private theme. `UndefinedSetting`, the first check of our own, reports settings that no schema defines: 22 on Horizon, 4 on Dawn, all confirmed by hand. `gate definitions` turns results saved with Shopify's CLI into one definitions file. It has only been tried on results written by hand, so a real one still has to be checked. Results also come as JSON and as annotations on GitHub, and a run that couldn't finish always says so ([docs/output.md](../../docs/output.md)). Item 5 comes next and needs nothing from the user.
