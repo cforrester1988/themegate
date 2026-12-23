@@ -56,7 +56,7 @@ fn without_a_list_shopifys_findings_are_left_out() {
     let (problem, checks) = problem_and_checks(&run);
     assert_eq!(problem["code"], "no-object-list");
     let message = problem["message"].as_str().unwrap();
-    assert!(message.contains("with a network connection"), "{message}");
+    assert!(message.contains("needs a network connection"), "{message}");
     assert_eq!(checks, ["UndefinedSetting"]);
 }
 
@@ -86,6 +86,55 @@ fn a_saved_list_is_enough_without_a_network() {
     assert!(with_network.stdout.contains("UnknownFilter"));
     assert_eq!(without.stdout, with_network.stdout);
     assert_eq!(without.code, Some(1), "{}", without.stderr);
+}
+
+#[test]
+fn a_list_that_cannot_be_saved_gives_the_reason() {
+    let theme = theme("no-place", &[BOTH]);
+    // A file where the folder for the list should be.
+    let home = folder("no-place-home", &[("cache", ""), ("Library", "")]);
+    let run = check_with_list(&home, &downloaded_list(), &theme);
+
+    let (problem, _) = problem_and_checks(&run);
+    let message = problem["message"].as_str().unwrap();
+    assert!(message.contains("permission to write to"), "{message}");
+    assert!(
+        message.contains("It failed with: Not a directory"),
+        "{message}"
+    );
+}
+
+/// The folder that the message says to remove.
+fn folder_to_remove(problem: &Value) -> PathBuf {
+    let message = problem["message"].as_str().unwrap();
+    let (_, rest) = message.split_once("Remove the folder ").unwrap();
+    PathBuf::from(rest.split_once(" and run gate again").unwrap().0)
+}
+
+/// The library takes such a copy for the newest one and downloads nothing.
+#[test]
+fn removing_the_named_folder_repairs_a_saved_list() {
+    let theme = theme("hollow-list", &[BOTH]);
+    let home = folder("hollow-list-home", &[]);
+    check_with_list(&home, &downloaded_list(), &theme);
+    // macOS keeps it in another place.
+    let places = ["cache", "Library/Caches"].map(|caches| home.join(caches));
+    let list = places.iter().find(|place| place.exists()).unwrap();
+    let list = list.join("theme-liquid-docs-nodejs");
+    for entry in fs::read_dir(&list).unwrap() {
+        let file = entry.unwrap().path();
+        if !file.ends_with("latest.json") {
+            fs::remove_file(file).unwrap();
+        }
+    }
+
+    let run = check_with_list(&home, &downloaded_list(), &theme);
+    let (problem, _) = problem_and_checks(&run);
+    assert_eq!(folder_to_remove(&problem), list);
+
+    fs::remove_dir_all(list).unwrap();
+    let run = check_with_list(&home, &downloaded_list(), &theme);
+    assert_eq!(run.code, Some(1), "{}", run.stdout);
 }
 
 #[test]
@@ -188,9 +237,73 @@ mod unreadable {
             checks.retain(|check| check != "OrphanedSnippet");
             checks.sort();
             assert_eq!(problem["code"], "unreadable-file");
-            let message = problem["message"].as_str().unwrap();
-            assert!(message.starts_with(&format!("{locked} can't")), "{message}");
+            assert_eq!(problem["path"], locked);
             assert_eq!(checks, checks_left, "{locked}");
+        }
+    }
+
+    #[test]
+    fn a_locked_theme_is_not_called_something_else() {
+        // Nothing at all can be read, and then only the names in the folder.
+        for mode in [0o000, 0o444] {
+            let theme = theme("locked-theme", &[]);
+            set_mode(&theme, mode);
+            let is_root = fs::metadata(theme.join("config")).is_ok();
+            let run = run(command("locked-theme", &theme).args(["--format", "json"]));
+            set_mode(&theme, 0o755);
+            if is_root {
+                return;
+            }
+            let (problem, _) = problem_and_checks(&run);
+            assert_eq!(problem["code"], "unreadable-file");
+            assert_eq!(problem["path"], ".");
+            let message = problem["message"].as_str().unwrap();
+            assert!(message.contains("Permission denied"), "{message}");
+        }
+    }
+
+    /// The names in such a folder can be listed, but nothing in it can be opened.
+    #[test]
+    fn a_folder_inside_a_half_locked_one_is_found() {
+        let theme = theme("half-locked", &[("vendor/deep/a.json", "{}")]);
+        set_mode(&theme.join("vendor"), 0o444);
+        let is_root = theme.join("vendor/deep/a.json").exists();
+        let run = run(command("half-locked", &theme).args(["--format", "json"]));
+        set_mode(&theme.join("vendor"), 0o755);
+        if !is_root {
+            let (problem, _) = problem_and_checks(&run);
+            assert_eq!(problem["path"], "vendor/deep");
+        }
+    }
+
+    /// The library doesn't look into the folders of a linked folder either.
+    #[test]
+    fn a_folder_inside_a_linked_one_is_left_out() {
+        let elsewhere = folder("linked-elsewhere", &[("sub/a.liquid", "a")]);
+        let theme = theme("linked", &[]);
+        std::os::unix::fs::symlink(elsewhere, theme.join("linked")).unwrap();
+        let run = common::gate_check("linked", &theme, &[]);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+    }
+
+    /// Such a pattern matches the folder, but Shopify's library compares it with files.
+    #[test]
+    fn a_pattern_for_the_folder_alone_ignores_no_file() {
+        let files = [("vendor/a.json", "{}"), ("vendor/deep/a.json", "{}")];
+        for (pattern, code) in [
+            ("vendor", 2),
+            ("vendor/", 2),
+            ("vendor/*.json", 2),
+            ("vendor/*/*", 2),
+            ("vendor/*", 0),
+            ("/vendor/*", 0),
+            ("vendor/**", 0),
+        ] {
+            let config = format!("ignore:\n  - '{pattern}'\n");
+            let files = [&files[..], &[(".theme-check.yml", &config)]].concat();
+            if let Some(run) = check_with_locked("locked-pattern", &files, "vendor") {
+                assert_eq!(run.code, Some(code), "{pattern}: {}", run.stderr);
+            }
         }
     }
 

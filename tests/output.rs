@@ -5,8 +5,8 @@ mod common;
 use std::fs;
 use std::path::Path;
 
+use common::gate_check;
 use common::small_themes::{folder, theme};
-use common::{command, gate_check, run};
 use serde_json::Value;
 
 const JSON: [&str; 2] = ["--format", "json"];
@@ -58,18 +58,16 @@ fn the_documented_examples_are_what_gate_prints() {
     );
     let clean = theme("doc-0", &[settings, computed]);
     let mistakes = theme("doc-1", &[settings, WARNING_AND_ERROR]);
-    let home = folder("doc-2-home", &[]);
-
-    let mut without_list = command("doc-2", &clean);
-    without_list
-        .env("HOME", &home)
-        .env("XDG_CACHE_HOME", home.join("cache"))
-        .env("SHOPIFY_TLD_ROOT", home.join("missing"));
+    let broken = (
+        "sections/price.liquid",
+        "{% schema %}{ \"name\": \"Price\", }}{% endschema %}\n",
+    );
+    let unfinished = theme("doc-2", &[broken]);
 
     for (code, run) in [
         (0, gate_check("doc-0", &clean, &JSON)),
         (1, gate_check("doc-1", &mistakes, &JSON)),
-        (2, run(without_list.args(JSON))),
+        (2, gate_check("doc-2", &unfinished, &JSON)),
     ] {
         assert_eq!(run.code, Some(code), "{}", run.stderr);
         parse(&run.stdout);

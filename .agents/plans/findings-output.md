@@ -55,9 +55,9 @@ Tests never touch the real shared copy (`~/.cache/theme-liquid-docs-nodejs`, or 
 All steps are built. A2 is half open: a run in CI has to show one real annotation.
 
 - A1: `tests/output.rs`, and `src/main.rs` for the format that wrong options ask for.
-- A2: the test in `src/core/report/github.rs`. For the real one, the workflow has a step "Show an annotation" that runs only on this branch and gives a warning, so the job stays green. On the run's summary page there has to be one warning titled `UndefinedSetting`, in `annotation theme/templates/page, 100%.liquid` from line 2, with the text ``The theme setting `50% off: a, b``, a line break, and ``second line` isn't defined in config/settings_schema.json.`` The step has a commit of its own, to be reverted before the merge.
+- A2: the test in `src/core/report/github.rs`. For the real one, the workflow has a step "Show an annotation" that runs on a push to `main`, on Linux only, and gives a warning, so the job stays green. On the run's summary page there has to be one warning titled `UndefinedSetting`, in `annotation theme/templates/page, 100%.liquid` from line 2, with the text ``The theme setting `50% off: a, b``, a line break, and ``second line` isn't defined in config/settings_schema.json.`` The step has two commits of its own, to be reverted after a look at it.
 - A3: the test in `src/check/runner.rs`.
-- A4: `tests/unfinished.rs`, for Liquid, JSON and whole folders, and each is named once.
+- A4: `tests/unfinished.rs`, for Liquid, JSON and whole folders, and each is named once. A locked folder is left out only when the config ignores every file that could be in it.
 - A5: Horizon with `unshare -rn` and a saved copy gave the same output, byte for byte, as with the network. `tests/unfinished.rs` does the same on a small theme.
 - A6: `unshare -rn` with an empty home gave code 2 on Horizon and none of Shopify's findings, where it gave 5,296 findings and code 1 before. The same without `curl`, also as a test.
 - A7: `tests/output.rs` compares the examples in `docs/output.md` with what gate prints.
@@ -79,10 +79,25 @@ Calls made by the implementer:
 - With `--format github` nothing is printed when there's nothing to report. The unchecked counts are only in the text and the JSON.
 - `serde_json` has its `preserve_order` option named in `Cargo.toml`. Shopify's library turned it on already, so nothing new is built.
 
-Known limits: those in `docs/output.md`. Also, `--format` with a value that doesn't exist gives the error as text.
+- A section or block that has the word `schema` in it and that the parser can't read at all counts as one with a broken schema, because nobody can tell what's in it. The cost is code 2 instead of a finished run when the schema is fine, and only when the theme turned Shopify's syntax rules off.
+- gate works out the folder of the saved list by itself, since the library's log doesn't name it when nothing was loaded.
+- A theme's folder that may not be read has the code `unreadable-file` and the path `.`.
+- Problems with the config have no path, because the config isn't always in the theme's root.
+
+Known limits: those in `docs/output.md`. Also:
+- When Shopify's syntax rules are turned off, a single tag that the parser left as text isn't named, only a syntax error that stops the whole file.
+- A syntax error that no finding mentions is named only when our check left something unchecked, as for the other tags.
 
 ## Review
-Not reviewed.
+Reviewed on b19be93 by a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. The fixes after that are to be looked at again.
+
+Runs that looked clean and weren't, fixed:
+- A locked folder counted as ignored when a pattern matched its name but none of its files, such as `vendor`.
+- With Shopify's syntax rule turned off or ignoring the file, a section with a syntax error and a broken schema gave code 0 without a word. Whether the error is reported is now looked up in the findings.
+
+Advice that didn't help, fixed: a list that can't be saved, a saved copy with only its version left, a locked theme called no theme, and the library's messages about a config.
+
+Also fixed: `problems` has a `path`, the documentation says what GitHub leaves out and has examples for a script and a workflow, and linked and half-locked folders have tests. Read twice: `find_problem`, the part about folders in `unread_files.rs`, `requested_format`, and code that nobody could read had three names. It's `unread_code` everywhere now, and `unread_code.rs` is `effects.rs`.
 
 ## References
 - With neither a saved copy nor a network, version 0.2.0 looks in a `data` folder beside the program, then goes on with an empty list and reports success.

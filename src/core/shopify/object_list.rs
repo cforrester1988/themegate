@@ -4,6 +4,7 @@
 //! The library downloads the list and keeps a copy. Without either it goes on
 //! with an empty list and says so only in its log, so that's what this reads.
 
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -17,28 +18,53 @@ use crate::core::report::problem::ProblemCode;
 const NEEDED: [&str; 4] = ["filters", "objects", "tags", "shopify_system_translations"];
 const MANIFEST: &str = "manifest_";
 
+const WITHOUT_LIST: &str = "so Shopify's rules have no result";
+
 /// `log` holds the library's messages from one run.
 pub fn find_problem(log: &[String]) -> Option<Problem> {
     let loaded: Vec<PathBuf> = log.iter().filter_map(|line| loaded_file(line)).collect();
-    let Some(folder) = loaded.first().and_then(|file| file.parent()) else {
+    let folder = saved_copy();
+    let folder = folder.display();
+
+    let failed_download = log
+        .iter()
+        .find_map(|line| line.strip_prefix("Failed to setup with the following error: "));
+    if loaded.is_empty()
+        && let Some(reason) = failed_download
+    {
         return Some(Problem::new(
             ProblemCode::NoObjectList,
-            "Shopify's list of filters, objects and tags isn't on this computer and couldn't be \
-             downloaded, so Shopify's rules have no result. Run gate once with a network \
-             connection. It needs the program `curl` for the download",
+            format!(
+                "Shopify's list of filters, objects and tags isn't on this computer and couldn't \
+                 be downloaded, {WITHOUT_LIST}. The download needs a network connection, the \
+                 program `curl`, and permission to write to {folder}. It failed with: {reason}"
+            ),
         ));
-    };
-    let broken = find_broken_file(&loaded)?;
-    Some(Problem::new(
-        ProblemCode::NoObjectList,
+    }
+    if let Some(broken) = find_broken_file(&loaded) {
         // The library compares only a version number, so it would keep this copy.
-        format!(
-            "Shopify's list of filters, objects and tags is damaged ({broken} can't be used), so \
-             Shopify's rules have no result. Remove the folder {} and run gate again with a \
-             network connection",
-            folder.display()
-        ),
-    ))
+        return Some(Problem::new(
+            ProblemCode::NoObjectList,
+            format!(
+                "Shopify's list of filters, objects and tags is damaged ({broken} can't be \
+                 used), {WITHOUT_LIST}. Remove the folder {folder} and run gate again with a \
+                 network connection"
+            ),
+        ));
+    }
+    None
+}
+
+/// The folder where Shopify's tools keep the list, as in `cache_root` in the
+/// library's `src/docs.rs`. The log doesn't name it when nothing was loaded.
+fn saved_copy() -> PathBuf {
+    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    let caches = if cfg!(target_os = "macos") {
+        home.join("Library/Caches")
+    } else {
+        env::var_os("XDG_CACHE_HOME").map_or(home.join(".cache"), PathBuf::from)
+    };
+    caches.join("theme-liquid-docs-nodejs")
 }
 
 /// The log has `Loaded resource from <path>`, or `Loaded fallback resource from

@@ -84,8 +84,9 @@ pub struct Coverage {
     pub checked: usize,
     /// How many it couldn't decide, for each reason.
     pub unchecked: BTreeMap<String, usize>,
-    /// Code that can be why some are unchecked, though no finding says anything about it.
-    pub unnoticed_code: Vec<Place>,
+    /// Code that Shopify's parser can't read, which can be why some are unchecked,
+    /// and that no finding mentions.
+    pub unread_code: Vec<Place>,
 }
 
 #[derive(Default)]

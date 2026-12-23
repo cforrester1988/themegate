@@ -119,7 +119,7 @@ fn decide(
     file: &LiquidFile,
     settings: &Settings,
 ) -> Result<(String, Scope), Undecided> {
-    if file.has_syntax_error {
+    if file.syntax_error.is_some() {
         return Err(Undecided::SyntaxError);
     }
     let path = file.source.path.clone();

@@ -34,12 +34,12 @@ pub fn run(path: &Path, fail_level: Severity, format: Format) -> Result<(String,
 }
 
 fn check_theme(path: &Path) -> Result<Report, Problem> {
-    let no_theme = |error| Problem::new(ProblemCode::NoTheme, error);
-    let folder = project::find_folder(path).map_err(no_theme)?;
+    let folder = project::find_folder(path)?;
     let checked = shopify::run_checks(&folder)?;
     // Only now is it known which folder the config's `root` means.
-    project::expect_theme(&folder, &checked.theme_root).map_err(no_theme)?;
-    let own = runner::run(&checked.theme_root, &checked.config)
+    project::expect_theme(&folder, &checked.theme_root)?;
+    let reported_files = &checked.files_with_reported_syntax_error;
+    let own = runner::run(&checked.theme_root, &checked.config, reported_files)
         .map_err(|error| Problem::new(ProblemCode::BadConfig, error))?;
 
     let mut problems = checked.problems;

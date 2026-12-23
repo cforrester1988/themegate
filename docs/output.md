@@ -6,7 +6,7 @@
 - `--format json`: one JSON object for scripts and coding agents.
 - `--format github`: annotations for a GitHub Actions workflow. GitHub shows them beside the code. Outside a workflow they're only hard to read.
 
-Standard output holds the result and nothing else. Messages about the run, such as why it couldn't finish, go to standard error in every format, and the JSON and the annotations hold them too.
+Standard output holds the result and nothing else. Messages about the run go to standard error in every format. The JSON holds them too. So do the annotations, except for the warning that custom checks weren't run.
 
 ## Exit codes
 
@@ -27,9 +27,9 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `schemaVersion` | `1`. It goes up when a field is removed or renamed or gets another meaning. New fields can come without that. |
 | `toolVersion`, `themeCheckVersion` | The version of gate, and of Shopify's checks inside it |
 | `finished` | Whether the run could do its job. Always `false` with code 2. |
-| `problems` | Why it didn't finish: a list of `code` and `message` |
+| `problems` | Why it didn't finish: a list of `code`, `message` and `path`. The path is that of the file or folder from the theme's root, `.` for the root itself, or `null` when it isn't about one of the theme's files. |
 | `shopifyChecksVerified` | Always `false`, see [below](#what-finished-doesnt-promise) |
-| `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. |
+| `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. It's also `false` when the run stopped before it read the config, as with `wrong-options` and `no-theme`. |
 | `findings` | See below |
 | `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
 | `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`) |
@@ -45,7 +45,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `bad-config` | `.theme-check.yml` can't be used |
 | `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. |
 | `unreadable-file` | A theme file or folder can't be read. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
-| `unreadable-schema` | The settings in a schema can't be read |
+| `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
 | `crashed` | A check, or all of Shopify's, crashed |
 
 ### Code 0
@@ -143,7 +143,7 @@ A clean theme. One setting is read through a name in a variable, so it's counted
 
 ### Code 2
 
-Here on a computer without a network that never had Shopify's list.
+A section with a mistake in its schema.
 
 ```json
 {
@@ -153,30 +153,88 @@ Here on a computer without a network that never had Shopify's list.
   "finished": false,
   "problems": [
     {
-      "code": "no-object-list",
-      "message": "Shopify's list of filters, objects and tags isn't on this computer and couldn't be downloaded, so Shopify's rules have no result. Run gate once with a network connection. It needs the program `curl` for the download"
+      "code": "unreadable-schema",
+      "message": "The settings in sections/price.liquid can't be read, so what uses them wasn't checked: line 1: End of file expected.",
+      "path": "sections/price.liquid"
     }
   ],
   "shopifyChecksVerified": false,
   "customChecksSkipped": false,
-  "findings": [],
+  "findings": [
+    {
+      "check": "ValidSchema",
+      "source": "shopify",
+      "severity": "error",
+      "message": "End of file expected.",
+      "hint": null,
+      "path": "sections/price.liquid",
+      "start": {
+        "line": 1,
+        "column": 33
+      },
+      "end": {
+        "line": 1,
+        "column": 34
+      }
+    }
+  ],
   "unchecked": {
     "UndefinedSetting": {
-      "count": 1,
-      "reasons": {
-        "the setting's name is only known when the page is built": 1
-      },
+      "count": 0,
+      "reasons": {},
       "unreadCode": []
     }
   },
   "summary": {
-    "errors": 0,
+    "errors": 1,
     "warnings": 0,
     "infos": 0,
-    "filesChecked": 3
+    "filesChecked": 4
   }
 }
 ```
+
+## In a script
+
+```sh
+result=$(gate check --format json)
+code=$?
+case $code in
+  0) echo "Nothing to fix" ;;
+  1) printf '%s' "$result" | jq -r '.findings[] | "\(.path):\(.start.line): \(.message)"' ;;
+  *) echo "gate didn't finish (code $code), so this says nothing about the theme" >&2 ;;
+esac
+exit $code
+```
+
+Run it without `set -e`, which would end the script at the first line. Why a run didn't finish is on standard error already, and in `problems`.
+
+When an option is wrong, the error is JSON too, as long as `--format json` itself is right. With a value that doesn't exist, such as `--format jsn`, it's text on standard error, with code 2.
+
+## On GitHub
+
+```yaml
+name: Check the theme
+on: push
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # Put `gate` on the PATH here.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/theme-liquid-docs-nodejs
+          key: shopify-list-${{ github.run_id }}
+          restore-keys: shopify-list-
+      - run: gate check --format github
+```
+
+The exit code decides whether the step fails. A new machine doesn't have Shopify's list of filters, objects and tags, so the first run needs a network connection and `curl`. The cache step keeps the list for the next runs, which then also work when the download fails. The list is saved under another key each time because GitHub never changes a saved cache. On macOS the folder is `~/Library/Caches/theme-liquid-docs-nodejs`.
+
+- A clean run prints nothing.
+- GitHub shows [at most 10 errors, 10 warnings and 10 notices](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations) of a step, and 50 annotations of a job. It drops the rest without saying so. The step's log has every message, but not the file it's about. `--format json` and `--format text` have it all.
 
 ## What finished doesn't promise
 
@@ -186,5 +244,9 @@ Known limits:
 
 - `AssetSizeCSS` and `AssetSizeJavaScript`, which are off by default, ask servers for the size of remote files. Without a network they find nothing, and the run still counts as finished.
 - Shopify's library downloads its list without a time limit. A server that accepts the connection and never answers holds up the run until you stop it, so set a limit of your own in CI, such as `timeout-minutes` on GitHub.
+- Shopify's list counts as whole when its files hold JSON. If they hold something else than they should, gate doesn't notice.
+- A Liquid file saved as UTF-16 looks like plain text, so nothing is found in it.
+- With `%20` or a backslash in a file's name, findings of Shopify's rules name another file.
+- A folder with a name like `x.liquid` or `x.json` counts as a file that can't be read.
 - A JSON file with thousands of brackets inside each other makes Shopify's library crash in a way that gate can't catch. The run ends with another code, such as 134, and prints nothing on standard output.
 - `customChecksSkipped` looks only at the theme's own `.theme-check.yml`, not at the files it names under `extends`.

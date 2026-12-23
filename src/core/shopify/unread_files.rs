@@ -26,14 +26,8 @@ pub fn find_unread_files(
     let read: HashSet<&String> = read_uris.iter().collect();
     let mut problems = Vec::new();
     for (folder, reason) in found.unreadable_folders {
-        // Patterns such as `vendor/*` match what's in a folder, not the folder.
-        if !ignored.contains(&folder) && !ignored.contains(&format!("{folder}/")) {
-            let name = if folder.is_empty() {
-                "The theme's folder"
-            } else {
-                &folder
-            };
-            problems.push(Problem::unreadable(name, &reason));
+        if !ignores_all_in(&folder, ignored) {
+            problems.push(Problem::unreadable(&folder, &reason));
         }
     }
     for file in found.files {
@@ -49,6 +43,24 @@ pub fn find_unread_files(
         problems.push(Problem::unreadable(&file, &reason));
     }
     problems
+}
+
+/// Whether the config ignores whatever is in the folder. Nobody can see what that
+/// is, so this asks for files that could be there, in the folder and one deeper.
+/// A pattern such as `vendor` matches the folder but none of its files.
+fn ignores_all_in(folder: &str, ignored: &IgnoredFiles) -> bool {
+    ["_.liquid", "_.json", "_/_.liquid", "_/_.json"]
+        .iter()
+        .all(|file| ignored.contains(&path_in(folder, file)))
+}
+
+/// `folder` is empty for the theme's root.
+fn path_in(folder: &str, name: &str) -> String {
+    if folder.is_empty() {
+        name.to_string()
+    } else {
+        format!("{folder}/{name}")
+    }
 }
 
 /// Paths are relative to the theme's root.
@@ -79,11 +91,7 @@ fn add_folder(theme_root: &Path, folder: &str, with_subfolders: bool, found: &mu
         if name.starts_with('.') {
             continue;
         }
-        let path = if folder.is_empty() {
-            name
-        } else {
-            format!("{folder}/{name}")
-        };
+        let path = path_in(folder, &name);
         // The first says no for a link to a folder. The second says no in a folder
         // whose names can be listed but not opened.
         let is_real_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());

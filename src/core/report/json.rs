@@ -59,7 +59,7 @@ fn problem_json(problem: &Problem) -> Value {
         ProblemCode::UnreadableFile => "unreadable-file",
         ProblemCode::UnreadableSchema => "unreadable-schema",
     };
-    json!({ "code": code, "message": problem.message })
+    json!({ "code": code, "message": problem.message, "path": problem.path })
 }
 
 fn finding_json(finding: &Finding) -> Value {
@@ -85,7 +85,7 @@ fn finding_json(finding: &Finding) -> Value {
 }
 
 fn unchecked_json(coverage: &Coverage) -> Value {
-    let unread_code: Vec<Value> = coverage.unnoticed_code.iter().map(place_json).collect();
+    let unread_code: Vec<Value> = coverage.unread_code.iter().map(place_json).collect();
     json!({
         "count": coverage.unchecked.values().sum::<usize>(),
         "reasons": coverage.unchecked,

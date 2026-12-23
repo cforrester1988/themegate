@@ -4,16 +4,17 @@
 
 mod code_line;
 pub mod config;
+mod effects;
 mod ignored_files;
 pub mod liquid_file;
 mod object_list;
 pub mod schema;
 pub mod silencing;
 pub mod source_text;
-mod unread_code;
 mod unread_files;
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -35,6 +36,9 @@ use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::config::ThemeConfig;
 use crate::core::shopify::ignored_files::IgnoredFiles;
 
+/// The rules that report a file which Shopify's parser can't read.
+const SYNTAX_RULES: [&str; 2] = ["LiquidHTMLSyntaxError", "LiquidSyntaxError"];
+
 /// What Shopify's rules did in one run.
 pub struct ShopifyRun {
     /// Where the theme's files are: the checked folder, or the config's `root` inside it.
@@ -42,6 +46,9 @@ pub struct ShopifyRun {
     /// The checked files. Like the findings' paths, they're relative to `theme_root`.
     pub files: Vec<String>,
     pub findings: Vec<Finding>,
+    /// The config can turn the rules off that would report it, so a file with a
+    /// syntax error isn't always in here.
+    pub files_with_reported_syntax_error: HashSet<String>,
     /// Why there can be more to find.
     pub problems: Vec<Problem>,
     /// Whether the config loads custom checks, which are JavaScript and weren't run.
@@ -82,6 +89,12 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
             Vec::new()
         }
     };
+    let syntax_findings = findings
+        .iter()
+        .filter(|finding| SYNTAX_RULES.contains(&finding.check.as_str()));
+    let files_with_reported_syntax_error = syntax_findings
+        .map(|finding| finding.place.path.clone())
+        .collect();
     Ok(ShopifyRun {
         files: run
             .theme
@@ -95,6 +108,7 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
         },
         theme_root,
         findings,
+        files_with_reported_syntax_error,
         problems,
         skipped_javascript,
     })

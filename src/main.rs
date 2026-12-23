@@ -12,7 +12,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand};
 
 use crate::core::message::print_message;
 use crate::core::report::Format;
@@ -99,25 +99,19 @@ fn end_without_command(message: &clap::Error) -> ExitCode {
 /// The format that wrong options ask for. Clap doesn't say what it understood of
 /// them, and a script that wants JSON needs it most when something is wrong.
 fn requested_format(arguments: impl Iterator<Item = OsString>) -> Format {
-    let mut format = Format::Text;
-    let mut previous = String::new();
-    for argument in arguments {
-        let argument = argument.to_string_lossy().into_owned();
-        if argument == "--" {
-            // Only paths come after this.
-            break;
+    // Only paths come after `--`.
+    let options: Vec<String> = arguments
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .take_while(|argument| argument != "--")
+        .collect();
+    // One text, so `--format json` and `--format=json` look the same.
+    let options = options.join(" ").replace("--format=", "--format ");
+    for (name, format) in [("json", Format::Json), ("github", Format::Github)] {
+        if format!("{options} ").contains(&format!("--format {name} ")) {
+            return format;
         }
-        let value = match argument.strip_prefix("--format=") {
-            Some(value) => value,
-            None if previous == "--format" => &argument,
-            None => "",
-        };
-        if let Ok(requested) = Format::from_str(value, false) {
-            format = requested;
-        }
-        previous = argument;
     }
-    format
+    Format::Text
 }
 
 fn print_result(text: &str, code: ExitCode) -> ExitCode {

@@ -96,7 +96,7 @@ Calls made by the implementer:
 Known limits:
 - A theme setting that's gone from the schema but still has a value in `config/settings_data.json` is reported. Shopify's documentation doesn't say whether Liquid still prints that value.
 - When a tag couldn't be parsed, its reads count as one.
-- One tag that can't be read can leave `settings.x` unchecked in every snippet, block and section, when it passes `settings` or, in an unknown tag, only mentions it. A finding of Shopify's or the line after the count names the tag, unless the theme turned Shopify's syntax rules off.
+- One tag that can't be read can leave `settings.x` unchecked in every snippet, block and section, when it passes `settings` or, in an unknown tag, only mentions it. A finding of Shopify's or the line after the count names the tag, unless the theme turned Shopify's syntax rules off. A syntax error that stops the whole file is named then as well.
 - `[name].x` isn't counted, although `name` could hold `settings`.
 - The file has to be in the folder Shopify expects. `snippets/a/b.liquid` isn't looked at.
 
@@ -108,7 +108,7 @@ Reviewed twice, the second time up to d85505e. The first round was on 4227842, 2
 From the first round:
 
 Wrong reports, fixed:
-- An `{% include %}` that Shopify's parser left as text shared no names, and a broken `{% liquid %}` lost everything in it. Such code now counts for what it can set and pass (`unread_code.rs`), and so do tags that the parser doesn't know.
+- An `{% include %}` that Shopify's parser left as text shared no names, and a broken `{% liquid %}` lost everything in it. Such code now counts for what it can set and pass (`effects.rs`), and so do tags that the parser doesn't know.
 - Blocks from `section.blocks` in a section with a static block, and settings passed to an inline `{% snippet %}`: now unchecked.
 
 Counts, fixed:

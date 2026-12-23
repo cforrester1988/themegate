@@ -2,6 +2,7 @@
 //! ignored or silenced.
 
 use std::collections::BTreeMap;
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::check::own_check::Looked;
@@ -34,13 +35,18 @@ pub struct OwnResults {
     pub problems: Vec<Problem>,
 }
 
-/// An error means that the config can't be used.
-pub fn run(theme_root: &Path, config: &ThemeConfig) -> Result<OwnResults, Error> {
+/// An error means that the config can't be used. `reported_files` are those whose
+/// syntax error is among the findings already.
+pub fn run(
+    theme_root: &Path,
+    config: &ThemeConfig,
+    reported_files: &HashSet<String>,
+) -> Result<OwnResults, Error> {
     let checks = enabled_checks(&OWN_CHECKS, config)?;
     if checks.is_empty() {
         return Ok(OwnResults::default());
     }
-    let problem = match catch_crash(|| read_theme(theme_root)) {
+    let problem = match catch_crash(|| read_theme(theme_root, reported_files)) {
         Ok(Ok(theme)) => return Ok(run_on(&theme, &checks)),
         Ok(Err(problem)) => problem,
         Err(message) => Problem::new(
@@ -116,17 +122,17 @@ impl OwnResults {
                 }
             }
         }
-        let unnoticed_code = if unchecked.is_empty() {
+        let unread_code = if unchecked.is_empty() {
             Vec::new()
         } else {
-            theme.unnoticed_code.clone()
+            theme.unread_code.clone()
         };
         self.coverage.push(Coverage {
             check: check.name.to_string(),
             looks_at: check.looks_at.to_string(),
             checked,
             unchecked,
-            unnoticed_code,
+            unread_code,
         });
 
         for schema in &theme.broken_schemas {

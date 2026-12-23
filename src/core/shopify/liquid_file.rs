@@ -19,15 +19,15 @@ use theme_check::visitor::walk;
 
 use crate::core::project::files::FileKind;
 use crate::core::project::files::LiquidPath;
+use crate::core::shopify::effects::Effects;
+use crate::core::shopify::effects::effects_of_code;
+use crate::core::shopify::effects::effects_of_tag;
+use crate::core::shopify::effects::mentions_settings;
 use crate::core::shopify::schema::Schema;
 use crate::core::shopify::schema::read_schema;
 use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::silencing::find_silenced_ranges;
 use crate::core::shopify::source_text::SourceText;
-use crate::core::shopify::unread_code::Effects;
-use crate::core::shopify::unread_code::effects_of_code;
-use crate::core::shopify::unread_code::effects_of_tag;
-use crate::core::shopify::unread_code::mentions_settings;
 
 /// The filters that only leave items out of a list, so what's left is the same kind of thing.
 const FILTERS_THAT_KEEP_ITEMS: [&str; 2] = ["where", "reject"];
@@ -36,8 +36,8 @@ pub struct LiquidFile {
     pub name: String,
     pub kind: FileKind,
     pub source: SourceText,
-    /// Shopify's rules report the error itself.
-    pub has_syntax_error: bool,
+    /// Where Shopify's parser gave up on the file, if it did.
+    pub syntax_error: Option<Span>,
     /// Every use of a variable with something behind it, such as `product.title`.
     pub lookups: Vec<Lookup>,
     /// Code that mentions `settings` and that Shopify's parser left as text.
@@ -51,7 +51,7 @@ pub struct LiquidFile {
     pub can_render_static_blocks: bool,
     /// Code left as text that can change what names mean, though none of Shopify's
     /// rules reports it.
-    pub unnoticed_code: Vec<Span>,
+    pub unread_code: Vec<Span>,
     /// Only sections and blocks have one.
     pub schema: Schema,
     pub silenced: Vec<SilencedRange>,
@@ -120,11 +120,16 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
     // Shopify's parser refuses a whole file when the HTML in it is wrong. What the
     // file gives to others still counts then, so its Liquid is read by itself.
     let parsed = liquid_parser::parse(&source.text);
-    let has_syntax_error = parsed.is_err();
+    let syntax_error = parsed.as_ref().err();
+    let syntax_error = syntax_error.map(|error| Span::new(error.range.start, error.range.end));
     let document = parsed.or_else(|_| liquid_parser::parse_liquid(&source.text));
 
     let mut found = Found::default();
-    let mut schema = Schema::Unreadable("the file has a syntax error".to_string());
+    let mut schema = if source.text.contains("schema") {
+        Schema::Unreadable("the file has a syntax error".to_string())
+    } else {
+        Schema::Missing
+    };
     let mut silenced = Vec::new();
     match &document {
         Ok(document) => {
@@ -132,7 +137,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
         }
-        Err(_) => found.add_unread_code(&source.text, Span::new(0, source.text.len())),
+        Err(_) => found.add_code_left_as_text(&source.text, Span::new(0, source.text.len())),
     }
     if !matches!(file.kind, FileKind::Section | FileKind::Block) {
         // Shopify doesn't use it there.
@@ -141,14 +146,14 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
     LiquidFile {
         name: file.name,
         kind: file.kind,
-        has_syntax_error,
+        syntax_error,
         lookups: found.lookups,
         unread_settings: found.unread_settings,
         setters: found.setters,
         parameters: found.parameters,
         calls: found.calls,
         can_render_static_blocks: found.can_render_static_blocks,
-        unnoticed_code: found.unnoticed_code,
+        unread_code: found.unread_code,
         schema,
         silenced,
         source,
@@ -164,7 +169,7 @@ struct Found {
     parameters: Vec<String>,
     calls: Vec<Call>,
     can_render_static_blocks: bool,
-    unnoticed_code: Vec<Span>,
+    unread_code: Vec<Span>,
 }
 
 impl Found {
@@ -211,8 +216,8 @@ impl Found {
                 let span = node.span();
                 let text = text.get(span.start..span.end).unwrap_or("");
                 if text.contains("{%") || text.contains("{{") {
-                    self.add_unread_code(text, span);
-                    self.unnoticed_code.push(span);
+                    self.add_code_left_as_text(text, span);
+                    self.unread_code.push(span);
                 }
             }
             _ => {}
@@ -228,7 +233,7 @@ impl Found {
                 }
                 let effects = effects_of_tag(&tag.name, text);
                 if effects.goes_unnoticed {
-                    self.unnoticed_code.push(tag.start_tag);
+                    self.unread_code.push(tag.start_tag);
                 }
                 self.add(effects);
             }
@@ -277,7 +282,7 @@ impl Found {
         self.can_render_static_blocks |= effects.can_render_static_blocks;
     }
 
-    fn add_unread_code(&mut self, code: &str, span: Span) {
+    fn add_code_left_as_text(&mut self, code: &str, span: Span) {
         if mentions_settings(code) {
             self.unread_settings.push(span);
         }

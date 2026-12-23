@@ -20,7 +20,8 @@ pub enum ProblemCode {
 pub struct Problem {
     pub code: ProblemCode,
     pub message: String,
-    /// The file or folder it's about, if there is one.
+    /// The file or folder it's about, if there is one, from the theme's root. The
+    /// root itself is `.`.
     pub path: Option<String>,
 }
 
