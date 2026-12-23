@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "source": "example.myshopify.com",
+  "reduced": false,
+  "read": {
+    "metafields": [
+      "page",
+      "product"
+    ],
+    "metaobjects": true
+  },
+  "metafields": {
+    "page": {},
+    "product": {
+      "custom": {
+        "color": {
+          "type": "single_line_text_field",
+          "choices": [
+            "blue",
+            "red"
+          ]
+        },
+        "writer": {
+          "type": "metaobject_reference",
+          "metaobjects": [
+            "author"
+          ]
+        }
+      },
+      "my-app": {
+        "hidden": {
+          "type": "metaobject_reference"
+        },
+        "tips": {
+          "type": "list.mixed_reference",
+          "metaobjects": [
+            "author",
+            "book"
+          ],
+          "listMin": 1,
+          "listMax": 5
+        }
+      }
+    }
+  },
+  "metaobjects": {
+    "author": {
+      "books": {
+        "type": "list.metaobject_reference",
+        "metaobjects": [
+          "book"
+        ]
+      },
+      "name": {
+        "type": "single_line_text_field"
+      }
+    },
+    "book": {
+      "title": {
+        "type": "single_line_text_field"
+      }
+    }
+  }
+}

@@ -27,7 +27,7 @@ An app declares its metafields and metaobjects in `shopify.app.toml` and reads t
 - [ ] A5 Beyond the value (R4): a declared product reference is typed as a product, so `.value.titel` is reported by `UnknownProperty` when that check is on. Shown by: a test.
 
 ## Out of scope
-- Finding definitions the app creates through the Admin API while it runs. An app that does this writes them to a file, as [definition-sources](definition-sources.md) says (its R4), and that file is read here too.
+- Finding definitions the app creates through the Admin API while it runs. An app that does this writes them to a file, as [definition-sources](definition-sources.done.md) says (its R4), and that file is read here too.
 - GraphQL queries and the app's own code.
 - App-owned metafields read from an ordinary theme: how they're written there isn't documented.
 

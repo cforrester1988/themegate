@@ -2,15 +2,16 @@
 
 mod check;
 mod core;
+mod definitions;
 mod rename;
 mod test;
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand};
 
-use crate::core::error::Error;
 use crate::core::report::Severity;
 
 /// Checks and tools for Shopify themes and apps
@@ -33,25 +34,40 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Severity::Error)]
         fail_level: Severity,
     },
+    /// Collect a store's metafield and metaobject definitions in one file
+    #[command(subcommand)]
+    Definitions(definitions::Command),
 }
 
 fn main() -> ExitCode {
     // Answers --version and --help, and ends with code 2 on an unknown option.
-    let result = match Cli::parse().command {
-        Some(Command::Check { path, fail_level }) => check::run(&path, fail_level),
-        None => print_help(),
+    let Some(command) = Cli::parse().command else {
+        // Clap can print help by itself when there's no command, but then ends with code 2.
+        return match Cli::command().print_help() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::from(2),
+        };
+    };
+
+    // The text to print, and the code to end with.
+    let result = match command {
+        Command::Check { path, fail_level } => check::run(&path, fail_level),
+        Command::Definitions(command) => {
+            definitions::run(command).map(|text| (text, ExitCode::SUCCESS))
+        }
     };
     match result {
-        Ok(code) => code,
+        // Unlike `print!`, this doesn't panic when the reader has gone, as in `gate | head`.
+        Ok((text, code)) => match std::io::stdout().write_all(text.as_bytes()) {
+            Ok(()) => code,
+            Err(error) => {
+                eprintln!("Error: The result couldn't be printed: {error}");
+                ExitCode::from(2)
+            }
+        },
         Err(error) => {
-            eprintln!("error: {error}");
+            eprintln!("Error: {error}");
             ExitCode::from(2)
         }
     }
-}
-
-/// Clap can print help by itself when there's no command, but then ends with code 2.
-fn print_help() -> Result<ExitCode, Error> {
-    Cli::command().print_help().map_err(Error::Output)?;
-    Ok(ExitCode::SUCCESS)
 }

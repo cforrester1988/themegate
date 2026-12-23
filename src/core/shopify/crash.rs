@@ -13,7 +13,12 @@ pub fn catch_crash<T>(call: impl FnOnce() -> T) -> Result<T, Error> {
     let result = panic::catch_unwind(panic::AssertUnwindSafe(call));
     panic::set_hook(usual_hook);
 
-    result.map_err(|panic| Error::ShopifyCrash(message_of(&*panic)))
+    result.map_err(|panic| {
+        let message = message_of(&*panic);
+        Error::new(format!(
+            "Shopify's checks crashed, so the theme wasn't checked. Their message: {message}"
+        ))
+    })
 }
 
 /// `panic!` gives its message as one of two kinds of text, or as something else.

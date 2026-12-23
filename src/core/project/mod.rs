@@ -19,7 +19,12 @@ pub struct Theme {
 pub fn find_theme(path: &Path) -> Result<Theme, Error> {
     let folder = match fs::canonicalize(path) {
         Ok(folder) if folder.is_dir() => folder,
-        _ => return Err(Error::NoFolder(path.to_path_buf())),
+        _ => {
+            return Err(Error::new(format!(
+                "There's no folder at {}",
+                path.display()
+            )));
+        }
     };
 
     let config = config::read_config(&folder)?;
@@ -27,9 +32,15 @@ pub fn find_theme(path: &Path) -> Result<Theme, Error> {
         return Ok(Theme { folder, config });
     }
     if has_app_file(&folder) {
-        return Err(Error::AppProject(folder));
+        return Err(Error::new(format!(
+            "{} belongs to a Shopify app. gate checks themes; apps aren't supported yet",
+            folder.display()
+        )));
     }
-    Err(Error::NotATheme(config.theme_root))
+    Err(Error::new(format!(
+        "{} isn't a theme: a theme has the folders config, layout and templates",
+        config.theme_root.display()
+    )))
 }
 
 fn has_theme_folders(root: &Path) -> bool {

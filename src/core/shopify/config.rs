@@ -37,8 +37,8 @@ pub fn read_config(folder: &Path) -> Result<ThemeConfig, Error> {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(config),
         Err(error) => {
-            let reason = error.to_string();
-            return Err(Error::Config { file, reason });
+            config.file = Some(file);
+            return Err(config.explain(&error.to_string()));
         }
     };
     config.file = Some(file);
@@ -73,11 +73,11 @@ impl ThemeConfig {
             reason.push_str(" (this can also be about a file that it extends)");
         }
         match &self.file {
-            Some(file) => Error::Config {
-                file: file.clone(),
-                reason,
-            },
-            None => Error::Shopify(reason),
+            Some(file) => Error::new(format!(
+                "The config {} can't be used: {reason}",
+                file.display()
+            )),
+            None => Error::new(format!("Shopify's checks couldn't run: {reason}")),
         }
     }
 }

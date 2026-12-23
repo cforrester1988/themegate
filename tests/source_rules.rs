@@ -1,5 +1,6 @@
 //! Searches the code for what the architecture spec forbids and no lint
-//! covers: AR1 (modules stay apart), AR2 (one adapter) and CR5 (no macros).
+//! covers: AR1 (modules stay apart), AR2 (one adapter), CR5 (no macros) and
+//! D29 (gate starts no program and opens no connection).
 //!
 //! It reads text, not Rust, so an import that renames a crate can get past it.
 
@@ -7,6 +8,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const SHOPIFY_CRATES: [&str; 3] = ["theme_check", "liquid_parser", "liquid_ast"];
+// Each way to import them, because the search only sees one line at a time.
+const PROGRAMS_AND_CONNECTIONS: [&str; 7] = [
+    "process::Command",
+    "process::{",
+    "process::*",
+    "use std::process;",
+    "process as ",
+    "net::",
+    "std::net",
+];
 
 #[test]
 fn code_follows_the_architecture_rules() {
@@ -30,7 +41,7 @@ fn code_follows_the_architecture_rules() {
 
     assert!(
         problems.is_empty(),
-        "See AR1, AR2 and CR5 in .agents/plans/specs/architecture.md:\n{}",
+        "See AR1, AR2 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
         problems.join("\n")
     );
 }
@@ -68,6 +79,13 @@ fn problem_in(line: &str, file: &Path, modules: &[String]) -> Option<String> {
     }
     if line.contains("macro_rules!") {
         return Some("no macros of our own".to_string());
+    }
+    // build.rs asks Git for the commit, but the program itself starts nothing.
+    let reaches_out = PROGRAMS_AND_CONNECTIONS
+        .iter()
+        .any(|text| line.contains(text));
+    if file.starts_with("src") && reaches_out {
+        return Some("gate starts no program and opens no connection".to_string());
     }
     // main.rs starts the modules, so it may name them all.
     if file == Path::new("src/main.rs") {
