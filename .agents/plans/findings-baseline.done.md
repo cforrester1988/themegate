@@ -1,6 +1,6 @@
 # Baseline (roadmap 5)
 
-Status: in review
+Status: done, merged in 638642a
 Repository: themegate · Branch: `feature/findings-baseline` from `main`
 Verified against: the comparison of seven tools in the naming and release research, 2026-12-23
 Specs: findings.md (FN16 to FN22, FN30)
