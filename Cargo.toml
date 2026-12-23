@@ -40,3 +40,6 @@ expect_used = "deny"
 panic = "deny"
 # An exception to any lint has to say why.
 allow_attributes_without_reason = "deny"
+
+[profile.dev.package."*"]
+opt-level = 1
