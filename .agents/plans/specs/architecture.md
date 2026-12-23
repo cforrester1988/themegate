@@ -54,7 +54,9 @@ A module needs a plan that says who asked for it or what real work needed it, wh
   - `Checker` runs checks we pass in. It ignores `.theme-check.yml`, but does honour the disable comments.
   - A rule that fails inside Shopify's library is dropped without a trace, and so is a file that can't be read. A panic is passed on to the caller.
   - It fetches its object list by running `curl` with no time limit, once per run. The saved copy is shared with Shopify's own CLI and never expires.
-  - With neither a saved copy nor a connection it looks for a `data` folder beside the program, then goes on with an empty list and reports success.
+  - With neither a saved copy nor a connection it looks for a `data` folder beside the program, then goes on with an empty list and reports success. Only the messages it hands to the caller's log function tell what it loaded.
+  - A saved copy with a broken or missing file is used as it is and never repaired, because only its version number is compared. A missing schema isn't logged either.
+  - The rules for the size of remote files run `curl` too, and find nothing when it fails.
   - Custom checks can report a finding, but not offer a fix, read another file's schema or check JSON files.
   - The notes behind this, with file and line, are in [research/corpus/crate-internals.md](../../../research/corpus/crate-internals.md).
 - **Our checks don't go through `Checker`.** It would silence findings for us, but it wants fixed function tables full of lifetimes, and has no way to hand in our model or get unchecked counts back. The adapter parses each file once and gives our own code the tree. In return we read the silencing comments and the `ignore` list ourselves, with tests that compare the result with Shopify's.

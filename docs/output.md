@@ -1,0 +1,190 @@
+# Output and exit codes
+
+`gate check` prints for people unless `--format` says otherwise:
+
+- `--format text`, the default: each finding with its line of code, then a summary.
+- `--format json`: one JSON object for scripts and coding agents.
+- `--format github`: annotations for a GitHub Actions workflow. GitHub shows them beside the code. Outside a workflow they're only hard to read.
+
+Standard output holds the result and nothing else. Messages about the run, such as why it couldn't finish, go to standard error in every format, and the JSON and the annotations hold them too.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Finished, and nothing at or above the fail level |
+| 1 | Finished, and at least one finding at or above the fail level |
+| 2 | Not finished: something couldn't be read, or the options or the config are wrong |
+
+The fail level is `error`, unless `--fail-level warning` or `--fail-level info` lowers it. Code 2 wins over 1, whatever was found.
+
+**Only 0 and 1 are results.** With any other code there can be more to find than what was printed. That includes codes that aren't in the table, which a system gives to a program that was stopped. Standard output can be empty then.
+
+## The JSON
+
+| Field | Holds |
+| --- | --- |
+| `schemaVersion` | `1`. It goes up when a field is removed or renamed or gets another meaning. New fields can come without that. |
+| `toolVersion`, `themeCheckVersion` | The version of gate, and of Shopify's checks inside it |
+| `finished` | Whether the run could do its job. Always `false` with code 2. |
+| `problems` | Why it didn't finish: a list of `code` and `message` |
+| `shopifyChecksVerified` | Always `false`, see [below](#what-finished-doesnt-promise) |
+| `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. |
+| `findings` | See below |
+| `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
+| `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`) |
+
+A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
+
+The `code` of a problem is one of these. The texts of messages and reasons are for reading and can change.
+
+| Code | Meaning |
+| --- | --- |
+| `wrong-options` | The command line has a mistake |
+| `no-theme` | The folder isn't there, or isn't a theme |
+| `bad-config` | `.theme-check.yml` can't be used |
+| `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. |
+| `unreadable-file` | A theme file or folder can't be read. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
+| `unreadable-schema` | The settings in a schema can't be read |
+| `crashed` | A check, or all of Shopify's, crashed |
+
+### Code 0
+
+A clean theme. One setting is read through a name in a variable, so it's counted as unchecked.
+
+```json
+{
+  "schemaVersion": 1,
+  "toolVersion": "0.1.0",
+  "themeCheckVersion": "0.2.0",
+  "finished": true,
+  "problems": [],
+  "shopifyChecksVerified": false,
+  "customChecksSkipped": false,
+  "findings": [],
+  "unchecked": {
+    "UndefinedSetting": {
+      "count": 1,
+      "reasons": {
+        "the setting's name is only known when the page is built": 1
+      },
+      "unreadCode": []
+    }
+  },
+  "summary": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 0,
+    "filesChecked": 3
+  }
+}
+```
+
+### Code 1
+
+```json
+{
+  "schemaVersion": 1,
+  "toolVersion": "0.1.0",
+  "themeCheckVersion": "0.2.0",
+  "finished": true,
+  "problems": [],
+  "shopifyChecksVerified": false,
+  "customChecksSkipped": false,
+  "findings": [
+    {
+      "check": "UndefinedObject",
+      "source": "shopify",
+      "severity": "warning",
+      "message": "Unknown object 'nothing' used.",
+      "hint": null,
+      "path": "templates/page.liquid",
+      "start": {
+        "line": 1,
+        "column": 7
+      },
+      "end": {
+        "line": 1,
+        "column": 14
+      }
+    },
+    {
+      "check": "UndefinedSetting",
+      "source": "gate",
+      "severity": "error",
+      "message": "The theme setting `title_siz` isn't defined in config/settings_schema.json.",
+      "hint": "Did you mean `title_size`?",
+      "path": "templates/page.liquid",
+      "start": {
+        "line": 2,
+        "column": 16
+      },
+      "end": {
+        "line": 2,
+        "column": 25
+      }
+    }
+  ],
+  "unchecked": {
+    "UndefinedSetting": {
+      "count": 0,
+      "reasons": {},
+      "unreadCode": []
+    }
+  },
+  "summary": {
+    "errors": 1,
+    "warnings": 1,
+    "infos": 0,
+    "filesChecked": 4
+  }
+}
+```
+
+### Code 2
+
+Here on a computer without a network that never had Shopify's list.
+
+```json
+{
+  "schemaVersion": 1,
+  "toolVersion": "0.1.0",
+  "themeCheckVersion": "0.2.0",
+  "finished": false,
+  "problems": [
+    {
+      "code": "no-object-list",
+      "message": "Shopify's list of filters, objects and tags isn't on this computer and couldn't be downloaded, so Shopify's rules have no result. Run gate once with a network connection. It needs the program `curl` for the download"
+    }
+  ],
+  "shopifyChecksVerified": false,
+  "customChecksSkipped": false,
+  "findings": [],
+  "unchecked": {
+    "UndefinedSetting": {
+      "count": 1,
+      "reasons": {
+        "the setting's name is only known when the page is built": 1
+      },
+      "unreadCode": []
+    }
+  },
+  "summary": {
+    "errors": 0,
+    "warnings": 0,
+    "infos": 0,
+    "filesChecked": 3
+  }
+}
+```
+
+## What finished doesn't promise
+
+A finished run read every theme file, had Shopify's list, and ran every check of gate's own to its end. It can't promise that for Shopify's rules: when one of them fails, Shopify's library leaves it out and doesn't say so. `shopifyChecksVerified` is there for that reason.
+
+Known limits:
+
+- `AssetSizeCSS` and `AssetSizeJavaScript`, which are off by default, ask servers for the size of remote files. Without a network they find nothing, and the run still counts as finished.
+- Shopify's library downloads its list without a time limit. A server that accepts the connection and never answers holds up the run until you stop it, so set a limit of your own in CI, such as `timeout-minutes` on GitHub.
+- A JSON file with thousands of brackets inside each other makes Shopify's library crash in a way that gate can't catch. The run ends with another code, such as 134, and prints nothing on standard output.
+- `customChecksSkipped` looks only at the theme's own `.theme-check.yml`, not at the files it names under `extends`.
