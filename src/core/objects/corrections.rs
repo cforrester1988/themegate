@@ -1,5 +1,5 @@
-//! What Shopify's list leaves out, from `corrections.json`. Each entry there has a
-//! link to a proof, and goes away once Shopify's own list has the property.
+//! What Shopify's list leaves out or gets wrong, from `corrections.json`. Each entry
+//! there has a link to a proof, and goes away once Shopify's own list is right.
 
 use serde::Deserialize;
 
@@ -40,6 +40,7 @@ struct WrongType {
 struct WrongFilterResult {
     filter: String,
     instead_of: String,
+    /// `untyped` also for a filter of the same family as one that's proven wrong.
     #[serde(rename = "type")]
     type_name: String,
 }

@@ -59,11 +59,14 @@ pub fn to_entries(values: Vec<Value>) -> Result<Vec<Entry>, String> {
 
 impl Entry {
     pub fn into_object(self) -> Object {
-        let variable = match self.result() {
-            _ if self.return_type.is_empty() => Type::object(&self.name),
-            // Such as `collections`, which holds all collections of the store.
-            Type::List(item) if self.access.global => Type::ListByHandle(item),
-            other => other,
+        let variable = if self.return_type.is_empty() {
+            Type::object(&self.name)
+        } else {
+            match self.result() {
+                // Such as `collections`, which holds all collections of the store.
+                Type::List(item) if self.access.global => Type::ListByHandle(item),
+                other => other,
+            }
         };
         let properties = self.properties.into_iter();
         Object {

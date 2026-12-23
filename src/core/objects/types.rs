@@ -64,6 +64,7 @@ impl Type {
     /// Types without a value are left out, because any value in Liquid can be missing:
     /// `product` is nothing on a page without a product.
     pub fn one_of(types: Vec<Type>) -> Type {
+        // The answer when none has a value. It keeps the reason, such as a misspelled name.
         let first = types.first().cloned().unwrap_or(Type::Nothing);
         let mut with_value = Vec::new();
         for one_type in types {

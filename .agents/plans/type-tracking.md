@@ -28,7 +28,7 @@ The core can say what type a name has at a given place in a Liquid file: that `i
 - [x] A6 Coverage (R6): at least 60% of property reads on Horizon and Dawn. Shown by: a test that prints the figures, recorded in Progress.
 - [x] A7 No change for users (R1): the findings on the reference themes are the same as before. Shown by: the reference-theme test.
 - [x] A8 Speed: the overview's limits hold with every file typed. Shown by: timed runs.
-- [ ] A10 Reading (R8): the review's two-sentence description exists for every ported file, and nothing in it had to be read twice. Shown by: the review.
+- [x] A10 Reading (R8): the review's two-sentence description exists for every ported file, and nothing in it had to be read twice. Shown by: the review.
 - [x] A9 Settings and notice (R4, R7): an image setting is an image, a product setting a product and a checkbox a boolean, and each ported file names its source. Shown by: tests, and a search.
 
 ## Out of scope
@@ -76,6 +76,7 @@ Confirmed in step 1: filters such as `sort_natural` give a list of unknown items
 Where the port differs from Shopify's code, because that gives a wrong type or none:
 - After an `if` or a loop, every type is kept, also the one from a round that ends with `break`. If one of them is unknown, so is the result. Nothing (`nil`, `blank`, no value) doesn't count, because any value can be missing.
 - `x | default: y` can be either, not only `y`.
+- A filter without a type in Shopify's list gives an unknown, not a text.
 - A loop over a text gives the text, as Liquid does.
 - `url`, `video_url` and `color_palette` settings aren't texts: Shopify's documentation gives them properties. The last two are unknown.
 - A loop variable hides an assigned name until the loop ends, as in Liquid.
@@ -96,16 +97,17 @@ Calls made by the implementer:
 - The adapter reads the steps on the main thread. The deepest code that Shopify's parser accepts (1,000 levels, with 1,000 more in the innermost tag) took at most 1.6 MB of stack in a release build, with the types worked out too, and a main thread has 8 MB. A future caller on another thread has to give it a stack of 8 MB.
 
 Known limits:
-- `color_mix`, `color_modify`, `color_saturate` and `color_desaturate` give a text, as Shopify's list and documentation say. Dawn shows that `color_lighten` and `color_darken` really give a color, so these four may too, but there's no proof.
+- The result of `color_mix`, `color_modify`, `color_saturate` and `color_desaturate` is unknown. Shopify's list and documentation say text, as they do for `color_lighten` and `color_darken`, where Dawn shows that it's really a color. Without proof for these four, a text would make `.red` on them look like a mistake.
 - Reads inside code that Shopify's parser left as text aren't counted.
 - A declared type wins over what callers pass. Horizon declares colors as `{string}` and reads `.rgb` from them, so 14 reads there look missing.
+- In a `case`, Liquid runs every `when` that fits, not only the first. Here each starts with the names from before the `case`, so one that follows another with the same value can get a wrong type.
 - Conditions aren't looked at: after `if x == blank`, `x` keeps its type.
 - `gate`'s next check has to pass the folder with the saved list, which `object_list.rs` in the adapter knows.
 
 For [object-properties](object-properties.md): these look missing on the reference themes, and most are probably gaps in Shopify's list: `recommendations.performed`, `predictive_search.resources.queries`, `section.shopify_attributes`, `shop.features`, `cart.checkout_fees_enabled`, `block.blocks`, `search.all_products_count`, `form.send_on`, and `collection.results_count` and `.terms`.
 
 ## Review
-The first review, of 2e249b5, wasn't ready: it found four wrong or risky answers, four smaller points, and places that had to be read twice. They're fixed, except that the stack had room enough. A second reading is needed for A10.
+The first review, of 2e249b5, wasn't ready: it found four wrong or risky answers, four smaller points, and places that had to be read twice. They're fixed, except that the stack had room enough. The same reviewer read 82bde89 and found it ready: 44 tests in Shopify's file, none of the 38 ported ones weakened. Three small places were made easier to read after that, and four colour filters set back to unknown.
 
 ## References
 - The TypeScript code changes the shared object list while it runs, and warns about that itself. Don't copy that part.
