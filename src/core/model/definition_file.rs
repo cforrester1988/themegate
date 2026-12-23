@@ -107,7 +107,7 @@ impl DefinitionFile {
         }
     }
 
-    pub fn read(path: &Path) -> Result<DefinitionFile, Error> {
+    pub fn from_path(path: &Path) -> Result<DefinitionFile, Error> {
         let name = path.display();
         let text = fs::read_to_string(path).map_err(|error| {
             Error::new(format!("Can't read the definitions in {name}: {error}"))
@@ -122,16 +122,26 @@ impl DefinitionFile {
             )));
         }
         let file: DefinitionFile = serde_json::from_str(&text).map_err(not_ours)?;
-        file.check_kinds()
+        file.check()
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
         Ok(file)
     }
 
     /// Writes the whole file or, when anything fails, leaves the old one as it was.
     pub fn write(&self, path: &Path) -> Result<(), Error> {
-        self.check_kinds()?;
+        self.check()?;
         let failed =
             |reason: String| Error::new(format!("Can't write {}: {reason}", path.display()));
+        // A bare file name has an empty folder, which stands for the current one.
+        if let Some(folder) = path.parent()
+            && !folder.as_os_str().is_empty()
+            && !folder.is_dir()
+        {
+            let folder = folder.display();
+            return Err(failed(format!(
+                "there's no folder {folder}. Create it and try again"
+            )));
+        }
         let text = serde_json::to_string_pretty(self).map_err(|error| failed(error.to_string()))?;
 
         // Renaming replaces the old file in one step, so a full disk can't leave half a file.
@@ -147,14 +157,38 @@ impl DefinitionFile {
         Ok(())
     }
 
-    /// A misspelled kind would otherwise go unnoticed.
-    fn check_kinds(&self) -> Result<(), Error> {
+    /// Every definition with the name it has in Liquid, or close to it.
+    pub fn named_definitions(&self) -> Vec<(String, &Definition)> {
+        let mut named = Vec::new();
+        for (kind, namespaces) in &self.metafields {
+            for (namespace, keys) in namespaces {
+                for (key, definition) in keys {
+                    named.push((format!("{kind}.metafields.{namespace}.{key}"), definition));
+                }
+            }
+        }
+        for (metaobject, fields) in &self.metaobjects {
+            for (field, definition) in fields {
+                named.push((format!("metaobjects.{metaobject}: {field}"), definition));
+            }
+        }
+        named
+    }
+
+    /// Finds mistakes that would otherwise go unnoticed. A type that isn't known isn't one:
+    /// Shopify adds new types.
+    fn check(&self) -> Result<(), Error> {
         for kind in self.read.metafields.iter().chain(self.metafields.keys()) {
             if !OWNER_KINDS.contains(&kind.as_str()) {
                 return Err(Error::new(format!(
                     "`{kind}` isn't a kind of metafield owner. Use one of: {}",
                     OWNER_KINDS.join(", ")
                 )));
+            }
+        }
+        for (name, definition) in self.named_definitions() {
+            if definition.type_name.trim().is_empty() {
+                return Err(Error::new(format!("`{name}` has no type")));
             }
         }
         Ok(())

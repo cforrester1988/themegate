@@ -36,7 +36,7 @@ impl Definitions {
         for path in paths {
             files.push(LoadedFile {
                 path: path.clone(),
-                contents: DefinitionFile::read(path)?,
+                contents: DefinitionFile::from_path(path)?,
             });
         }
         Ok(Definitions { files })
@@ -46,7 +46,8 @@ impl Definitions {
         let mut answers = Vec::new();
         for file in &self.files {
             let read = &file.contents.read;
-            let was_read = read.metafields.contains(kind) || read.namespaces.contains(namespace);
+            let kind_was_read = read.metafields.contains(kind) && !belongs_to_an_app(namespace);
+            let was_read = kind_was_read || read.namespaces.contains(namespace);
             let namespaces = file.contents.metafields.get(kind);
             let keys = namespaces.and_then(|namespaces| namespaces.get(namespace));
             answers.push(match keys.and_then(|keys| keys.get(key)) {
@@ -61,8 +62,9 @@ impl Definitions {
         let mut answers = Vec::new();
         for file in &self.files {
             let fields = file.contents.metaobjects.get(metaobject);
+            let all_were_read = file.contents.read.metaobjects && !belongs_to_an_app(metaobject);
             // A type that's in the file has all of its fields there.
-            let was_read = file.contents.read.metaobjects || fields.is_some();
+            let was_read = all_were_read || fields.is_some();
             answers.push(match fields.and_then(|fields| fields.get(field)) {
                 Some(definition) => Answer::Defined(definition.clone()),
                 None => file.answer_for_missing(was_read),
@@ -76,7 +78,7 @@ impl Definitions {
         let mut first_seen: BTreeMap<String, (&LoadedFile, &str)> = BTreeMap::new();
         let mut messages = Vec::new();
         for file in &self.files {
-            for (name, definition) in file.named_definitions() {
+            for (name, definition) in file.contents.named_definitions() {
                 let (first_file, first_type) = first_seen
                     .entry(name.clone())
                     .or_insert((file, &definition.type_name));
@@ -104,27 +106,16 @@ impl LoadedFile {
             Answer::NotDefined
         }
     }
-
-    /// Every definition with the name it has in Liquid, or close to it.
-    fn named_definitions(&self) -> Vec<(String, &Definition)> {
-        let mut named = Vec::new();
-        for (kind, namespaces) in &self.contents.metafields {
-            for (namespace, keys) in namespaces {
-                for (key, definition) in keys {
-                    named.push((format!("{kind}.metafields.{namespace}.{key}"), definition));
-                }
-            }
-        }
-        for (metaobject, fields) in &self.contents.metaobjects {
-            for (field, definition) in fields {
-                named.push((format!("metaobjects.{metaobject}: {field}"), definition));
-            }
-        }
-        named
-    }
 }
 
-/// Makes one answer from what each file says about the same name.
+/// Shopify gives the names an app reserved this form. The app can hide those definitions from
+/// other logins, and Shopify then answers as if they don't exist.
+fn belongs_to_an_app(name: &str) -> bool {
+    name.starts_with("app--")
+}
+
+/// Makes one answer from what each file says about the same name. The strongest one wins:
+/// conflict, defined, not in a reduced file, not defined, not read.
 fn combine(answers: Vec<Answer>) -> Answer {
     let mut combined = Answer::NotRead;
     for answer in answers {
@@ -282,6 +273,52 @@ mod tests {
     }
 
     #[test]
+    fn a_name_missing_from_a_full_and_a_reduced_file_may_be_in_the_reduced_one() {
+        let reduced = APP.replace("\"reduced\": false", "\"reduced\": true");
+        for (test, files, reduced_file) in [
+            ("full-first", [STORE, &reduced], "1.json"),
+            ("reduced-first", [&reduced, STORE], "0.json"),
+        ] {
+            let definitions = load(test, &files).unwrap();
+
+            let Answer::NotInReducedFile(path) = definitions.metafield("product", "custom", "x")
+            else {
+                panic!("the reduced file doesn't count");
+            };
+            assert!(path.ends_with(reduced_file), "{path:?}");
+            // The reduced file never read these, so the full one decides.
+            assert_eq!(
+                definitions.metafield("page", "custom", "x"),
+                Answer::NotDefined
+            );
+            // A name that one of them has is defined.
+            let tag = definitions.metafield("product", "example-app", "badge");
+            assert_eq!(type_of(tag), "boolean");
+        }
+    }
+
+    #[test]
+    fn definitions_an_app_may_hide_are_unknown_unless_a_file_covers_them() {
+        let with_app_type = STORE.replace("\"author\"", "\"app--1--author\"");
+        let store = load("hidden", &[&with_app_type]).unwrap();
+        let own = r#"{
+            "version": 1, "reduced": false,
+            "read": { "metafields": [], "namespaces": ["app--1--shoes"], "metaobjects": false },
+            "metafields": {}, "metaobjects": {}
+        }"#;
+        let both = load("own", &[&with_app_type, own]).unwrap();
+
+        let metafield = store.metafield("product", "app--1--shoes", "x");
+        assert_eq!(metafield, Answer::NotRead);
+        let covered = both.metafield("product", "app--1--shoes", "x");
+        assert_eq!(covered, Answer::NotDefined);
+        let hidden_type = store.metaobject_field("app--1--size", "x");
+        assert_eq!(hidden_type, Answer::NotRead);
+        let missing_field = store.metaobject_field("app--1--author", "x");
+        assert_eq!(missing_field, Answer::NotDefined);
+    }
+
+    #[test]
     fn an_app_answers_only_for_its_own_names() {
         let app = r#"{
             "version": 1, "source": "example-app", "reduced": false,
@@ -322,6 +359,10 @@ mod tests {
             (
                 load("kind", &[&STORE.replace("\"page\"", "\"pages\"")]),
                 "`pages`",
+            ),
+            (
+                load("no-type", &[&STORE.replace("number_integer", "")]),
+                "product.metafields.custom.width",
             ),
             (
                 load("typo", &[&STORE.replace("\"choices\"", "\"choice\"")]),
