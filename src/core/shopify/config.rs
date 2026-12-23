@@ -1,24 +1,28 @@
 //! Looks at a theme's `.theme-check.yml` for what Shopify's library doesn't tell
-//! us. The library reads the file itself to set up its rules.
+//! us, such as the settings of our own checks. The library reads the file itself
+//! to set up its rules, and refuses the ones it can't use.
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use serde_json::Value;
 use theme_check::yaml;
 
 use crate::core::error::Error;
+use crate::core::report::Severity;
 use crate::core::shopify::crash::catch_crash;
+use crate::core::shopify::ignored_files::IgnoredFiles;
 
 const FILE_NAME: &str = ".theme-check.yml";
 const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
 
-/// The text of the folder's config, or an empty text when it has none. A config
-/// that can't be read, or that the library would misread, is refused.
-pub fn read_or_refuse(folder: &Path) -> Result<String, Error> {
+/// What the folder's config says, or `null` when it has none. A config that
+/// can't be read, or that the library would misread, is refused.
+pub fn read_or_refuse(folder: &Path) -> Result<Value, Error> {
     let bytes = match fs::read(folder.join(FILE_NAME)) {
         Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Value::Null),
         Err(error) => return Err(config_error(folder, &error.to_string())),
     };
     if bytes.starts_with(BYTE_ORDER_MARK) {
@@ -29,17 +33,80 @@ pub fn read_or_refuse(folder: &Path) -> Result<String, Error> {
             "it starts with a byte order mark. Save it as UTF-8 without one",
         ));
     }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    let text = String::from_utf8_lossy(&bytes);
+    // A file with broken YAML says nothing here. The library says what's wrong with it.
+    Ok(catch_crash(|| yaml::parse(&text))?.unwrap_or_default())
 }
 
 /// Whether the config loads custom checks with `require`.
-pub fn loads_javascript(config: &str) -> Result<bool, Error> {
-    // A file with broken YAML loads nothing. The library says what's wrong with it.
-    let settings = catch_crash(|| yaml::parse(config))?.unwrap_or_default();
-    Ok(match settings.get("require") {
+pub fn loads_javascript(config: &Value) -> bool {
+    match config.get("require") {
         Some(require) => require.is_string() || require.as_array().is_some_and(|a| !a.is_empty()),
         None => false,
-    })
+    }
+}
+
+/// The parts of the config that our own checks follow.
+pub struct ThemeConfig {
+    /// The file in the theme's folder, or `null` without one. Not the files it extends.
+    pub file: Value,
+    /// The `ignore` list, with those of the files it extends.
+    pub ignore: Vec<String>,
+    pub theme_root: PathBuf,
+}
+
+/// What the config says about one of our checks.
+pub struct CheckSettings {
+    pub enabled: bool,
+    /// Nothing when the check's own severity counts.
+    pub severity: Option<Severity>,
+    pub ignored: IgnoredFiles,
+}
+
+impl ThemeConfig {
+    /// Reads the block under the check's name the way the library does for its own
+    /// rules. It has looked at the severity already, but not at the other two.
+    pub fn check_settings(&self, check: &str) -> Result<CheckSettings, Error> {
+        let block = &self.file[check];
+        let enabled = match block.get("enabled") {
+            None | Some(Value::Bool(true)) => true,
+            Some(Value::Bool(false) | Value::Null) => false,
+            // YAML takes `no` for a text.
+            Some(_) => return Err(wrong_value(check, "enabled", "`true` or `false`")),
+        };
+        let ignore = match block.get("ignore") {
+            None => Vec::new(),
+            Some(Value::Array(patterns)) => texts(patterns),
+            Some(_) => return Err(wrong_value(check, "ignore", "a list of files")),
+        };
+        Ok(CheckSettings {
+            enabled,
+            severity: block.get("severity").and_then(to_severity),
+            ignored: IgnoredFiles::new(&self.theme_root, &self.ignore, &ignore),
+        })
+    }
+}
+
+fn wrong_value(check: &str, name: &str, expected: &str) -> Error {
+    Error::new(format!(
+        "The config {FILE_NAME} can't be used: `{name}` of {check} has to be {expected}"
+    ))
+}
+
+/// The library accepts these names and numbers, and refuses a config with any other.
+fn to_severity(value: &Value) -> Option<Severity> {
+    match (value.as_str(), value.as_f64()) {
+        (Some("error"), _) | (_, Some(0.0)) => Some(Severity::Error),
+        (Some("warning" | "suggestion"), _) | (_, Some(1.0)) => Some(Severity::Warning),
+        (Some("info" | "style"), _) | (_, Some(2.0)) => Some(Severity::Info),
+        _ => None,
+    }
+}
+
+/// The texts in a list. The library leaves out anything else, too.
+pub fn texts(values: &[Value]) -> Vec<String> {
+    let texts = values.iter().filter_map(Value::as_str);
+    texts.map(str::to_string).collect()
 }
 
 /// The error for a folder that Shopify's library refuses to check. If there's a

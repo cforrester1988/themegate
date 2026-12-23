@@ -1,5 +1,7 @@
 """Compares gate with Shopify's CLI on one theme: python3 scripts/parity.py <theme folder>
 
+The checks that only gate has are left out.
+
 Both get the same object list, from reference-themes/, and a home folder made
 for the run, so neither can change the list they normally share. It needs the
 `shopify` command and only reads the theme.
@@ -22,6 +24,8 @@ TARGET = REPOSITORY / "target"
 # The first line of a finding, as src/core/report/text.rs writes it. Lines of
 # code can't match, because they start with a space or a line number.
 FINDING = re.compile(r"([^\s\d].*?):(\d+):(\d+): (error|warning|info)\[(\w+)\]: (.*)")
+# Checks that Shopify's CLI doesn't have. The list in src/check/own_checks.rs has the same ones.
+OWN_CHECKS = {"UndefinedSetting"}
 
 
 class Finding(NamedTuple):
@@ -86,6 +90,8 @@ def gate_findings(theme: Path, home: str) -> list[Finding]:
     for line in output.split("\n"):
         if match := FINDING.fullmatch(line):
             path, row, column, severity, check, message = match.groups()
+            if check in OWN_CHECKS:
+                continue
             findings.append(
                 Finding(path, int(row), int(column), severity, check, message.rstrip())
             )

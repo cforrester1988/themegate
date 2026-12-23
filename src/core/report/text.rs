@@ -5,7 +5,9 @@
 
 use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
 
+use crate::core::report::Coverage;
 use crate::core::report::Finding;
+use crate::core::report::Place;
 use crate::core::report::Report;
 use crate::core::report::Severity;
 
@@ -23,6 +25,13 @@ pub fn format(report: &Report, colour: bool) -> String {
     }
     text.push_str(&format_summary(report));
     text.push('\n');
+    for coverage in &report.coverage {
+        text.push_str(&format_coverage(coverage));
+        text.push('\n');
+    }
+    if !report.problems.is_empty() {
+        text.push_str("This run isn't finished, so there can be more to find.\n");
+    }
     text
 }
 
@@ -32,21 +41,23 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
         Severity::Warning => Level::WARNING,
         Severity::Info => Level::INFO,
     };
-    let code = Snippet::source(finding.code.text.as_str())
-        .line_start(finding.start.line)
-        .annotation(AnnotationKind::Primary.span(finding.code.marked.clone()));
+    let Place {
+        path, start, code, ..
+    } = &finding.place;
+    let shown_code = Snippet::source(code.text.as_str())
+        .line_start(start.line)
+        .annotation(AnnotationKind::Primary.span(code.marked.clone()));
 
     let mut parts = level
         .primary_title(finding.message.as_str())
         .id(finding.check.as_str())
-        .element(code);
+        .element(shown_code);
     if let Some(hint) = &finding.hint {
         parts = parts.element(Level::HELP.message(hint.as_str()));
     }
 
     // The place is written here and not by the renderer, which counts columns in
     // characters where VS Code counts UTF-16 units.
-    let Finding { path, start, .. } = finding;
     let rendered = renderer.render(&[parts]);
     format!("{path}:{}:{}: {rendered}", start.line, start.column)
 }
@@ -59,6 +70,17 @@ fn format_summary(report: &Report) -> String {
         count(report.count(Severity::Warning), "warning"),
         count(report.count(Severity::Info), "info"),
     )
+}
+
+fn format_coverage(coverage: &Coverage) -> String {
+    let Coverage {
+        check,
+        looks_at,
+        checked,
+        unchecked,
+    } = coverage;
+    let unchecked: usize = unchecked.values().sum();
+    format!("{check}: {checked} {looks_at} checked, {unchecked} not checked")
 }
 
 fn count(number: usize, word: &str) -> String {

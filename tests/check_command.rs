@@ -2,44 +2,13 @@
 
 mod common;
 
-use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
 
+use common::small_themes::{folder, theme};
 use common::{command, gate_check};
 
-/// The least that counts as a theme. Shopify's rules find nothing in it.
-const CLEAN_THEME: [(&str, &str); 3] = [
-    ("config/settings_schema.json", "[]"),
-    (
-        "layout/theme.liquid",
-        "{{ content_for_header }}\n{{ content_for_layout }}\n",
-    ),
-    ("templates/index.json", r#"{ "sections": {}, "order": [] }"#),
-];
 const WARNING: (&str, &str) = ("templates/page.liquid", "{{ nothing }}\n");
 const ERROR: (&str, &str) = ("templates/cart.liquid", "{{ 'a' | no_such_filter }}\n");
-
-/// Writes an empty folder with these files. `name` is the test's own.
-fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("themes")
-        .join(name);
-    if folder.exists() {
-        fs::remove_dir_all(&folder).unwrap();
-    }
-    fs::create_dir_all(&folder).unwrap();
-    for (path, text) in files {
-        let file = folder.join(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, text).unwrap();
-    }
-    folder
-}
-
-fn theme(name: &str, extra_files: &[(&str, &str)]) -> PathBuf {
-    folder(name, &[&CLEAN_THEME, extra_files].concat())
-}
 
 #[test]
 fn a_clean_theme_ends_with_0() {
@@ -47,7 +16,8 @@ fn a_clean_theme_ends_with_0() {
 
     assert_eq!(
         run.stdout,
-        "Checked 3 files: 0 errors, 0 warnings, 0 infos\n"
+        "Checked 3 files: 0 errors, 0 warnings, 0 infos\n\
+         UndefinedSetting: 0 settings reads checked, 0 not checked\n"
     );
     assert_eq!(run.code, Some(0));
 }
@@ -92,6 +62,7 @@ templates/page.liquid:2:26: warning[UndefinedObject]: Unknown object 'second' us
   |                          ^^^^^^
 
 Checked 4 files: 0 errors, 2 warnings, 0 infos
+UndefinedSetting: 0 settings reads checked, 0 not checked
 ";
     assert_eq!(run.stdout, expected);
 }

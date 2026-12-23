@@ -1,0 +1,472 @@
+//! `UndefinedSetting` reports a read of a setting that no schema defines. Liquid
+//! prints nothing for it, so the page loses a value without anyone noticing.
+
+use crate::check::own_check::Looked;
+use crate::check::own_check::OwnCheck;
+use crate::check::own_check::Verdict;
+use crate::check::similar_name::similar_name;
+use crate::core::model::setting_reads::ReadSetting;
+use crate::core::model::settings::Scope;
+use crate::core::model::theme::ThemeModel;
+use crate::core::report::Severity;
+
+pub const CHECK: OwnCheck = OwnCheck {
+    name: "UndefinedSetting",
+    severity: Severity::Error,
+    looks_at: "settings reads",
+    run,
+};
+
+fn run(theme: &ThemeModel) -> Vec<Looked> {
+    let mut looked = Vec::new();
+    for read in &theme.setting_reads {
+        looked.push(Looked {
+            place: read.place.clone(),
+            verdict: match &read.setting {
+                ReadSetting::Decided { name, scope } => look_up(name, scope, theme),
+                ReadSetting::Undecided(reason) => Verdict::Unchecked(reason.text()),
+            },
+        });
+    }
+    looked
+}
+
+fn look_up(name: &str, scope: &Scope, theme: &ThemeModel) -> Verdict {
+    let defined = theme.settings.names_in(scope);
+    if defined.contains(&name) {
+        return Verdict::Fine;
+    }
+    Verdict::Mistake {
+        message: message(name, scope),
+        hint: similar_name(name, &defined).map(|similar| format!("Did you mean `{similar}`?")),
+    }
+}
+
+fn message(name: &str, scope: &Scope) -> String {
+    match scope {
+        Scope::Theme => {
+            format!("The theme setting `{name}` isn't defined in config/settings_schema.json.")
+        }
+        Scope::Section(_) => {
+            format!("The section setting `{name}` isn't defined in this section's schema.")
+        }
+        Scope::BlocksOfSection(_) => {
+            format!(
+                "The block setting `{name}` isn't defined by any block in this section's schema."
+            )
+        }
+        Scope::ThemeBlock(_) => {
+            format!("The block setting `{name}` isn't defined in this block's schema.")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run;
+    use crate::check::own_check::Verdict;
+    use crate::core::model::setting_reads::ReadSetting;
+    use crate::core::model::settings::Defined;
+    use crate::core::model::settings::Scope;
+    use crate::core::model::theme::theme_of;
+
+    const THEME_SETTINGS: (&str, &str) = (
+        "config/settings_schema.json",
+        r#"[{ "name": "theme_info" }, { "name": "Colors", "settings": [
+            { "type": "header", "content": "Colors" },
+            { "type": "color_palette", "id": "palette" },
+            { "type": "color", "id": "color" }
+        ] }]"#,
+    );
+    const OWN_SCHEMA: &str =
+        r#"{% schema %}{ "settings": [{ "type": "text", "id": "own" }] }{% endschema %}"#;
+
+    const FINE: &str = "fine";
+    const MISTAKE: &str = "mistake";
+    const COMPUTED: &str = "the setting's name is only known when the page is built";
+    const OTHER_FILE: &str = "the section or block is in another file";
+    const UNCLEAR: &str = "it isn't clear whose settings they are";
+    const SHARED: &str = "the section accepts blocks from the blocks folder";
+    const CHECKOUT: &str = "Shopify can add checkout settings by itself";
+    const BROKEN: &str = "the schema can't be read";
+    const SYNTAX: &str = "the code has a syntax error";
+
+    /// What the check says about each read, in the order of the files and the code.
+    fn verdicts(files: &[(&str, &str)]) -> Vec<String> {
+        let mut looked = run(&theme_of(files));
+        looked.sort_by_key(|looked| (looked.place.path.clone(), looked.place.start));
+        let verdicts = looked.into_iter().map(|looked| match looked.verdict {
+            Verdict::Fine => FINE.to_string(),
+            Verdict::Mistake { .. } => MISTAKE.to_string(),
+            Verdict::Unchecked(reason) => reason.to_string(),
+        });
+        verdicts.collect()
+    }
+
+    /// The same for one file in a theme that has only the theme settings.
+    fn verdicts_in(path: &str, code: &str) -> Vec<String> {
+        verdicts(&[THEME_SETTINGS, (path, code)])
+    }
+
+    /// The text of the one mistake in a file, and its hint.
+    fn mistake_in(path: &str, code: &str) -> (String, Option<String>) {
+        let looked = run(&theme_of(&[THEME_SETTINGS, (path, code)]));
+        match looked.into_iter().next().unwrap().verdict {
+            Verdict::Mistake { message, hint } => (message, hint),
+            _ => panic!("no mistake in {code}"),
+        }
+    }
+
+    #[test]
+    fn each_kind_of_file_and_each_kind_of_setting() {
+        for path in [
+            "layout/theme.liquid",
+            "templates/customers/login.liquid",
+            "sections/a.liquid",
+            "blocks/a.liquid",
+            "snippets/a.liquid",
+        ] {
+            let code = "{{ settings.color }}{{ settings.missing }}";
+            assert_eq!(verdicts_in(path, code), [FINE, MISTAKE], "{path}");
+        }
+
+        for (path, section, block) in [
+            ("layout/theme.liquid", OTHER_FILE, OTHER_FILE),
+            ("templates/page.liquid", OTHER_FILE, OTHER_FILE),
+            ("snippets/a.liquid", OTHER_FILE, OTHER_FILE),
+            ("blocks/a.liquid", OTHER_FILE, MISTAKE),
+            ("sections/a.liquid", MISTAKE, MISTAKE),
+        ] {
+            let code = "{{ section.settings.missing }}{{ block.settings.missing }}";
+            let code = format!("{code}{OWN_SCHEMA}");
+            assert_eq!(verdicts_in(path, &code), [section, block], "{path}");
+        }
+
+        let code = format!("{{{{ section.settings.own }}}}{OWN_SCHEMA}");
+        assert_eq!(verdicts_in("sections/a.liquid", &code), [FINE]);
+        let code = format!("{{{{ block.settings.own }}}}{OWN_SCHEMA}");
+        assert_eq!(verdicts_in("blocks/a.liquid", &code), [FINE]);
+    }
+
+    #[test]
+    fn reads_are_found_wherever_liquid_runs() {
+        let code = "\
+            <a href=\"{{ settings.missing }}\" {% if settings.missing %}hidden{% endif %}>\n\
+            {% liquid\n\
+              for x in settings.missing\n\
+                echo 'a' | append: settings.missing\n\
+              endfor\n\
+            %}\n\
+            {% render 'a', size: settings.missing %}\n\
+            <script>{{ settings.missing }}</script><!-- {{ settings.missing }} -->\n\
+            {% style %}{{ settings.missing }}{% endstyle %}</a>";
+        assert_eq!(verdicts_in("layout/theme.liquid", code), [MISTAKE; 8]);
+    }
+
+    #[test]
+    fn text_that_does_not_run_is_not_looked_at() {
+        let code = "\
+            {% comment %}{{ settings.missing }}{% endcomment %}\n\
+            {% # settings.missing %}\n\
+            {% raw %}{{ settings.missing }}{% endraw %}\n\
+            {% doc %}{{ settings.missing }} @example {{ settings.missing }}{% enddoc %}\n\
+            {% javascript %}{{ settings.missing }}{% endjavascript %}\n\
+            {% stylesheet %}{{ settings.missing }}{% endstylesheet %}";
+        assert_eq!(verdicts_in("snippets/a.liquid", code), [""; 0]);
+    }
+
+    #[test]
+    fn a_file_with_its_own_settings_is_left_alone() {
+        let read = "{{ settings.missing }}";
+        for own in [
+            "{% doc %}\n @param {object} settings\n{% enddoc %}",
+            "{% assign settings = product %}",
+            "{% assign settings = settings | default: empty %}",
+            "{% capture settings %}{% endcapture %}",
+            "{% capture 'settings' %}{% endcapture %}",
+            "{% for settings in collections %}{% endfor %}",
+            "{% tablerow settings in collections %}{% endtablerow %}",
+        ] {
+            let code = format!("{own}{read}");
+            assert_eq!(verdicts_in("snippets/a.liquid", &code), [UNCLEAR], "{own}");
+            assert_eq!(verdicts_in("sections/a.liquid", &code), [UNCLEAR], "{own}");
+        }
+
+        for (call, expected) in [
+            ("{% render 'a', settings: product %}", UNCLEAR),
+            ("{% render 'a' with product as settings %}", UNCLEAR),
+            ("{% render 'a' for products as settings %}", UNCLEAR),
+            ("{% include 'a', settings: product %}", UNCLEAR),
+            ("{% include name, settings: product %}", UNCLEAR),
+            ("{% assign settings = 1 %}{% include 'a' %}", UNCLEAR),
+            // An included snippet can include the next one.
+            ("{% assign settings = 1 %}{% include 'c' %}", UNCLEAR),
+            // A file that can't be read, with the word in it.
+            ("{% render 'a', settings: product %}{% if %", UNCLEAR),
+            ("{% render 'a', color: settings.color %}", MISTAKE),
+            ("{% render 'b', settings: product %}", MISTAKE),
+            // `render` shares no names.
+            ("{% assign settings = 1 %}{% render 'a' %}", MISTAKE),
+        ] {
+            let files = [
+                THEME_SETTINGS,
+                ("snippets/a.liquid", read),
+                ("snippets/c.liquid", "{% include 'a' %}"),
+                ("templates/page.liquid", call),
+            ];
+            assert_eq!(verdicts(&files)[0], expected, "{call}");
+        }
+    }
+
+    #[test]
+    fn an_included_snippet_can_set_names_for_the_file_that_includes_it() {
+        let files = [
+            THEME_SETTINGS,
+            (
+                "layout/theme.liquid",
+                "{% include 'a' %}{{ settings.missing }}",
+            ),
+            ("snippets/a.liquid", "{% assign settings = product %}"),
+        ];
+        assert_eq!(verdicts(&files), [UNCLEAR]);
+    }
+
+    #[test]
+    fn other_names_for_settings_are_followed() {
+        for (code, expected) in [
+            (
+                "{% assign s = block.settings %}{{ s.missing }}{{ s.own }}",
+                vec![MISTAKE, FINE],
+            ),
+            (
+                "{% assign b = block %}{% assign s = b['settings'] %}{{ s.missing }}",
+                vec![MISTAKE],
+            ),
+            (
+                "{% assign s = block.settings %}{{ s.missing }}{% assign s = product %}",
+                vec![UNCLEAR],
+            ),
+            (
+                "{% assign s = block.settings %}{% assign s = settings %}{{ s.missing }}",
+                vec![UNCLEAR],
+            ),
+            (
+                "{% assign s = block.settings | default: product %}{{ s.missing }}",
+                vec![],
+            ),
+            // Not the setting, but what it's set to.
+            (
+                "{% assign s = block.settings.own %}{{ s.missing }}",
+                vec![FINE],
+            ),
+            // Because of the loop, `b` can be the product.
+            (
+                "{% assign a = block.settings %}{% for i in (1..2) %}{% assign b = a %}\
+                 {{ b.missing }}{% assign a = product %}{% endfor %}",
+                vec![UNCLEAR],
+            ),
+            ("{% assign a = b %}{% assign b = a %}{{ a.x }}", vec![]),
+        ] {
+            let code = format!("{code}{OWN_SCHEMA}");
+            assert_eq!(verdicts_in("blocks/a.liquid", &code), expected, "{code}");
+        }
+    }
+
+    #[test]
+    fn brackets_deeper_names_and_special_names() {
+        for (code, expected) in [
+            ("{{ settings['missing'] }}", MISTAKE),
+            ("{{ settings['color'] }}", FINE),
+            ("{{ settings[name] }}", COMPUTED),
+            ("{{ settings.palette.anything }}", FINE),
+            ("{{ settings.palette.settings.anything }}", FINE),
+            ("{{ settings.missing.width }}", MISTAKE),
+            ("{{ settings.checkout_logo_image }}", CHECKOUT),
+            // A color scheme has settings too, which another part of the schema defines.
+            ("{{ scheme.settings.background }}", UNCLEAR),
+        ] {
+            assert_eq!(verdicts_in("snippets/a.liquid", code), [expected], "{code}");
+        }
+    }
+
+    #[test]
+    fn blocks_of_a_section() {
+        let read = "{% for block in section.blocks %}{{ block.settings.x }}{% endfor %}";
+        let one =
+            r#"{ "type": "one", "name": "One", "settings": [{ "type": "text", "id": "x" }] }"#;
+        let two = r#"{ "type": "two", "name": "Two" }"#;
+        for (blocks, expected) in [
+            (format!("{one}, {two}"), FINE),
+            (two.to_string(), MISTAKE),
+            (format!(r#"{two}, {{ "type": "@app" }}"#), MISTAKE),
+            (format!(r#"{two}, {{ "type": "@theme" }}"#), SHARED),
+            (format!(r#"{two}, {{ "type": "text" }}"#), SHARED),
+            (String::new(), MISTAKE),
+        ] {
+            let code = format!("{read}{{% schema %}}{{ \"blocks\": [{blocks}] }}{{% endschema %}}");
+            assert_eq!(
+                verdicts_in("sections/a.liquid", &code),
+                [expected],
+                "{blocks}"
+            );
+        }
+    }
+
+    #[test]
+    fn block_can_be_something_else() {
+        let schema = r#"{% schema %}{ "blocks": [{ "type": "a", "name": "A" }] }{% endschema %}"#;
+        for (path, code, expected) in [
+            (
+                "sections/a.liquid",
+                "{% assign b = section.blocks | where: 'type', 'a' %}\
+                 {% for block in b %}{{ block.settings.x }}{% endfor %}",
+                MISTAKE,
+            ),
+            (
+                "sections/a.liquid",
+                "{{ section.blocks.first.settings.x }}",
+                MISTAKE,
+            ),
+            (
+                "sections/a.liquid",
+                "{{ section.blocks[0].settings.x }}",
+                MISTAKE,
+            ),
+            (
+                "sections/a.liquid",
+                "{% for block in list %}{{ block.settings.x }}{% endfor %}",
+                UNCLEAR,
+            ),
+            // The blocks inside this one, which have their own schemas.
+            (
+                "blocks/a.liquid",
+                "{% for block in block.blocks %}{{ block.settings.x }}{% endfor %}",
+                UNCLEAR,
+            ),
+            (
+                "blocks/a.liquid",
+                "{{ section.blocks.first.settings.x }}",
+                UNCLEAR,
+            ),
+        ] {
+            let code = format!("{code}{schema}");
+            assert_eq!(verdicts_in(path, &code), [expected], "{code}");
+        }
+    }
+
+    #[test]
+    fn schemas_as_they_really_are() {
+        let read = "{{ section.settings.own }}{{ section.settings.missing }}";
+        for (schema, expected) in [
+            (
+                r#"{% schema %}
+                   // a comment
+                   { /* and another */ "settings": [{ "id": "own", "type": "text", }, ], }
+                   {% endschema %}"#,
+                [FINE, MISTAKE],
+            ),
+            ("", [MISTAKE, MISTAKE]),
+            ("{% schema %}{ \"settings\": [ {% endschema %}", [BROKEN; 2]),
+            ("{% schema %}{% endschema %}", [BROKEN; 2]),
+            (
+                "{% schema %}{ \"settings\": {} }{% endschema %}",
+                [BROKEN; 2],
+            ),
+        ] {
+            let code = format!("{read}{schema}");
+            assert_eq!(
+                verdicts_in("sections/a.liquid", &code),
+                expected,
+                "{schema}"
+            );
+        }
+        for theme_settings in ["", "{}", "[{ \"settings\": [ }]"] {
+            let files = [
+                ("config/settings_schema.json", theme_settings),
+                ("layout/theme.liquid", "{{ settings.color }}"),
+            ];
+            assert_eq!(verdicts(&files), [BROKEN], "{theme_settings}");
+        }
+        assert_eq!(
+            verdicts(&[("layout/theme.liquid", "{{ settings.color }}")]),
+            [BROKEN]
+        );
+    }
+
+    #[test]
+    fn code_with_a_syntax_error_is_unchecked() {
+        // Wrong HTML, a wrong output, and a file that can't be read at all.
+        for code in [
+            "<div>{{ settings.missing }}</p>",
+            "{{ settings.missing | }}",
+            "{{ settings.missing }}{% if %",
+        ] {
+            assert_eq!(verdicts_in("snippets/a.liquid", code), [SYNTAX], "{code}");
+        }
+    }
+
+    #[test]
+    fn every_read_is_counted_and_settings_know_their_place() {
+        let section = "\
+            {{ settings.color }}{{ settings.missing }}{{ settings[name] }}\n\
+            {{ section.settings.own }}{{ product.title }}\n\
+            {% schema %}\n\
+            {\n\
+              \"settings\": [\n\
+                { \"type\": \"text\",\n\
+                  \"id\": \"own\" }],\n\
+              \"blocks\": [{ \"type\": \"a\", \"name\": \"A\", \"settings\": [\n\
+                  { \"type\": \"url\", \"id\": \"link\" }] }]\n\
+            }\n\
+            {% endschema %}";
+        let snippet = "{{ settings.color }}{{ section.settings.own }}";
+        let theme = theme_of(&[
+            THEME_SETTINGS,
+            ("sections/a.liquid", section),
+            ("snippets/a.liquid", snippet),
+        ]);
+
+        let decided = |reads: &ReadSetting| matches!(reads, ReadSetting::Decided { .. });
+        let reads = theme.setting_reads.iter();
+        let (decided, undecided): (Vec<_>, Vec<_>) = reads.partition(|r| decided(&r.setting));
+        assert_eq!((decided.len(), undecided.len()), (4, 2));
+
+        let own = "sections/a.liquid".to_string();
+        for (scope, id, type_name, block_type, line) in [
+            (Scope::Theme, "palette", "color_palette", None, 3),
+            (Scope::Section(own.clone()), "own", "text", None, 7),
+            (Scope::BlocksOfSection(own), "link", "url", Some("a"), 9),
+        ] {
+            let Defined::Known(settings) = theme.settings.defined_in(&scope) else {
+                panic!("{scope:?} is unknown");
+            };
+            let setting = &settings[0];
+            assert_eq!(
+                (setting.id.as_str(), setting.type_name.as_str()),
+                (id, type_name)
+            );
+            assert_eq!(setting.block_type.as_deref(), block_type);
+            assert_eq!(setting.position.line, line, "{id}");
+        }
+    }
+
+    #[test]
+    fn the_message_says_where_the_setting_should_be() {
+        assert_eq!(
+            mistake_in("layout/theme.liquid", "{{ settings.colour }}"),
+            (
+                "The theme setting `colour` isn't defined in config/settings_schema.json.".into(),
+                Some("Did you mean `color`?".into())
+            )
+        );
+        let code = format!("{{{{ section.settings.color }}}}{OWN_SCHEMA}");
+        assert_eq!(
+            mistake_in("sections/a.liquid", &code),
+            (
+                "The section setting `color` isn't defined in this section's schema.".into(),
+                // The theme setting has another scope.
+                None
+            )
+        );
+    }
+}

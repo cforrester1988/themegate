@@ -1,5 +1,7 @@
 //! Tells whether a folder holds a theme.
 
+pub mod files;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

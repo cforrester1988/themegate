@@ -1,5 +1,6 @@
 //! Checks Horizon and Dawn and compares the findings with the recorded ones in
-//! `tests/reference-findings`, which are the same as those of Shopify's CLI.
+//! `tests/reference-findings`. Those of Shopify's rules are the same as Shopify's
+//! CLI gives. Every `UndefinedSetting` was looked up in the theme by hand.
 
 mod common;
 
@@ -21,7 +22,8 @@ fn dawn_has_the_recorded_findings() {
 fn compare_with_recorded(theme: &str) {
     let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
     let run = gate_check(theme, &repository.join("reference-themes").join(theme), &[]);
-    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    // Both themes read settings that they don't define, which are errors.
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
 
     // Only the first line of each finding, because the themes' licences don't
     // allow copies of their code here.
@@ -38,7 +40,7 @@ fn compare_with_recorded(theme: &str) {
         let found_file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{theme}.txt"));
         fs::write(&found_file, found).unwrap();
         panic!(
-            "The findings differ. Compare {} with {}. If the change is right and \
+            "The findings differ. Compare {} with {}. If every change is right and \
              scripts/parity.py shows no differences, copy the first over the second.",
             found_file.display(),
             recorded_file.display()

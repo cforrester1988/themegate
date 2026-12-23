@@ -1,35 +1,14 @@
 //! Turns a panic inside Shopify's library into an error.
 
-use std::any::Any;
-use std::panic;
-
+use crate::core::crash;
 use crate::core::error::Error;
 
 pub fn catch_crash<T>(call: impl FnOnce() -> T) -> Result<T, Error> {
-    // The usual hook prints where the panic happened, which means nothing to a user.
-    let usual_hook = panic::take_hook();
-    panic::set_hook(Box::new(|_| {}));
-    // Safe to assert, because nothing the call touched is used after a panic.
-    let result = panic::catch_unwind(panic::AssertUnwindSafe(call));
-    panic::set_hook(usual_hook);
-
-    result.map_err(|panic| {
-        let message = message_of(panic);
+    crash::catch_crash(call).map_err(|message| {
         Error::new(format!(
             "Shopify's checks crashed, so the theme wasn't checked. Their message: {message}"
         ))
     })
-}
-
-/// `panic!("text")` carries a `&str`, and `panic!("{text}")` a `String`.
-fn message_of(panic: Box<dyn Any + Send>) -> String {
-    match panic.downcast::<String>() {
-        Ok(text) => *text,
-        Err(panic) => match panic.downcast::<&str>() {
-            Ok(text) => text.to_string(),
-            Err(_) => "none".to_string(),
-        },
-    }
 }
 
 #[cfg(test)]

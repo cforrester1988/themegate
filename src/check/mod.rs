@@ -1,4 +1,9 @@
-//! `gate check`: finds mistakes in a theme.
+//! `gate check`: finds mistakes in a theme, with Shopify's rules and our own checks.
+
+mod own_check;
+mod own_checks;
+mod similar_name;
+mod undefined_setting;
 
 use std::env;
 use std::io::{self, IsTerminal};
@@ -27,8 +32,20 @@ pub fn run(path: &Path, fail_level: Severity) -> Result<(String, ExitCode), Erro
         );
     }
 
-    let report = Report::new(checked.findings, checked.files.len());
+    let own = own_checks::run(&checked.theme_root, &checked.config)?;
+    for problem in &own.problems {
+        print_message(&format!("Not finished: {problem}"));
+    }
+
+    let findings = [checked.findings, own.findings].concat();
+    let report = Report::new(findings, checked.files.len(), own.coverage, own.problems);
     let colour = io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none();
-    let code = if report.reaches(fail_level) { 1 } else { 0 };
+    let code = if !report.problems.is_empty() {
+        2
+    } else if report.reaches(fail_level) {
+        1
+    } else {
+        0
+    };
     Ok((text::format(&report, colour), ExitCode::from(code)))
 }

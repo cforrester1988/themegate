@@ -1,9 +1,15 @@
 //! The adapter: the only code that names Shopify's crates. This file runs
-//! Shopify's rules and turns what they found into our findings.
+//! Shopify's rules and turns what they found into our findings. The others read
+//! files and settings for our own checks.
 
 mod code_line;
-mod config;
+pub mod config;
 mod crash;
+mod ignored_files;
+pub mod liquid_file;
+pub mod schema;
+pub mod silencing;
+pub mod source_text;
 
 use std::collections::HashMap;
 use std::fs;
@@ -15,8 +21,10 @@ use theme_check::source;
 
 use crate::core::error::Error;
 use crate::core::report::Finding;
+use crate::core::report::Place;
 use crate::core::report::Position;
 use crate::core::report::Severity;
+use crate::core::shopify::config::ThemeConfig;
 
 /// What Shopify's rules did in one run.
 pub struct ShopifyRun {
@@ -27,13 +35,15 @@ pub struct ShopifyRun {
     pub findings: Vec<Finding>,
     /// Whether the config loads custom checks, which are JavaScript and weren't run.
     pub skipped_javascript: bool,
+    /// What the config says about our own checks.
+    pub config: ThemeConfig,
 }
 
 /// Runs Shopify's rules as the folder's `.theme-check.yml` sets them. `folder`
 /// has to be an absolute path.
 pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
     let config = config::read_or_refuse(folder)?;
-    let skipped_javascript = config::loads_javascript(&config)?;
+    let skipped_javascript = config::loads_javascript(&config);
 
     // The library's public `check` does the same, but doesn't tell which `root` it used.
     let root = folder.to_string_lossy();
@@ -56,6 +66,11 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
             .iter()
             .map(|uri| relative_path(uri, &theme_root))
             .collect(),
+        config: ThemeConfig {
+            file: config,
+            ignore: config::texts(&run.config.ignore),
+            theme_root: theme_root.clone(),
+        },
         theme_root,
         findings,
         skipped_javascript,
@@ -80,10 +95,12 @@ fn to_finding(offense: &theme_check::context::Offense, source: &str, theme_root:
         },
         message: offense.message.clone(),
         hint: None,
-        path: relative_path(&offense.uri, theme_root),
-        start: to_position(offense.start),
-        end: to_position(offense.end),
-        code: code_line::code_line(source, offense.start_byte, offense.end_byte),
+        place: Place {
+            path: relative_path(&offense.uri, theme_root),
+            start: to_position(offense.start),
+            end: to_position(offense.end),
+            code: code_line::code_line(source, offense.start_byte, offense.end_byte),
+        },
     }
 }
 
@@ -141,7 +158,8 @@ mod tests {
 
         let finding = to_finding(&offense, source, Path::new("/theme"));
 
-        assert_eq!((finding.start.line, finding.start.column), (2, 4));
-        assert_eq!((finding.end.line, finding.end.column), (2, 14));
+        let (start, end) = (finding.place.start, finding.place.end);
+        assert_eq!((start.line, start.column), (2, 4));
+        assert_eq!((end.line, end.column), (2, 14));
     }
 }

@@ -1,0 +1,254 @@
+//! Runs `gate check` on small themes to see how our own checks are set up,
+//! silenced and counted, and that it's the same as for Shopify's rules.
+
+mod common;
+
+use common::gate_check;
+use common::small_themes::theme;
+
+/// Two mistakes in one line: one for our check and one for a rule of Shopify's.
+const BOTH: &str = "{{ settings.missing | no_such_filter }}";
+
+/// The places where a check found something, in the order of the output.
+fn places(output: &str, check: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter(|line| line.contains(&format!("[{check}]: ")))
+        .map(|line| line.splitn(3, ':').take(2).collect::<Vec<_>>().join(":"))
+        .collect()
+}
+
+#[test]
+fn a_mistake_is_shown_with_its_hint() {
+    let files = [
+        (
+            "config/settings_schema.json",
+            r#"[{ "settings": [{ "type": "text", "id": "title_size" }] }]"#,
+        ),
+        ("snippets/a.liquid", "<p>{{ settings.title }}</p>\n"),
+        (
+            "templates/page.liquid",
+            "{% render 'a' %}{{ settings[name] }}",
+        ),
+    ];
+    let run = gate_check("own-output", &theme("own-output", &files), &[]);
+
+    let finding = "\
+snippets/a.liquid:1:16: error[UndefinedSetting]: The theme setting `title` isn't defined in config/settings_schema.json.
+  |
+1 | <p>{{ settings.title }}</p>
+  |                ^^^^^
+  |
+  = help: Did you mean `title_size`?
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    let summary = "\nUndefinedSetting: 1 settings reads checked, 1 not checked\n";
+    assert!(run.stdout.ends_with(summary), "{}", run.stdout);
+    assert_eq!(run.code, Some(1));
+}
+
+#[test]
+fn the_config_turns_it_off_and_sets_its_severity() {
+    for (config, severity, code) in [
+        ("enabled: true", "error[", 1),
+        ("severity: warning", "warning[", 0),
+        ("severity: style", "info[", 0),
+        ("severity: 1", "warning[", 0),
+        // Shopify's rules are turned off by an empty value too.
+        ("enabled:", "", 0),
+        ("enabled: false", "", 0),
+    ] {
+        let config = format!("UndefinedSetting:\n  {config}\n");
+        let files = [
+            (".theme-check.yml", config.as_str()),
+            ("templates/page.liquid", "{{ settings.missing }}"),
+        ];
+        let run = gate_check("own-config", &theme("own-config", &files), &[]);
+
+        assert_eq!(run.code, Some(code), "{config}{}", run.stderr);
+        if severity.is_empty() {
+            assert!(!run.stdout.contains("UndefinedSetting"), "{}", run.stdout);
+        } else {
+            let finding = format!("{severity}UndefinedSetting]");
+            assert!(run.stdout.contains(&finding), "{config}{}", run.stdout);
+        }
+    }
+}
+
+#[test]
+fn only_the_block_in_the_themes_own_config_counts() {
+    let files = [
+        (".theme-check.yml", "extends: ./base.yml\n"),
+        ("base.yml", "UndefinedSetting:\n  enabled: false\n"),
+        ("templates/page.liquid", "{{ settings.missing }}"),
+    ];
+    let run = gate_check("own-extends", &theme("own-extends", &files), &[]);
+    assert_eq!(places(&run.stdout, "UndefinedSetting").len(), 1);
+}
+
+#[test]
+fn root_applies_to_our_checks() {
+    let files = [
+        (".theme-check.yml", "root: ./dist\n"),
+        ("dist/config/settings_schema.json", "[]"),
+        ("dist/layout/theme.liquid", "{{ settings.missing }}"),
+        ("dist/templates/index.json", "{}"),
+        // The theme around it has a mistake too, which isn't looked at.
+        ("templates/page.liquid", "{{ settings.missing }}"),
+    ];
+    let run = gate_check("own-root", &theme("own-root", &files), &[]);
+    assert_eq!(
+        places(&run.stdout, "UndefinedSetting"),
+        ["layout/theme.liquid:1"]
+    );
+}
+
+/// Comments of every form, each followed by lines with both mistakes.
+#[test]
+fn comments_silence_the_same_places_as_for_shopifys_rules() {
+    let names = "UndefinedSetting, UnknownFilter";
+    let mut silenced = 0;
+    let codes = [
+        "{% # theme-check-disable NAMES %}\nBOTH\n{% # theme-check-enable NAMES %}\nBOTH",
+        "{% comment %}theme-check-disable NAMES{% endcomment %}\nBOTH",
+        "{%- # theme-check-disable -%}\nBOTH\n{%- # theme-check-enable -%}\nBOTH",
+        "{% # theme-check-disable NAMES %}\nBOTH\n{% # theme-check-enable %}\nBOTH",
+        "{% # theme-check-disable %}\nBOTH\n{% # theme-check-enable NAMES %}\nBOTH",
+        "{% # theme-check-disable-next-line NAMES %}\nBOTH\nBOTH",
+        "{% # theme-check-disable-next-line %}\nBOTH\nBOTH",
+        "{% # theme-check-disable-next-line NAMES %}\n<a href=\"BOTH\"\n class=\"BOTH\">\nBOTH</a>",
+        "{% # theme-check-disable-next-line NAMES %}\n{% if BARE %}\nBOTH\n{% endif %}\nBOTH",
+        "<p>{% # theme-check-disable-next-line NAMES %}</p>\nBOTH\nBOTH",
+        "{% if a %}\nBOTH\n{% # theme-check-disable NAMES %}\nBOTH\n{% endif %}\nBOTH",
+        "{% liquid\n # theme-check-disable-next-line NAMES\n echo BARE\n echo BARE\n%}",
+        "{% liquid\n # theme-check-disable NAMES\n echo BARE\n%}\nBOTH",
+        "BOTH\n{% # theme-check-disable SomethingElse %}\nBOTH",
+        "{% # theme-check-disable UndefinedSetting , UnknownFilter , Other %}\nBOTH",
+        "{% # Theme-Check-Disable NAMES %}\nBOTH",
+        "{% # theme-check-disable NAMES\n # because %}\nBOTH",
+        "é🙂{% # theme-check-disable NAMES %}é🙂BOTH{% # theme-check-enable NAMES %}é🙂\nBOTH",
+    ];
+    for code in codes {
+        let code = code
+            .replace("NAMES", names)
+            .replace("BOTH", BOTH)
+            .replace("BARE", "settings.missing | no_such_filter");
+        let files = [("templates/page.liquid", code.as_str())];
+        let run = gate_check("own-comments", &theme("own-comments", &files), &[]);
+
+        let ours = places(&run.stdout, "UndefinedSetting");
+        assert_eq!(ours, places(&run.stdout, "UnknownFilter"), "{code}");
+        silenced += code.matches("settings.missing").count() - ours.len();
+    }
+    // Otherwise the comparison would also pass if no comment did anything.
+    assert!(silenced > 0);
+}
+
+#[test]
+fn ignore_leaves_out_the_same_files_as_for_shopifys_rules() {
+    let files = [
+        ("templates/page.liquid", BOTH),
+        ("templates/customers/login.liquid", BOTH),
+        ("sections/a b.liquid", BOTH),
+        ("snippets/é.liquid", BOTH),
+        ("snippets/price.liquid", BOTH),
+    ];
+    // Each pattern with how many files it leaves over.
+    for (pattern, left) in [
+        ("templates/*", 3),
+        ("/templates/*", 3),
+        ("/templates/page.liquid", 4),
+        ("page.liquid", 4),
+        ("templates/**/*.liquid", 3),
+        ("customers/*", 4),
+        ("/customers/*", 5),
+        ("sections/a b.liquid", 4),
+        ("/sections/a b.liquid", 4),
+        ("snippets/{é,price}.liquid", 3),
+        ("!templates/*", 5),
+        ("", 5),
+    ] {
+        let for_all = format!("ignore:\n  - '{pattern}'\n");
+        let for_one = format!(
+            "UndefinedSetting:\n  ignore:\n    - '{pattern}'\n\
+             UnknownFilter:\n  ignore:\n    - '{pattern}'\n"
+        );
+        for config in [for_all, for_one] {
+            let files = [&[(".theme-check.yml", config.as_str())], &files[..]].concat();
+            let run = gate_check("own-ignore", &theme("own-ignore", &files), &[]);
+
+            let ours = places(&run.stdout, "UndefinedSetting");
+            assert_eq!(ours, places(&run.stdout, "UnknownFilter"), "{config}");
+            assert_eq!(ours.len(), left, "{config}");
+        }
+    }
+}
+
+#[test]
+fn a_wrong_value_in_the_config_ends_with_2() {
+    for (config, reason) in [
+        ("enabled: no", "`true` or `false`"),
+        ("ignore: snippets/a.liquid", "a list of files"),
+        ("severity: fatal", "Unsupported severity"),
+    ] {
+        let config = format!("UndefinedSetting:\n  {config}\n");
+        let files = [(".theme-check.yml", config.as_str())];
+        let run = gate_check("own-wrong", &theme("own-wrong", &files), &[]);
+
+        assert!(run.stderr.contains(reason), "{}", run.stderr);
+        assert_eq!(run.code, Some(2));
+    }
+}
+
+/// Otherwise its caller would seem to pass nothing, and the read would be reported.
+#[test]
+fn an_ignored_file_still_counts_as_a_caller() {
+    let files = [
+        (".theme-check.yml", "ignore:\n  - templates/*\n"),
+        ("templates/page.liquid", "{% render 'a', settings: shop %}"),
+        ("snippets/a.liquid", "{{ settings.missing }}"),
+    ];
+    let run = gate_check("own-caller", &theme("own-caller", &files), &[]);
+    assert_eq!(places(&run.stdout, "UndefinedSetting"), [""; 0]);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}
+
+#[test]
+fn a_schema_that_cannot_be_read_ends_with_2() {
+    let section = "{{ section.settings.a }}{% schema %}{ \"settings\": [ }{% endschema %}";
+    for (path, text, reason) in [
+        ("config/settings_schema.json", "[{]", "line 1: "),
+        ("sections/a.liquid", section, "line 1: "),
+    ] {
+        let files = [
+            (path, text),
+            (
+                "templates/page.liquid",
+                "{{ settings.a }}{{ settings.b }}{{ settings.c }}",
+            ),
+        ];
+        let run = gate_check("own-broken", &theme("own-broken", &files), &[]);
+
+        assert_eq!(run.stderr.matches("Not finished: ").count(), 1);
+        assert!(run.stderr.contains(path), "{}", run.stderr);
+        assert!(run.stderr.contains(reason), "{}", run.stderr);
+        assert!(run.stdout.contains("This run isn't finished"));
+        let findings = places(&run.stdout, "UndefinedSetting");
+        assert!(findings.iter().all(|place| !place.starts_with(path)));
+        assert_eq!(run.code, Some(2));
+    }
+}
+
+#[test]
+fn a_broken_schema_in_an_ignored_file_does_not_matter() {
+    let files = [
+        (".theme-check.yml", "ignore:\n  - sections/a.liquid\n"),
+        ("sections/a.liquid", "{% schema %}{{% endschema %}"),
+    ];
+    let run = gate_check(
+        "own-broken-ignored",
+        &theme("own-broken-ignored", &files),
+        &[],
+    );
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}

@@ -1,9 +1,12 @@
 layout/password.liquid:40:36: warning[UndefinedObject]: Unknown object 'scheme_classes' used.
+layout/password.liquid:81:38: error[UndefinedSetting]: The theme setting `media_padding` isn't defined in config/settings_schema.json.
 layout/theme.liquid:82:36: warning[UndefinedObject]: Unknown object 'scheme_classes' used.
+layout/theme.liquid:139:38: error[UndefinedSetting]: The theme setting `media_padding` isn't defined in config/settings_schema.json.
 sections/main-article.liquid:102:22: warning[VariableName]: The variable 'anchorId' uses wrong naming format
 sections/main-list-collections.liquid:20:12: warning[VariableName]: The variable 'moduloResult' uses wrong naming format
 sections/main-product.liquid:742:11: warning[UnusedAssign]: The variable 'seo_media' is assigned but not used
 sections/main-search.liquid:273:25: warning[UnusedAssign]: The variable 'product_settings' is assigned but not used
+sections/main-search.liquid:273:81: error[UndefinedSetting]: The section setting `product_show_vendor` isn't defined in this section's schema.
 snippets/article-card.liquid:14:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
 snippets/buy-buttons.liquid:9:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
 snippets/card-product.liquid:19:3: warning[UnusedDocParam]: The parameter 'block' is never passed to this snippet.
@@ -25,3 +28,4 @@ snippets/quick-order-list.liquid:8:3: warning[UnusedDocParam]: The parameter 'se
 snippets/quick-order-product-row.liquid:1:1: warning[OrphanedSnippet]: This snippet is not referenced by any other files
 snippets/share-button.liquid:6:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
 snippets/unit-price.liquid:6:3: warning[UnusedDocParam]: The parameter 'hide_accessibility_label' is never passed to this snippet.
+templates/gift_card.liquid:10:51: error[UndefinedSetting]: The theme setting `color_background` isn't defined in config/settings_schema.json.
