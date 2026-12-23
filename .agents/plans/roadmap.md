@@ -31,8 +31,9 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 5: release** | | | |
 | 14 | [npm-release](npm-release.md) | npm packages and the release workflow, then the first public version | 5, and the trial judged | ready |
 | | **Stage 6: tests, only if someone wants them** | | | |
-| 15 | [liquid-engine](liquid-engine.md) | Score the Rust Liquid engine and choose one | the gate after 14 | ready |
+| 15 | [liquid-engine](liquid-engine.md) | Run Shopify's own Ruby engine inside `gate` | the gate after 14 | ready |
 | 16 | [snippet-tests](snippet-tests.md) | `gate test`: render a snippet with test data and compare | 8, 15 | ready |
+| 23 | page-rendering | Render every template of a theme with its real settings and sample store data, and report what breaks or changes | 16 | needs a plan |
 | | **Later** | | | |
 | | not planned | Translations called without an argument they need. One real theme had 2 in 688 calls, neither a clear mistake | someone asking | |
 | 17 | [embedded-css](embedded-css.md) | A probe: can an existing CSS checker read the CSS inside Liquid? | 5 | ready |
@@ -45,7 +46,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 - **The trial runs alongside.** Item 6 starts when 5 is merged and doesn't hold up stages 2 to 4. It's judged before item 14 publishes anything.
 - **Readable before merged.** Every branch follows the code rules in the architecture spec, and every review includes its reading part (CR7). A branch that works but is hard to follow isn't done.
 - **Gate before anything public.** Item 14 may build and test packages privately. Making the repository public, reserving names and publishing each need the user's yes at that moment.
-- **Gate before stage 6.** After the first public version, show it to about five theme developers. Stage 6 starts only if the user or one of them wants snippet tests. First check whether Shopify has released its own local renderer, and whether Canvas themes can be used with Git yet.
+- **Gate before stage 6.** After the first public version, show it to about five theme developers. Stage 6 starts only if the user or one of them wants snippet tests. The user asked on 2026-12-23 for fast rendering during development, for single files and whole projects, so that small mistakes are gone before the final preview on Shopify. First check whether Shopify has released its own local renderer, and whether Canvas themes can be used with Git yet.
 - **Item 14 can move earlier.** It needs only stage 1, so it can go ahead of 7 to 13 if the user wants to publish sooner.
 - **Before each stage,** look at the `theme-check` releases and Shopify's changelog for a check that does the same job. If Shopify has shipped it, drop ours and record that in decisions.md.
 - **After each stage,** rerun the reference themes and record time and memory in the overview's table.
