@@ -1,6 +1,6 @@
 # Findings, output and exit codes
 
-What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-checks.md) builds the text form, [findings-output](../findings-output.md) the rest and [findings-baseline](../findings-baseline.md) the baseline.
+What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-checks.done.md) builds the text form, [findings-output](../findings-output.md) the rest and [findings-baseline](../findings-baseline.md) the baseline.
 
 ## A finding
 

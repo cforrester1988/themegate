@@ -12,7 +12,7 @@ A script, a CI job or a coding agent can read the result and know whether to bel
 ## Requirements
 - R1 JSON and GitHub output as FN12 to FN15, with `--format text|json|github`.
 - R2 Finished signal as FN5 to FN7 and exit code 2 as FN9, in every format.
-- R3 Files that were skipped: Shopify's library leaves out a file it can't read without saying so. `gate` compares its own list with the library's and reports what's missing.
+- R3 Files that were skipped: Shopify's library leaves out a file it can't read without saying so. `gate` compares its own list with the library's and reports what's missing. Today a theme file without read permission is left out and the run ends with code 0.
 - R4 No object list: when there's no saved copy and none can be downloaded, the run isn't finished. The problem says to run once with a network, and Shopify's findings aren't printed, since they'd be mostly wrong. A missing `curl` counts as no network.
 - R5 With a saved copy and no network, the run works as usual.
 - R6 The JSON format is documented in the repository, with one example per exit code, and so is the known limit in P2.

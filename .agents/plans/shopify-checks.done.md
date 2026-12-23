@@ -1,6 +1,6 @@
 # Shopify's checks (roadmap 2)
 
-Status: in review
+Status: done, merged in 15653d1
 Repository: themegate · Branch: `feature/shopify-checks` from `main`
 Verified against: `theme-check` 0.2.0 from crates.io and Shopify CLI 5.2.4, 2026-12-23
 Specs: findings.md (FN1 to FN4, FN9 to FN11, FN14, FN23), architecture.md (reference themes, parity)
