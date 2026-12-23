@@ -63,13 +63,13 @@ All steps are built. No check uses the types yet, so a run of `gate` doesn't wor
 
 | Theme | Property reads | Decided | Most frequent reasons for the rest |
 | --- | --- | --- | --- |
-| Horizon | 5,696 | 72% | `{% doc %}` without a useful type 1,258, no type in Shopify's list 152, settings in another file 64, given by another file 48 |
+| Horizon | 5,696 | 72% | `{% doc %}` without a useful type 1,258, no type in Shopify's list 153, settings in another file 64, given by another file 48 |
 | Dawn | 6,340 | 83% | `{% doc %}` without a useful type 498, setting without a documented type 246, no type in Shopify's list 174, metafields 105 |
 
 - A1: `ported_tests.rs` has the title of each of Shopify's 44 tests. 38 are ported. 6 are left out: 3 on metafield definitions, which are the next-but-one item's, and 3 that list names for an editor. Of the 38, three have another result on purpose (below), and those on texts written out in a `{% doc %}` expect a text.
 - A2, A3, A4: `typing/tests.rs`. A5: `corrections.rs`; `product.title` added as a correction made `every_correction_is_still_needed` fail. A6: the test in `coverage.rs` prints the figures above. A9: the ported tests of settings; the ported files name their source.
 - A7: the recorded findings are unchanged.
-- A8: ten runs in turns with the build from before the branch, on a machine that also built something else. With every file typed, which took a change that isn't committed: Horizon 0.81 s at best and 0.93 s median, 86 MB; Dawn 0.46 and 0.54 s, 76 MB; the private theme 0.91 and 0.99 s, 93 MB. As committed there's no clear difference from before (Horizon 0.74 and 0.86 s before, 0.78 and 0.87 s now).
+- A8: ten runs in turns with the build from before the branch, on a machine that also built something else. With every file typed, which took a change that isn't committed: Horizon 0.81 s at best and 0.93 s median, 86 MB; Dawn 0.46 and 0.54 s, 76 MB; the private theme 0.91 and 0.99 s, 93 MB. As committed there's no clear difference from before (Horizon 0.74 and 0.86 s before, 0.78 and 0.87 s now). Those runs were just before the last small edits to the code. Repeated on the final code, the machine was too busy to judge the limits: all three builds, the old one too, had medians from 1 to 3 s, with typing within 0.2 s of the old build.
 
 Confirmed in step 1: filters such as `sort_natural` give a list of unknown items, in Shopify's code and here. Keeping the items is for [following-values](following-values.md) (R6). What's below `metaobjects` is unknown, because it's defined in the store. A parameter can have any type in Shopify's list here, so `cart` too.
 
