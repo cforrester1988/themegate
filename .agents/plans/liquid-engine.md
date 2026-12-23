@@ -81,7 +81,7 @@ What that costs:
 
 **R8:** Rust hands over all of a theme's Liquid, and the engine parses a file when a render first uses it. Sending the texts costs next to nothing, parsing them is what takes the time.
 
-**In use:** all 285 files of Horizon parsed and rendered once with empty data take about 5 s, Dawn's 90 take 2 s, and none of them stops the engine. `gate check` on Horizon is unchanged: 1.1 s and 85 MB, against 1.2 s and 85 MB before. A check from nothing on 4 cores, with all downloads, takes 4.5 minutes, so CI needs no job of its own.
+**In use:** all 285 files of Horizon parsed and rendered once with empty data take about 5 s, Dawn's 90 take 2 s, and none of them stops the engine. `gate check` on Horizon is unchanged: 1.1 s and 85 MB, against 1.2 s and 85 MB before. Building everything and running the check command on 4 cores takes 4.5 minutes, and preparing the engine half a minute more, so CI needs no job of its own.
 
 **Where this Ruby gave other answers than Shopify's servers.** The score showed all but the first. Each is evened out in `shopify_liquid.rb`, except the last, which was in `gate`:
 - About 65 nested calls of `Array#each` crash Ruby in WebAssembly, and Liquid allows 100 levels. A snippet that renders itself was enough. The method is now written in Ruby, as Ruby 3.4 does itself.
