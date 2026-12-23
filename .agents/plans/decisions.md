@@ -37,5 +37,8 @@ None.
 | D25 Telemetry | None, ever. The only network use is Shopify's public object list, plus the remote file checks Shopify's own rules make when a theme turns them on. | Part of what the tool promises. | Planning |
 | D26 Readable code | The rules under "Code" in the architecture spec apply to every branch, and every review checks them. | The user wants code that is clear, simple, easy to maintain and easy for a person to read. | User |
 | D27 Checks are plain functions | Our checks take the model and return findings. They don't use Shopify's `Checker`. | Easier to read and to test, for the price of handling silencing comments ourselves. | Planning |
+| D28 Definitions checks live here | Metafield and metaobject definitions, from live stores and from apps, are checked in Themegate and not in one theme's own Theme Check setup. | The user's choice, 2026-12-23. It serves every theme, is faster, and a check that crashes can't look like a pass. | User |
+| D29 Shopify's CLI does the fetching | Only `gate definitions pull` reaches a store, by starting `shopify store execute`. `gate check` never does, and gate never holds a token. | The CLI already has the login, the refresh and the rule against mutations. | Planning |
+| D30 One committed file | Definitions are kept in our own versioned format, which imports Shopify's. | Shopify's file leaves out metaobjects, choices and reference targets, and Git ignores it. | Planning |
 
 D19's count came from a rough text search, not from this project's parser.

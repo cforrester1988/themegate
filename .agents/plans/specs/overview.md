@@ -21,7 +21,7 @@ Themegate is a command-line toolkit for Shopify theme and app developers who kee
 - **It never guesses.** When it can't tell what a name refers to, it reports nothing for that line and counts it as unchecked. A wrong report costs more than a missed one.
 - **A clean result says how much it covers.** A run that couldn't finish never looks like a pass.
 - **It builds on Shopify's own tools.** Their parser, their rules, their object list, their `{% doc %}` types and their config file. No new syntax.
-- **It needs no store and no login,** and it sends nothing about the user anywhere.
+- **Checking needs no store and no login,** and it sends nothing about the user anywhere. Definitions are fetched only when asked, by Shopify's own CLI, and checked from the saved file.
 - **It changes files only when asked,** and shows the change first.
 - **It stays small.** A module is added when real work needed it, and dropped when Shopify ships the same thing.
 

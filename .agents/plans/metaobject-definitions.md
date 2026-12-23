@@ -1,0 +1,51 @@
+# Metaobject definitions (roadmap 19)
+
+Status: ready
+Repository: themegate · Branch: `feature/metaobject-definitions` from `main`
+Verified against: Shopify's `TypeSystem.ts` at `2c67a54`, and a throwaway prototype on one real theme, 2026-12-23
+Specs: checks.md (CK1, CK2, CK4, CK12, CK13)
+Integrate: automatically, once the checks and review pass
+
+## Goal
+Themes keep whole records in metaobjects: authors, locations, size charts. A renamed field there prints nothing, and Shopify's tools don't look. `author.biograpy` is reported here, however the theme got hold of `author`.
+
+## Requirements
+- R1 The check: `UndefinedMetaobject` reports a type with no definition and a field its type doesn't have, as a warning, off by default.
+- R2 Every way in: `metaobjects.<type>.<handle>`, `metaobjects.<type>[handle]`, `metaobjects[type]` with a known name, loops over `.values`, a metafield or field that references a metaobject, lists of references, and settings of type `metaobject` or `metaobject_list`.
+- R3 Metaobject templates: `metaobject` has the template's type there, and in a section used only by templates of that one type.
+- R4 Schemas: a setting whose `metaobject_type` has no definition is reported.
+- R5 `system` and its documented properties are always allowed.
+- R6 Mixed references: a reference that allows several types is one of them, and a field is reported only if none has it. A reference without a known target is unknown, never a type of its own.
+
+## Acceptance criteria
+- [ ] A1 Every way in (R1, R2): one right and one wrong field for each. Shown by: tests.
+- [ ] A2 Templates (R3): one type, two types sharing a section, and no template. Shown by: tests.
+- [ ] A3 Schemas, `system` and mixed references (R4 to R6). Shown by: tests.
+- [ ] A4 The private theme: every report looked up. Shown by: totals in the local log.
+- [ ] A5 Changed definitions (R1): on a small theme, removing a field and changing a type each report every place that reads it. Shown by: tests.
+
+## Out of scope
+- Whether an entry with a given handle exists: that's store content, not a definition.
+
+## Decisions
+D22, D28 from the decisions log.
+
+## Open decisions
+None.
+
+## Boundaries
+The private theme is read-only and its results stay out of tracked files.
+
+## Checks
+- The project's check command, the reference-theme test and the parity script pass.
+
+## Steps
+1. The types and every way in (R2, R5, R6).
+2. The check, templates and schemas (R1, R3, R4, A1 to A3, A5).
+3. The private theme (A4).
+
+## Progress
+Not started.
+
+## Review
+Not reviewed.

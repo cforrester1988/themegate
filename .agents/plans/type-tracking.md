@@ -10,7 +10,7 @@ Integrate: automatically, once the checks and review pass
 The core can say what type a name has at a given place in a Liquid file: that `item` in `for item in cart.items` is a line item. Every check in this stage and the test module depend on it. Shopify already solved this in TypeScript, so it's copied with its tests rather than invented.
 
 ## Requirements
-- R1 Port: the behaviour of Shopify's type system, through assignments, captures, loops, filters, `{% doc %}` parameters, settings and page objects.
+- R1 Port: the behaviour of Shopify's type system, through assignments, captures, loops, filters, `{% doc %}` parameters, settings and page objects. One wanted difference: after an `if`, every type a branch may have given is kept, where Shopify's takes the last assignment in the file.
 - R2 Its tests: every one of Shopify's tests is ported and passes, or is listed with the reason it doesn't apply.
 - R3 Three answers: "has no such property" and "not known" are separate (CK13), with a reason for each unknown.
 - R4 Settings are typed by their schema's `type`, through the model from undefined-settings.
@@ -34,7 +34,7 @@ The core can say what type a name has at a given place in a Liquid file: that `i
 ## Out of scope
 - Reporting anything about a property: the next item.
 - Metafields, which come with their own item.
-- Following a value from the file that renders a snippet into the snippet. Shopify's code doesn't either.
+- Following a value from the file that renders a snippet into the snippet: [following-values](following-values.md). Shopify's code doesn't either.
 - Completion or an editor server.
 
 ## Decisions
@@ -66,4 +66,5 @@ Not reviewed.
 
 ## References
 - The TypeScript code changes the shared object list while it runs, and warns about that itself. Don't copy that part.
+- To confirm in step 1: filters that keep a list's items, such as `sort_natural`, lose their type in Shopify's code; `metaobjects.<type>[handle]` isn't seen as an entry; and `{% doc %}` types come from a list without `cart`, so that parameter stays untyped.
 - Gaps found so far: `line_item.index`, `variant.instructions`, `store_availability.available_without_transfer`, `search.products_count`. 43 of the 902 properties in Shopify's list have no single type.

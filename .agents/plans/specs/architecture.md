@@ -6,7 +6,7 @@ The rules that let a small tool grow without being rewritten. A plan may add to 
 
 ```
 gate (commands and options)
- ├─ modules: check, rename, test        each one a folder; they never use each other
+ ├─ modules: check, rename, definitions, test   each one a folder; they never use each other
  │
  └─ core
      ├─ project   finds the theme or app and lists its files
@@ -61,7 +61,7 @@ A module needs a plan that says who asked for it or what real work needed it, wh
 
 ## Dependencies
 
-Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
+Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime. Only the definitions module may start another program, and only Shopify's CLI.
 
 ## Scripts
 

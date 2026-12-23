@@ -16,26 +16,32 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 2: types** | | | |
 | 7 | [type-tracking](type-tracking.md) | Port Shopify's type tracking and its tests to Rust | 5 | ready |
 | 8 | [object-properties](object-properties.md) | `product.titel`, behind an option until it's precise enough | 7 | ready |
-| 9 | [metafield-definitions](metafield-definitions.md) | Metafields the store doesn't define | 8 | ready |
+| 18 | [definition-sources](definition-sources.md) | Metafield and metaobject definitions from stores and apps, in one committed file | 1; its config option needs 3 | ready |
+| 9 | [metafield-definitions](metafield-definitions.md) | Metafields the store doesn't define | 8, 18 | ready |
+| 19 | [metaobject-definitions](metaobject-definitions.md) | Metaobject types and fields that don't exist | 9 | ready |
+| 20 | [definition-values](definition-values.md) | A missing `.value`, and comparisons a definition rules out | 19 | ready |
+| 21 | [following-values](following-values.md) | Types through undocumented snippets, and keys built from known text | 19 | ready |
+| 22 | [definition-changes](definition-changes.md) | What a changed definition or another store would break | 19 | ready |
 | 10 | [snippet-arguments](snippet-arguments.md) | Variables of the wrong type passed to a documented snippet | 8 | ready |
 | | **Stage 3: rename** | | | |
 | 11 | [rename-setting](rename-setting.md) | Rename a setting in schemas, Liquid and JSON, with a preview | 5 | ready |
 | | **Stage 4: apps** | | | |
 | 12 | [app-extensions](app-extensions.md) | Check the theme app extensions inside an app project | 5 | ready |
-| 13 | [app-definitions](app-definitions.md) | Check extension Liquid against the metafields in `shopify.app.toml` | 9, 12 | ready |
+| 13 | [app-definitions](app-definitions.md) | Check extension Liquid against the definitions in `shopify.app.toml` | 12, 19 | ready |
 | | **Stage 5: release** | | | |
 | 14 | [npm-release](npm-release.md) | npm packages and the release workflow, then the first public version | 5, and the trial judged | ready |
 | | **Stage 6: tests, only if someone wants them** | | | |
 | 15 | [liquid-engine](liquid-engine.md) | Score the Rust Liquid engine and choose one | the gate after 14 | ready |
 | 16 | [snippet-tests](snippet-tests.md) | `gate test`: render a snippet with test data and compare | 8, 15 | ready |
 | | **Later** | | | |
+| | not planned | Translations called without an argument they need. One real theme had 2 in 688 calls, neither a clear mistake | someone asking | |
 | 17 | [embedded-css](embedded-css.md) | A probe: can an existing CSS checker read the CSS inside Liquid? | 5 | ready |
 
 "Ready" means the plan is complete. An item starts only when everything it depends on is done.
 
 ## Rules of order
 
-- **One item at a time on shared files.** Items 2 to 5 build on each other. After 5, items 7 and 11 can run side by side, and so can 12 with either. Items 8, 9 and 10 all touch the type model, so they go one after another.
+- **One item at a time on shared files.** Items 2 to 5 build on each other. After 5, items 7 and 11 can run side by side, and so can 12 with either. Items 8, 9, 10 and 19 to 21 all touch the type model, so they go one after another. Item 18 touches only its own module and the config reader, so it can start right after 1 and run beside 2 to 7. The numbers are names, not the order: the table is the order.
 - **The trial runs alongside.** Item 6 starts when 5 is merged and doesn't hold up stages 2 to 4. It's judged before item 14 publishes anything.
 - **Readable before merged.** Every branch follows the code rules in the architecture spec, and every review includes its reading part (CR7). A branch that works but is hard to follow isn't done.
 - **Gate before anything public.** Item 14 may build and test packages privately. Making the repository public, reserving names and publishing each need the user's yes at that moment.

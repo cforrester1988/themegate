@@ -14,6 +14,8 @@ What each check reports, what it leaves alone, and how it treats what it can't k
 | `UndefinedSetting` | error | yes | [undefined-settings](../undefined-settings.md) |
 | `UnknownProperty` | warning | no, until it passes its precision test | [object-properties](../object-properties.md) |
 | `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.md) |
+| `UndefinedMetaobject` | warning | no | [metaobject-definitions](../metaobject-definitions.md) |
+| `MetafieldValue` | warning | no | [definition-values](../definition-values.md) |
 | `SnippetArgumentType` | warning | no, until it passes its precision test | [snippet-arguments](../snippet-arguments.md) |
 
 ## UndefinedSetting
@@ -43,3 +45,14 @@ Added by [type-tracking](../type-tracking.md), and used by every check below.
 - **CK13 Three different answers** to "what is `a.b`?": the property exists and has a type; the object is known and has no such property; the object isn't known. Shopify's TypeScript code gives the same answer for the last two, so the port has to separate them.
 - **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. They go in one data file here, each with a link to proof. An entry that Shopify has since added fails a test, so the file shrinks by itself.
 - **CK15 Coverage.** When a check that uses types is on, every run prints the share of property reads that could be checked.
+
+## Definitions
+
+Added by [definition-sources](../definition-sources.md), and used by every check on metafields and metaobjects.
+
+- **DF1 Files only.** A check reads definitions from files in the project. It never contacts a store.
+- **DF2 Several files** are read as one. When two disagree on a type, that name is unknown and the run isn't finished.
+- **DF3 Read or not read.** Each file says what it covers. What wasn't read is unknown; what was read and is empty is really empty.
+- **DF4 A reduced file** holds only the names the code used when it was made, and says so. A name missing from it is reported as missing from the file, not from the store.
+- **DF5 A failed refresh** leaves the old file as it was and ends with exit code 2.
+- **DF6 No values.** Only definitions are stored, never what a store's records contain.
