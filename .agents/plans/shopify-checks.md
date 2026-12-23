@@ -65,7 +65,7 @@ All steps are built. The CI job hasn't run, because the branch isn't pushed (A11
 
 Calls made by the implementer:
 - The adapter calls `theme_check_run`, the internal function behind the library's `check`. It does the same run and also tells which `root` the config and the files it extends lead to (D11). It gives positions in UTF-16 units already, so nothing is converted from bytes any more, only counted from 1.
-- `gate` counts a folder as a theme when it has `config`, `layout` and `templates`, the same three that Shopify's CLI looks for.
+- `gate` counts a folder as a theme when it has `config`, `layout` and `templates`, the same three that Shopify's CLI looks for (`hasRequiredThemeDirectories` in its `packages/theme/src/cli/utilities/theme-fs.ts`, version 5.2.4).
 - The first line of a finding is `path:line:column: severity[Check]: message`. The parity script and the reference test read that line, so a change to it means a change there.
 - The recorded findings also hold the severity, which P3 doesn't name. Without it CI wouldn't notice a wrong one.
 - `source` (FN1) isn't in the findings type yet: until our first check exists, every finding is Shopify's.
@@ -79,11 +79,11 @@ Known limits:
 - A byte order mark at the start of `.theme-check.yml` is refused. In a file it extends, the library ignores the first setting without a word, and `gate` doesn't notice.
 - The library downloads the object list with `curl` and no time limit, so a network that stalls holds up the run.
 - With `require` and a closed standard error, the library can't print its own line and panics, so the run ends with code 2.
-- With `require`, Shopify's library prints its own line about custom checks below ours.
+- With `require`, Shopify's library prints its own line about custom checks, and ours comes after it.
 - With a new home folder, Shopify's CLI replaces its own global install by a newer version. The parity script prevents that with `CI=1`; a run by hand has to do the same.
 
 ## Review
-One round on 9d4b00c, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. No criterion failed. The fixes below haven't been reviewed again.
+Reviewed twice, the second time up to b9a04a0. The first round was on 9d4b00c, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. No criterion failed. The second round found six small things, fixed after b9a04a0: an app whose config sets `root` was called no theme, a finding's end had no test, a function's name hid that it refuses configs, and three places in the plans were out of date.
 
 A1 to A10 as the verifier found them on 9d4b00c:
 - A1: no differences on Horizon, Dawn and the private theme, also by a second comparison script of the verifier's own, and on about 45 small themes.
