@@ -16,6 +16,10 @@ pub const MOST_STEPS: u64 = 25_000_000_000;
 /// Horizon's 285 files need less than 200 MB.
 const MOST_MEMORY_BYTES: usize = 1024 * 1024 * 1024;
 
+/// Ruby never gives memory back. Above this, the next render gets a fresh start, so that
+/// it doesn't fail because of those before it.
+pub const MOST_MEMORY_FOR_NEXT: usize = MOST_MEMORY_BYTES / 2;
+
 /// The Ruby code that loads all other files.
 const LOADER: &str = include_str!("ruby/loader.rb");
 
@@ -28,12 +32,28 @@ pub struct Host {
     pub output: Vec<u8>,
     /// What Ruby wrote to standard error.
     pub messages: Vec<u8>,
+    /// How much memory Ruby had taken when it last wrote its output.
+    pub memory_used: usize,
     limits: StoreLimits,
 }
 
 pub struct Run {
     pub output: String,
     pub ending: Ending,
+    #[cfg(test)]
+    pub memory_used: usize,
+}
+
+/// Stops Ruby after an answer, for `Ending::NeedsFreshStart`.
+#[derive(Debug)]
+pub struct FreshStart;
+
+impl std::error::Error for FreshStart {}
+
+impl fmt::Display for FreshStart {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("Ruby needs a fresh start")
+    }
 }
 
 /// How Ruby ended.
@@ -41,6 +61,8 @@ pub struct Run {
 pub enum Ending {
     Finished,
     TooManySteps,
+    /// Every render so far has its answer, but the memory is too full for another one.
+    NeedsFreshStart,
     /// With Ruby's own message, or else that of the WebAssembly runtime.
     Failed(String),
 }
@@ -52,6 +74,7 @@ impl fmt::Display for Ending {
             Ending::TooManySteps => {
                 formatter.write_str("it takes too long. Is there a loop that never ends?")
             }
+            Ending::NeedsFreshStart => write!(formatter, "{FreshStart}"),
             Ending::Failed(message) => write!(formatter, "Ruby stopped. {message}"),
         }
     }
@@ -74,6 +97,7 @@ impl CompiledRuby {
             input_read: 0,
             output: Vec::new(),
             messages: Vec::new(),
+            memory_used: 0,
             limits: StoreLimitsBuilder::new()
                 .memory_size(MOST_MEMORY_BYTES)
                 .build(),
@@ -86,7 +110,12 @@ impl CompiledRuby {
         let ending = ending(result, &String::from_utf8_lossy(&host.messages));
         // Ruby checks its text, so a part of a character can only be at an unfinished end.
         let output = String::from_utf8_lossy(&host.output).into_owned();
-        Ok(Run { output, ending })
+        Ok(Run {
+            output,
+            ending,
+            #[cfg(test)]
+            memory_used: host.memory_used,
+        })
     }
 
     fn call(&self, store: &mut Store<Host>) -> wasmtime::Result<()> {
@@ -117,6 +146,13 @@ fn ending(result: wasmtime::Result<()>, messages: &str) -> Ending {
     };
     if error.downcast_ref::<Trap>() == Some(&Trap::OutOfFuel) {
         return Ending::TooManySteps;
+    }
+    if error.is::<FreshStart>() {
+        return Ending::NeedsFreshStart;
+    }
+    if error.downcast_ref::<Trap>() == Some(&Trap::MemoryOutOfBounds) {
+        // Ruby's stack is a part of its memory, and ends where the memory starts.
+        return Ending::Failed("Its memory or its stack was full.".to_string());
     }
     match error.downcast_ref::<Exit>() {
         Some(Exit(0)) => Ending::Finished,

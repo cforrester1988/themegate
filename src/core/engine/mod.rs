@@ -27,9 +27,10 @@ use compiled_ruby::CompiledRuby;
 use run::Ending;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 8] = [
+const RUBY_FILES: [(&str, &str); 9] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
+    ("early_exits.rb", include_str!("ruby/early_exits.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
     ("parse_context.rb", include_str!("ruby/parse_context.rb")),
     ("render_context.rb", include_str!("ruby/render_context.rb")),
@@ -108,8 +109,9 @@ impl Engine {
         while results.len() < renders.len() {
             let (answers, ending) = self.answers(files, &renders[results.len()..])?;
             results.extend(answers);
-            // Ruby ends with the render it was stopped in, so the rest needs a new start.
-            if results.len() < renders.len() {
+            // Ruby ends with the render it was stopped in, and the rest gets a new start.
+            let stopped = !matches!(ending, Ending::NeedsFreshStart);
+            if stopped && results.len() < renders.len() {
                 let name = &renders[results.len()].name;
                 let message = format!("{name} couldn't be rendered: {ending}");
                 results.push(Err(Error::new(message)));

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use super::run::Ending;
-use super::{Engine, LiquidError, Render, Rendered, installed_folder};
+use super::{Engine, LiquidError, RUBY_FILES, Render, Rendered, installed_folder};
 use crate::core::error::Error;
 
 /// The engine that scripts/liquid_engine.py prepared.
@@ -403,6 +403,70 @@ fn a_render_that_exceeds_a_limit_is_named_and_the_others_go_on() {
     );
     let greedy = results[3].as_ref().unwrap_err().to_string();
     assert!(greedy.contains("failed to allocate memory"), "{greedy}");
+}
+
+/// Ruby for WebAssembly loses memory where a block is left early or an error is rescued.
+/// `early_exits.rb` works around that, and each part here would lose 40 MB or more.
+#[test]
+fn a_long_loop_does_not_fill_the_memory() {
+    let parts = [
+        "{% if product.nope %}{% endif %}",
+        "{% for pair in product limit: 1 %}{% endfor %}",
+        "{% for number in (1..3) %}{% break %}{% endfor %}",
+        "{{ product | first }}{{ (1..3) | sum }}",
+        "{{ numbers | where: 'x' }}{{ numbers | map: 'x' }}{{ numbers | uniq: 'x' }}",
+        "{{ mixed | sort }}",
+        "{{ 'x' | date: '%Y' }}{{ 1 | divided_by: 0 }}",
+    ];
+    let data = json!({ "product": { "title": "x" }, "numbers": [1, 2], "mixed": [1, "1"] });
+    let mut theme = BTreeMap::new();
+    let mut renders = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let text = format!("{{% for i in (1..2000) %}}{part}{{% endfor %}}");
+        theme.insert(format!("sections/{index}.liquid"), text);
+        renders.push(strict(&format!("sections/{index}"), data.clone()));
+    }
+    let engine = engine();
+    let memory_used = |renders: &[Render]| {
+        let mut input = super::json_line(&theme).unwrap();
+        for render in renders {
+            input.extend(super::json_line(render).unwrap());
+        }
+        let run = engine.ruby.run(&engine.library, &RUBY_FILES, &input);
+        run.unwrap().memory_used
+    };
+
+    let at_the_start = memory_used(&[]);
+    for (part, render) in parts.iter().zip(&renders) {
+        let taken = memory_used(std::slice::from_ref(render)) - at_the_start;
+        assert!(taken < 10_000_000, "{part} took {taken} bytes");
+    }
+}
+
+#[test]
+fn a_full_memory_does_not_stop_the_next_render() {
+    // 128 MB, five times.
+    let large = "{% assign text = 'aaaaaaaaaaaaaaaa' %}{% for i in (1..23) %}\
+                 {% assign text = text | append: text %}{% endfor %}\
+                 {% assign a = text | append: 'a' %}{% assign b = text | append: 'b' %}\
+                 {% assign c = text | append: 'c' %}{% assign d = text | append: 'd' %}\
+                 {{ d | size }}";
+    let theme = files(&[
+        ("sections/large.liquid", large),
+        ("sections/a.liquid", "fine"),
+    ]);
+    let renders = ["large", "a"].map(|name| strict(&format!("sections/{name}"), json!({})));
+    let engine = engine();
+    let (answers, ending) = engine.answers(&theme, &renders).unwrap();
+    assert_eq!(answers.len(), 1);
+    assert!(matches!(ending, Ending::NeedsFreshStart), "{ending}");
+
+    let results = engine.render_all(&theme, &renders).unwrap();
+    let texts: Vec<&str> = results
+        .iter()
+        .map(|result| result.as_ref().unwrap().text.as_str())
+        .collect();
+    assert_eq!(texts, ["134217729", "fine"]);
 }
 
 #[test]

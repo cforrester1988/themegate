@@ -58,7 +58,7 @@ templates = Templates.new(JSON.parse($stdin.gets))
 puts JSON.generate({ ready: true })
 $stdout.flush
 while (line = $stdin.gets)
-  puts answer(templates, line)
+  puts in_own_frame { answer(templates, line) }
   # gate counts the steps of each render from here.
   $stdout.flush
 end

@@ -9,7 +9,7 @@ use std::fmt;
 
 use wasmtime::{Caller, Extern, Linker, Memory, Result};
 
-use super::run::{Host, MOST_STEPS};
+use super::run::{FreshStart, Host, MOST_MEMORY_FOR_NEXT, MOST_STEPS};
 
 const MODULE: &str = "wasi_snapshot_preview1";
 
@@ -171,7 +171,16 @@ fn write(
     }
     // Ruby writes when a render is done, so the count starts again for the next.
     ruby.set_fuel(MOST_STEPS)?;
-    ruby.data_mut().output.extend(text);
+    let first_line = ruby.data().output.is_empty();
+    let line_ends = text.ends_with(b"\n");
+    let memory_used = memory(&mut ruby)?.data_size(&ruby);
+    let host = ruby.data_mut();
+    host.output.extend(text);
+    host.memory_used = memory_used;
+    // The first line only says that Ruby is ready. Ending there would never render anything.
+    if line_ends && !first_line && memory_used > MOST_MEMORY_FOR_NEXT {
+        return Err(FreshStart.into());
+    }
     Ok(SUCCESS)
 }
 

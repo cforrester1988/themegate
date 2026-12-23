@@ -10,6 +10,24 @@ class ThemeParseContext < Liquid::ParseContext
     @expressions = ExpressionsByLine.new(self)
     super(options.merge(expression_cache: @expressions))
   end
+
+  def new_block_body
+    ThemeBlockBody.new
+  end
+end
+
+# Extends the gem's block_body.rb, which catches the errors of each tag.
+class ThemeBlockBody < Liquid::BlockBody
+  # They can contain others, and only about 65 frames fit inside each other.
+  NESTED = [Liquid::Block, Liquid::Render, Liquid::Include].freeze
+
+  private
+
+  def render_node(context, output, node)
+    return super if NESTED.any? { |type| node.is_a?(type) }
+
+    in_own_frame { super }
+  end
 end
 
 # The gem keeps each expression that it has parsed, such as `product.title`, and uses it

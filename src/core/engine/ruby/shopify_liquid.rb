@@ -3,6 +3,7 @@
 # sees no files.
 
 require "strscan"
+require "early_exits"
 
 # The gem asks for strscan 3.1.1, and Ruby 3.3 has 3.0.9, without these two.
 class StringScanner
@@ -18,20 +19,6 @@ class StringScanner
 end
 
 class Array
-  # Ruby 3.4 writes this method in Ruby, and 3.3 in C. In WebAssembly Ruby crashes when
-  # about 65 calls of a C method are inside each other, and Liquid calls this one for
-  # each `if`, `for` and `render`. Liquid's own limit is 100, with a proper message.
-  def each
-    return to_enum(:each) { size } unless block_given?
-
-    index = 0
-    while index < size
-      yield self[index]
-      index += 1
-    end
-    self
-  end
-
   # On Linux, Ruby keeps the order of items that are equal, such as products with the
   # same price. In WebAssembly it doesn't, so equal items are compared by their place.
   alias_method :sort_in_any_order, :sort
@@ -39,10 +26,17 @@ class Array
   def sort
     return sort_in_any_order unless block_given?
 
+    # Kept until the sorting is done, for the reason in early_exits.rb.
+    failure = nil
     sorted = each_with_index.to_a.sort_in_any_order do |(item, place), (other, other_place)|
-      order = yield(item, other)
+      order = failure ? 0 : yield(item, other)
       order == 0 ? place <=> other_place : order
+    rescue StandardError => error
+      failure = error
+      0
     end
+    raise failure if failure
+
     sorted.map(&:first)
   end
 end
@@ -72,3 +66,4 @@ def YAML.load_file(path)
 end
 
 require "liquid"
+Liquid::StandardFilters::InputIterator.prepend(ListForFilters)
