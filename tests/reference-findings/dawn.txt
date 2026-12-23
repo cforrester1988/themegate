@@ -1,0 +1,27 @@
+layout/password.liquid:40:36: warning[UndefinedObject]: Unknown object 'scheme_classes' used.
+layout/theme.liquid:82:36: warning[UndefinedObject]: Unknown object 'scheme_classes' used.
+sections/main-article.liquid:102:22: warning[VariableName]: The variable 'anchorId' uses wrong naming format
+sections/main-list-collections.liquid:20:12: warning[VariableName]: The variable 'moduloResult' uses wrong naming format
+sections/main-product.liquid:742:11: warning[UnusedAssign]: The variable 'seo_media' is assigned but not used
+sections/main-search.liquid:273:25: warning[UnusedAssign]: The variable 'product_settings' is assigned but not used
+snippets/article-card.liquid:14:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/buy-buttons.liquid:9:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/card-product.liquid:19:3: warning[UnusedDocParam]: The parameter 'block' is never passed to this snippet.
+snippets/card-product.liquid:20:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/cart-drawer.liquid:4:3: warning[UnusedDocParam]: The parameter 'block' is never passed to this snippet.
+snippets/facets.liquid:8:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/facets.liquid:864:9: warning[LiquidComplexity]: Liquid complexity is 136, which exceeds the maximum of 120. The decision at line 864 pushed it over the limit. Consider simplifying conditional logic, or moving self-contained decision logic into snippets with the render tag.
+snippets/header-drawer.liquid:8:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/header-dropdown-menu.liquid:4:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/header-mega-menu.liquid:4:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/product-media-gallery.liquid:6:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/product-media-gallery.liquid:8:3: warning[UnusedDocParam]: The parameter 'first_3d_model' is never passed to this snippet.
+snippets/product-media-modal.liquid:6:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/product-thumbnail.liquid:16:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/product-variant-options.liquid:7:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/product-variant-picker.liquid:7:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/quantity-input.liquid:5:3: warning[UnusedDocParam]: The parameter 'variant_id' is never passed to this snippet.
+snippets/quick-order-list.liquid:8:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/quick-order-product-row.liquid:1:1: warning[OrphanedSnippet]: This snippet is not referenced by any other files
+snippets/share-button.liquid:6:3: warning[UnusedDocParam]: The parameter 'section' is never passed to this snippet.
+snippets/unit-price.liquid:6:3: warning[UnusedDocParam]: The parameter 'hide_accessibility_label' is never passed to this snippet.

@@ -128,7 +128,8 @@ fn join_lists(
     }
 
     let mut complete: BTreeMap<String, Vec<Node>> = BTreeMap::new();
-    let mut variables = serde_json::Map::new();
+    // Sorted, so the command for the next page is always the same.
+    let mut variables: BTreeMap<String, Value> = BTreeMap::new();
     let mut is_missing_a_page = false;
     for (name, connections) in lists {
         match pages::join(connections)? {
@@ -176,11 +177,7 @@ fn build_file(
     Ok(file)
 }
 
-fn missing_page(
-    store: &str,
-    variables: serde_json::Map<String, Value>,
-    paths: &[PathBuf],
-) -> Error {
+fn missing_page(store: &str, variables: BTreeMap<String, Value>, paths: &[PathBuf]) -> Error {
     // Saving over a page that is already there would lose it.
     let mut number = paths.len() + 1;
     while Path::new(&format!("definitions-{number}.json")).exists() {
@@ -200,7 +197,7 @@ fn missing_page(
          again for the same page, a definition was deleted in between: delete the saved files and start \
          again with the first page",
         shell_quoted(store),
-        shell_quoted(&Value::Object(variables).to_string()),
+        shell_quoted(&serde_json::json!(variables).to_string()),
     ))
 }
 

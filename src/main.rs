@@ -6,10 +6,14 @@ mod definitions;
 mod rename;
 mod test;
 
-use std::io::Write;
+use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand};
+
+use crate::core::message::print_message;
+use crate::core::report::Severity;
 
 /// Checks and tools for Shopify themes and apps
 #[derive(Parser)]
@@ -21,6 +25,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Find mistakes in a theme with Shopify's own rules
+    Check {
+        /// The theme's folder
+        #[arg(default_value = ".")]
+        path: PathBuf,
+
+        /// The least serious finding that ends the run with code 1
+        #[arg(long, value_enum, default_value_t = Severity::Error)]
+        fail_level: Severity,
+    },
     /// Collect a store's metafield and metaobject definitions in one file
     #[command(subcommand)]
     Definitions(definitions::Command),
@@ -30,23 +44,39 @@ fn main() -> ExitCode {
     // Answers --version and --help, and ends with code 2 on an unknown option.
     let Some(command) = Cli::parse().command else {
         // Clap can print help by itself when there's no command, but then ends with code 2.
-        return match Cli::command().print_help() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(_) => ExitCode::from(2),
-        };
+        return end_after_printing(Cli::command().print_help(), ExitCode::SUCCESS);
     };
 
+    // The text to print, and the code to end with.
     let result = match command {
-        Command::Definitions(command) => definitions::run(command),
+        Command::Check { path, fail_level } => check::run(&path, fail_level),
+        Command::Definitions(command) => {
+            definitions::run(command).map(|text| (text, ExitCode::SUCCESS))
+        }
     };
     match result {
-        // Unlike `print!`, this doesn't panic when the reader has gone, as in `gate | head`.
-        Ok(text) => match std::io::stdout().write_all(text.as_bytes()) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(_) => ExitCode::from(2),
-        },
+        Ok((text, code)) => {
+            let mut stdout = io::stdout();
+            let printed = stdout
+                .write_all(text.as_bytes())
+                .and_then(|()| stdout.flush());
+            end_after_printing(printed, code)
+        }
         Err(error) => {
-            eprintln!("Error: {error}");
+            print_message(&format!("Error: {error}"));
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `code` is what the run ends with when the printing went well.
+fn end_after_printing(printed: io::Result<()>, code: ExitCode) -> ExitCode {
+    match printed {
+        Ok(()) => code,
+        // The reader had seen enough, as in `gate check | head`.
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => code,
+        Err(error) => {
+            print_message(&format!("Error: The result couldn't be printed: {error}"));
             ExitCode::from(2)
         }
     }

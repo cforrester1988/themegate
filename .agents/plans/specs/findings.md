@@ -6,7 +6,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 
 - **FN1 Fields.** The check's name, whether it's Shopify's or ours, severity (error, warning or info), message, an optional hint, the file, and where it starts and ends.
 - **FN2 Paths** are relative to the theme's root, with `/` between folders.
-- **FN3 Positions** are lines and columns counted from 1. Columns count UTF-16 units, as VS Code does, so an accented letter counts as one and most emoji as two. Shopify's library gives lines from 0 and columns in bytes, so they're converted once, in the adapter.
+- **FN3 Positions** are lines and columns counted from 1. Columns count UTF-16 units, as VS Code does, so an accented letter counts as one and most emoji as two. Shopify's library counts both from 0, in UTF-16 units already, so the adapter only adds 1.
 - **FN4 Order** is by file, then position, then check name. The same input always prints the same output.
 
 ## Finished or not
