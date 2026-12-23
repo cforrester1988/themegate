@@ -5,6 +5,7 @@
 pub mod broken_files;
 mod code_line;
 pub mod config;
+pub mod docset;
 mod effects;
 mod ignored_files;
 pub mod liquid_file;
@@ -12,6 +13,7 @@ mod object_list;
 pub mod schema;
 pub mod silencing;
 pub mod source_text;
+pub mod type_names;
 mod unread_files;
 
 use std::collections::HashMap;
