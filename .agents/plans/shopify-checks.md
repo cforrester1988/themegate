@@ -1,6 +1,6 @@
 # Shopify's checks (roadmap 2)
 
-Status: ready
+Status: in review
 Repository: themegate · Branch: `feature/shopify-checks` from `main`
 Verified against: `theme-check` 0.2.0 from crates.io and Shopify CLI 5.2.4, 2026-12-23
 Specs: findings.md (FN1 to FN4, FN9 to FN11, FN14, FN23), architecture.md (reference themes, parity)
@@ -61,7 +61,23 @@ The private theme is read-only, by the path in `.agents/local.md`. Its results s
 3. The download script, recorded findings, the parity script and the timings (R2, R7, R8, R10, A1, A2, A8 to A11).
 
 ## Progress
-Not started.
+All steps are built. The CI job hasn't run, because the branch isn't pushed (A11).
+
+Calls made by the implementer:
+- `gate` counts a folder as a theme when it has `config`, `layout` and `templates`, the same three that Shopify's CLI looks for.
+- The first line of a finding is `path:line:column: severity[Check]: message`. The parity script and the reference test read that line, so a change to it means a change there.
+- The recorded findings also hold the severity, which P3 doesn't name. Without it CI wouldn't notice a wrong one.
+- `source` (FN1) isn't in the findings type yet: until our first check exists, every finding is Shopify's.
+- The YAML reader is the one inside Shopify's library (D11), and the tests compare text directly, so neither a YAML crate nor `insta` was added.
+- `deny.toml` now allows the Zlib licence, for `foldhash`, which Shopify's library brings in.
+- The small themes are written by the tests themselves, in `tests/check_command.rs`, so the files and what's expected stand together.
+- The check command runs the download script first, so CI needed no change of its own.
+
+Known limits:
+- Nesting many thousands deep (10,000 open brackets in a JSON file, more than 15,000 open HTML tags) overflows the stack inside Shopify's library. That isn't a panic, so it can't be caught, and the run ends with code 134.
+- `root` is read from the theme's own config. If only a file it extends sets `root`, `gate` looks for the theme in the wrong folder and says it found none.
+- With `require`, Shopify's library prints its own line about custom checks below ours.
+- With a new home folder, Shopify's CLI replaces its own global install by a newer version. The parity script prevents that with `CI=1`; a run by hand has to do the same.
 
 ## Review
 Not reviewed.
