@@ -1,6 +1,6 @@
 # Run Shopify's Ruby engine (roadmap 15)
 
-Status: in progress
+Status: in review
 Repository: themegate · Branch: `feature/liquid-engine` from `main`
 Verified against: `liquid` 5.14.1 on rubygems.org, `@ruby/3.3-wasm-wasi` 2.10.1, `Shopify/liquid-spec` v2.1.0 and the research's own scores, 2026-12-23
 Specs: architecture.md (Dependencies, AR8), rendering.md (RN5)
@@ -20,14 +20,14 @@ Integrate: automatically, once the checks and review pass
 - R8 A whole theme can be loaded: the engine takes all of a theme's Liquid at once, or only the files a render uses, whichever the measurement in A2 favours.
 
 ## Acceptance criteria
-- [ ] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI.
-- [ ] A2 Speed and size (R2, R8): start time, memory, time for 100 small renders, time to parse all of Horizon's Liquid (0.9 MB without schemas, CSS and JavaScript) and to render its largest snippet, download size and build time for both ways, in a table in Progress. Rough targets: ready in 1 second, 300 MB, and Horizon parsed in 3 seconds, because rendering a whole theme should take under 10. Shown by: timed runs.
-- [ ] A3 Closed off (R3): Liquid and Ruby code that try to open a file outside the given ones, or a connection, fail. Shown by: a test.
-- [ ] A4 Strict names (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. A `{% doc %}` parameter that wasn't given doesn't. Shown by: tests.
-- [ ] A5 Shared start (R5): two renders with the same variable names don't see each other's values. Shown by: a test.
-- [ ] A6 Failures (R6): a syntax error, an endless loop stopped by a limit, and a missing engine file each give their own message. Shown by: tests.
-- [ ] A8 The rest still renders (R7): a file with an unknown filter, an unknown tag and a division by zero gives three errors with lines, and all of the text around them. Shown by: a test.
-- [ ] A7 Recorded (R2): the decisions log names the way it's run, the versions, the score and the licences. Shown by: the entry.
+- [x] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI. Evidence: 2,548 of 2,571 (99.1%) at `b43dc42`. The 23 misses and their reasons are in `src/core/engine/shopify_specs/known-misses.txt`, and a new or a vanished miss fails the test. It's part of the check command, so CI prints it from the first push on.
+- [x] A2 Speed and size (R2, R8): start time, memory, time for 100 small renders, time to parse all of Horizon's Liquid (0.9 MB without schemas, CSS and JavaScript) and to render its largest snippet, download size and build time for both ways, in a table in Progress. Rough targets: ready in 1 second, 300 MB, and Horizon parsed in 3 seconds, because rendering a whole theme should take under 10. Shown by: timed runs. Evidence: the table below.
+- [x] A3 Closed off (R3): Liquid and Ruby code that try to open a file outside the given ones, or a connection, fail. Shown by: a test. Evidence: `ruby_reaches_no_files_programs_or_connections`, `liquid_reaches_only_the_files_it_was_given`.
+- [x] A4 Strict names (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. A `{% doc %}` parameter that wasn't given doesn't. Shown by: tests. Evidence: `a_misspelled_name_in_a_nested_snippet_is_an_error`, `strict_names_accept_what_a_theme_can_rely_on`, `a_misspelled_name_in_a_filter_is_an_error`.
+- [x] A5 Shared start (R5): two renders with the same variable names don't see each other's values. Shown by: a test. Evidence: `renders_do_not_see_each_other`.
+- [x] A6 Failures (R6): a syntax error, an endless loop stopped by a limit, and a missing engine file each give their own message. Shown by: tests. Evidence: `a_syntax_error_is_printed_in_place_of_its_file`, `a_render_that_exceeds_a_limit_is_named_and_the_others_go_on`, `a_missing_or_damaged_engine_file_is_named`, `a_file_that_is_not_there_is_not_empty`.
+- [x] A8 The rest still renders (R7): a file with an unknown filter, an unknown tag and a division by zero gives three errors with lines, and all of the text around them. Shown by: a test. Evidence: `an_error_leaves_the_rest_of_the_file`, `an_unknown_tag_with_an_end_is_one_error`.
+- [x] A7 Recorded (R2): the decisions log names the way it's run, the versions, the score and the licences. Shown by: the entry. Evidence: D36.
 
 ## Out of scope
 - Writing an engine, or using one kept by a single hobby author (D31).
@@ -55,7 +55,7 @@ None.
 4. The scoring job and the record (A1, A7).
 
 ## Progress
-Step 1 is done, steps 2 to 4 remain.
+All steps are done. The check command passes at `b43dc42` on Linux x64. Not run: macOS, and CI itself, which start with the push.
 
 **No renderer from Shopify (P1).** On 2026-12-23 its repositories hold the gem, the spec suite and the Rust parser crates, and nothing that renders.
 
@@ -69,9 +69,9 @@ Step 1 is done, steps 2 to 4 remain.
 | Parsing all of Horizon's Liquid (285 files, 1.0 MB) | 2.6 s | 2.2 s | 1.6 s | 3 s |
 | Largest snippet, `icon` (133 KB, 2 bytes of output) | 0.01 s | 0.01 s | 0.01 s | |
 | Largest output, `header-drawer` (57 KB) | 0.13 s | 0.12 s | 0.11 s | |
-| Download for a user | 16 MB (55 MB on disk), one file per system | 5 MB | 5 MB, and Node | |
-| Added to the program | 1.8 MB | 15.8 MB | nothing | |
-| Clean release build with 4 jobs | 1 min 50 s | 3 min 30 s | nothing | |
+| Download for a user | 20 MB (55 MB on disk), one file per system | 5 MB | 5 MB, and Node | |
+| Added to the program | under 2 MB, and 0.3 MB until a command uses it | under 16 MB | nothing | |
+| Added to a clean release build with 4 jobs | 1 to 2 min | 3 min 30 s | nothing | |
 
 **Chosen: inside `gate`, compiled in advance.** It's the only one inside `gate` that stays within A2's limits, so R2 decides. It starts in half of Node's time with a third of the memory, nothing has to be installed, and a render can be limited by counted steps, which end at the same point on every machine.
 
@@ -81,10 +81,30 @@ What that costs:
 
 **R8:** Rust hands over all of a theme's Liquid, and the engine parses a file when a render first uses it. Sending the texts costs next to nothing, parsing them is what takes the time.
 
+**In use:** all 285 files of Horizon parsed and rendered once with empty data take about 5 s, Dawn's 90 take 2 s, and none of them stops the engine. `gate check` on Horizon is unchanged: 1.1 s and 85 MB, against 1.2 s and 85 MB before. A check from nothing on 4 cores, with all downloads, takes 4.5 minutes, so CI needs no job of its own.
+
+**Where this Ruby gave other answers than Shopify's servers.** The score showed all but the first. Each is evened out in `shopify_liquid.rb`, except the last, which was in `gate`:
+- About 65 nested calls of `Array#each` crash Ruby in WebAssembly, and Liquid allows 100 levels. A snippet that renders itself was enough. The method is now written in Ruby, as Ruby 3.4 does itself.
+- Items that sort as equal changed places, such as products with the same price.
+- `{{ 5 | size }}` gave 4 instead of 8, because this Ruby has 32 bits.
+- `serde_json` read some decimals wrong in the last digit, until its `float_roundtrip` was turned on.
+
 Decided while building (implementer):
-- The engine's file lies beside the program, not inside it. `gate check` then stays small, builds without the engine and never touches it. An npm package can hold both files.
-- `wasmtime-wasi` isn't used, because it brings an async runtime. Ruby asks for about ten system functions, which are written here. There is none for files or connections, which is what makes R3 hold.
+- The engine's files lie beside the program in `liquid-engine/`, not inside it. `gate check` then stays small, builds without the engine and never touches it. An npm package can hold both.
+- `wasmtime-wasi` isn't used, because it brings an async runtime. Ruby asks for 12 system functions, which are written here. There is none for files or connections, which is what makes R3 hold.
+- All renders of a run are handed over at once and come back as a list. That needs no threads and no conversation between Rust and Ruby. A render that has to be stopped ends Ruby, and the rest gets a new start, for a quarter of a second.
+- A misspelled name is reported and the tag goes on with nil, as on Shopify. The gem's own strict mode would drop the whole tag.
+- Shared objects and a file's own variables are given separately, so a snippet can't read what wasn't passed to it.
+- `{% schema %}`, `{% stylesheet %}` and `{% javascript %}` are known already here. No plan named them, and Horizon's schemas would be syntax errors as Liquid.
+- The clock stands still at 2024-01-01 00:01:58 UTC, the time in Shopify's tests, and random bytes are fixed (RN10).
 - `liquid-spec` has no tag v2.1.0. Its version file says 2.1.0 at commit `dac7f18`, which is used instead. The gem of that name on rubygems.org isn't Shopify's.
+
+Known limits, for the plans that build on this:
+- `{% render block %}` for an app block is Shopify's own extension, and a syntax error for the gem. It stops 8 of Dawn's files until page-rendering handles it.
+- The strictest parser is used (`strict2`), as in the scored tests. The gem also has older, more lenient ones. Which one Shopify uses for a given theme wasn't checked.
+- An unknown tag with an `{% else %}` of its own still stops the file, with a syntax error.
+- The Ruby file also holds other projects' code, such as OpenSSL and zlib. `NOTICE` in the npm package `@ruby/3.3-wasm-wasi` 2.10.1 lists their licences, and a release has to ship it.
+- Ruby 3.3 gets no more fixes from about March 2027. Newer builds lack `bigdecimal`, so moving on needs a build of our own.
 
 ## Review
 Not reviewed.
