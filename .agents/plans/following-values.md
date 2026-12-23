@@ -10,7 +10,7 @@ Integrate: automatically, once the checks and review pass
 Most reads the prototype couldn't decide had two causes: a snippet that doesn't declare its parameters, and a key put together while the page renders, such as `size | append: '_label'`. This decides the ones that can be proven from the files, so the definition checks reach more code without guessing.
 
 ## Requirements
-- R1 Parameters from callers: a parameter without a `{% doc %}` type has the types its callers pass, through every form of `render` and through several snippets. All callers must be known; one unknown caller makes the parameter unknown.
+- R1 Parameters from callers: a parameter without a `{% doc %}` type has the types its callers pass, through every form of `render` and through several snippets. Every caller counts: if the type passed by even one can't be told, the parameter is unknown, with that caller as the reason. No caller is ever ignored.
 - R2 A caller that can't be listed, such as an app or a dynamic `include`, counts as unknown.
 - R3 Declared types win. A parameter declared only as a metaobject or `object` may be narrowed by its callers.
 - R4 Known text: a name that can only hold a few written-out texts keeps them, through assignments, `split` lists, loops, `append`, `prepend` and `case`. A key made from them is checked for each text, and the message names the one that fails.
@@ -22,14 +22,14 @@ Most reads the prototype couldn't decide had two causes: a snippet that doesn't 
 - [ ] A1 Callers (R1 to R3): agreeing, disagreeing, one unknown, nested, and no caller at all. Shown by: tests.
 - [ ] A2 Keys (R4, R5): several known sizes with one missing field gives one report that names it; a key from a setting stays unchecked. Shown by: tests.
 - [ ] A3 Filters and cycles (R6, R7). Shown by: tests.
-- [ ] A4 Coverage: the share of decided reads before and after, on the reference themes and the private one, with no wrong report added. Shown by: figures in Progress, private ones in the local log.
-- [ ] A5 Speed: the overview's limits hold. Shown by: timed runs.
+- [ ] A4 Coverage (R1, R4): the share of decided reads before and after, on the reference themes and the private one, with no wrong report added. Shown by: figures in Progress, private ones in the local log.
+- [ ] A5 Speed (R7): the overview's limits hold. Shown by: timed runs.
 
 ## Out of scope
 - Text that comes from settings, products or translations.
 
 ## Decisions
-- P1 The prototype ignored unknown callers when the known ones agreed. That found more, but it's a guess, which the overview rules out. If A4 shows the strict rule loses most of the gain, count those reads separately as likely and don't report them.
+- P1 The prototype ignored unknown callers when the known ones agreed. That found more, but it's a guess, which the overview rules out. The strict rule stays even if A4 shows a smaller gain.
 
 ## Open decisions
 None.

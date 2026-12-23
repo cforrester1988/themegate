@@ -7,11 +7,11 @@ Specs: checks.md (CK1, CK2, CK4)
 Integrate: automatically, once the checks and review pass
 
 ## Goal
-A developer who reads `product.metafields.custom.lead_tme` is told that the store has no such definition. Shopify has had an open issue for this since 2024. The definitions come from the files described in [definition-sources](definition-sources.md), so a check run needs no login.
+A developer who reads `product.metafields.custom.lead_tme` is told that the store has no such definition. Shopify has had an open issue for this since 2024. The definitions come from the files described in [definition-sources](definition-sources.md), so a check run needs no login. It catches a misspelled name, and code left behind when a definition is renamed. The private theme's 92 recorded defects include neither, so the check has to earn its place.
 
 ## Requirements
 - R1 Definitions come from the files named under `definitions`, as definition-sources says, or from `.shopify/metafields.json` when none is named.
-- R2 The check: `UndefinedMetafield` reports a namespace and key that has no definition for that kind of object, as a warning. It's off by default.
+- R2 The check: `UndefinedMetafield` reports a namespace and key that has no definition for that kind of object, as a warning. It's off by default until it passes the precision test in A9.
 - R3 Types: a metafield's `value` has the type of its definition, so `UnknownProperty` works beyond it. The mapping is Shopify's.
 - R4 When to stay quiet: no file, a kind of object that wasn't read, and a key or namespace held in a variable are all unchecked. In Shopify's own file an empty list also counts as not read, because its CLI writes one when a fetch failed.
 - R5 Metaobjects are unknown until [metaobject-definitions](metaobject-definitions.md).
@@ -25,6 +25,7 @@ A developer who reads `product.metafields.custom.lead_tme` is told that the stor
 - [ ] A3 Types (R3): one definition of each type in Shopify's mapping, a list, and an unlisted type, which is unknown. Shown by: tests.
 - [ ] A4 Plain text lists (R3): `list.single_line_text_field` is a list of text. Shown by: a test. Shopify's code makes it unknown by accident: `url_reference` maps to text, so text lands in its list of reference types. This is a listed difference from the port.
 - [ ] A8 Skipped namespaces and JSON templates (R7, R8): a skipped, a defined and an undefined one each. Shown by: tests.
+- [ ] A9 Precision (R2): same method and limits as object-properties A2, on the same four public themes, with definition files written by hand for the names they read. With no reports there, it stays off. Shown by: the table of reports in Progress.
 - [ ] A5 The private theme: every report looked up by hand. Shown by: totals in the local log.
 - [ ] A6 A committed copy (R1): with `definitions` set to a tracked file, a fresh clone gives the same findings as the developer's folder. Shown by: doing it once with a small theme.
 - [ ] A7 Metaobjects and the message (R5, R6): a field read from a metaobject is unchecked with its own reason, and a report names the file and the command. Shown by: tests.
@@ -50,7 +51,7 @@ No store is contacted. The private theme's definitions aren't copied into this r
 ## Steps
 1. Read Shopify's own file into the model from definition-sources, with its unknowns (R1, R4, R5, A2).
 2. Types (R3, A3, A4).
-3. The check, its message and the private theme (R2, R6 to R8, A1, A5 to A8). Confirm first how a JSON template writes a connected metafield.
+3. The check, its message and the private theme (R2, R6 to R8, A1, A5 to A9). Confirm first how a JSON template writes a connected metafield.
 
 ## Progress
 Not started.

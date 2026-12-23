@@ -7,10 +7,10 @@ Specs: checks.md (CK1, CK2, CK4, CK12, CK13)
 Integrate: automatically, once the checks and review pass
 
 ## Goal
-Themes keep whole records in metaobjects: authors, locations, size charts. A renamed field there prints nothing, and Shopify's tools don't look. `author.biograpy` is reported here, however the theme got hold of `author`.
+Themes keep whole records in metaobjects: authors, locations, size charts. A renamed field there prints nothing, and Shopify's tools don't look. `author.biograpy` is reported here, however the theme got hold of `author`. It catches misspelled fields and code left behind by a rename. The private theme's 92 recorded defects include neither.
 
 ## Requirements
-- R1 The check: `UndefinedMetaobject` reports a type with no definition and a field its type doesn't have, as a warning, off by default.
+- R1 The check: `UndefinedMetaobject` reports a type with no definition and a field its type doesn't have, as a warning, off by default until it passes the precision test in A6.
 - R2 Every way in: `metaobjects.<type>.<handle>`, `metaobjects.<type>[handle]`, `metaobjects[type]` with a known name, loops over `.values`, a metafield or field that references a metaobject, lists of references, and settings of type `metaobject` or `metaobject_list`.
 - R3 Metaobject templates: `metaobject` has the template's type there, and in a section used only by templates of that one type.
 - R4 Schemas: a setting whose `metaobject_type` has no definition is reported.
@@ -22,6 +22,7 @@ Themes keep whole records in metaobjects: authors, locations, size charts. A ren
 - [ ] A2 Templates (R3): one type, two types sharing a section, and no template. Shown by: tests.
 - [ ] A3 Schemas, `system` and mixed references (R4 to R6). Shown by: tests.
 - [ ] A4 The private theme: every report looked up. Shown by: totals in the local log.
+- [ ] A6 Precision (R1): same method and limits as object-properties A2, on the same four public themes, with definition files written by hand for the names they read. With no reports there, it stays off. Shown by: the table of reports in Progress.
 - [ ] A5 Changed definitions (R1): on a small theme, removing a field and changing a type each report every place that reads it. Shown by: tests.
 
 ## Out of scope
@@ -42,7 +43,7 @@ The private theme is read-only and its results stay out of tracked files.
 ## Steps
 1. The types and every way in (R2, R5, R6).
 2. The check, templates and schemas (R1, R3, R4, A1 to A3, A5).
-3. The private theme (A4).
+3. Precision and the private theme (A4, A6).
 
 ## Progress
 Not started.

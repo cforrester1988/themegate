@@ -14,7 +14,7 @@ Two things break a working theme without a line of it changing: releasing to a s
 - R2 `--used-by <folder>` keeps only differences that the theme in that folder reads, with each file and line. Reads that can't be decided are counted.
 - R3 Before a release: `gate check --definitions <file>` checks against another store's file, once, without a config change.
 - R4 In an app's tests: `--used-by` also takes a list made by `gate definitions used`, so an app can test its contract without a copy of the theme.
-- R6 For a public repository: `--used` on `pull` and `import` keeps only the names the project's code reads, and marks the file as reduced. Names in reads that can't be decided are listed, so they can be kept by hand.
+- R6 For a public repository: `--used` on `import` keeps only the names the project's code reads, and marks the file as reduced. Names in reads that can't be decided are listed, so they can be kept by hand.
 - R5 Exit codes: 0 for nothing that breaks, 1 for something, 2 for not finished. The same JSON output as the other commands.
 
 ## Acceptance criteria
