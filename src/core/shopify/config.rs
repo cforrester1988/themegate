@@ -1,92 +1,59 @@
-//! Reads what gate itself needs from a theme's `.theme-check.yml`. Shopify's
-//! library reads the file again for its rules.
+//! Looks at a theme's `.theme-check.yml` for what Shopify's library doesn't tell
+//! us. The library reads the file itself to set up its rules.
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use theme_check::node::posix_resolve;
 use theme_check::yaml;
-use theme_check::yaml::YamlError;
 
 use crate::core::error::Error;
-use crate::core::shopify::crash;
+use crate::core::shopify::crash::catch_crash;
 
-pub struct ThemeConfig {
-    /// Where the theme's files are: the folder of the config, or its `root` inside it.
-    pub theme_root: PathBuf,
-    /// Whether the config loads custom checks with `require`.
-    pub requires_javascript: bool,
-    /// The config file, if there is one.
-    file: Option<PathBuf>,
-    /// Whether the config builds on another file, and not only on Shopify's own configs.
-    extends_file: bool,
-}
+const FILE_NAME: &str = ".theme-check.yml";
+const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
 
-/// Looks only in `folder`, as Shopify does. It has to be an absolute path.
-pub fn read_config(folder: &Path) -> Result<ThemeConfig, Error> {
-    let mut config = ThemeConfig {
-        theme_root: folder.to_path_buf(),
-        requires_javascript: false,
-        file: None,
-        extends_file: false,
-    };
-
-    let file = folder.join(".theme-check.yml");
-    let bytes = match fs::read(&file) {
+/// Whether the config loads custom checks with `require`. An error when the file
+/// can't be read, or when the library would misread it.
+pub fn loads_javascript(folder: &Path) -> Result<bool, Error> {
+    let bytes = match fs::read(folder.join(FILE_NAME)) {
         Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(config),
-        Err(error) => {
-            config.file = Some(file);
-            return Err(config.explain(&error.to_string()));
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(config_error(folder, &error.to_string())),
     };
-    config.file = Some(file);
+    if bytes.starts_with(BYTE_ORDER_MARK) {
+        // Shopify's CLI skips the mark. The library takes it for a part of the
+        // first name in the file and ignores that setting without a word.
+        return Err(config_error(
+            folder,
+            "it starts with a byte order mark. Save it as UTF-8 without one",
+        ));
+    }
 
     let text = String::from_utf8_lossy(&bytes);
-    let settings = crash::catch_crash(|| yaml::parse(&text))?
-        .map_err(|error| config.explain(&yaml_reason(error)))?;
-
-    if let Some(root) = settings.get("root").and_then(|root| root.as_str()) {
-        // Shopify's own function, so both agree on where the files are.
-        let theme_root = posix_resolve(&folder.to_string_lossy(), root);
-        config.theme_root = PathBuf::from(theme_root);
-    }
-    config.requires_javascript = match settings.get("require") {
+    // A file with broken YAML loads nothing. The library says what's wrong with it.
+    let settings = catch_crash(|| yaml::parse(&text))?.unwrap_or_default();
+    Ok(match settings.get("require") {
         Some(require) => require.is_string() || require.as_array().is_some_and(|a| !a.is_empty()),
         None => false,
-    };
-    // Shopify's own configs have names without an ending, such as `theme-check:all`.
-    config.extends_file = settings
-        .get("extends")
-        .is_some_and(|extends| extends.to_string().contains(".y"));
-    Ok(config)
+    })
 }
 
-impl ThemeConfig {
-    /// The error for a run that Shopify's library refused. With a config file
-    /// that's the config's fault, because the library has no other reason to refuse.
-    pub fn explain(&self, reason: &str) -> Error {
-        let mut reason = reason.trim().to_string();
-        if self.extends_file {
-            // The library doesn't always say which of the files it means.
-            reason.push_str(" (this can also be about a file that it extends)");
-        }
-        match &self.file {
-            Some(file) => Error::new(format!(
-                "The config {} can't be used: {reason}",
-                file.display()
-            )),
-            None => Error::new(format!("Shopify's checks couldn't run: {reason}")),
-        }
+/// The error for a folder that Shopify's library refuses to check. If there's a
+/// config, that's the reason, because the library has no other one to refuse.
+pub fn refusal(folder: &Path, reason: &str) -> Error {
+    let reason = reason.trim();
+    if !folder.join(FILE_NAME).exists() {
+        return Error::new(format!("Shopify's checks couldn't run: {reason}"));
     }
+    let hint = "If it extends another file, the mistake can also be in that one.";
+    config_error(folder, &format!("{reason}\n{hint}"))
 }
 
-fn yaml_reason(error: YamlError) -> String {
-    match error {
-        // YAML reads `*.liquid` as a reference to another value, and its own
-        // message for that doesn't help someone who meant a file pattern.
-        YamlError::UnresolvedAlias(name) => format!("write *{name} in quotes: '*{name}'"),
-        YamlError::Parse(message) => message,
-    }
+fn config_error(folder: &Path, reason: &str) -> Error {
+    let file = folder.join(FILE_NAME);
+    Error::new(format!(
+        "The config {} can't be used: {reason}",
+        file.display()
+    ))
 }

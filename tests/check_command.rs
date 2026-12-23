@@ -3,9 +3,10 @@
 mod common;
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-use common::gate_check;
+use common::{command, gate_check};
 
 /// The least that counts as a theme. Shopify's rules find nothing in it.
 const CLEAN_THEME: [(&str, &str); 3] = [
@@ -142,7 +143,6 @@ fn extends_and_ignore_are_followed() {
 
 #[test]
 fn root_in_the_config_says_where_the_theme_is() {
-    let mut files = vec![(".theme-check.yml", "root: ./dist\n")];
     let theme_files = [
         ("dist/config/settings_schema.json", "[]"),
         (
@@ -151,23 +151,38 @@ fn root_in_the_config_says_where_the_theme_is() {
         ),
         ("dist/templates/page.liquid", "{{ nothing }}"),
     ];
-    files.extend(theme_files);
-    let run = gate_check("root", &folder("root", &files), &[]);
+    let in_the_config = vec![(".theme-check.yml", "root: ./dist\n")];
+    let in_a_file_it_extends = vec![
+        (
+            ".theme-check.yml",
+            "extends: [theme-check:recommended, ./base.yml]\n",
+        ),
+        ("base.yml", "root: ./dist\n"),
+    ];
+    for config in [in_the_config, in_a_file_it_extends] {
+        let files = [config, theme_files.to_vec()].concat();
+        let run = gate_check("root", &folder("root", &files), &[]);
 
-    // Paths are relative to the theme's root.
-    assert!(
-        run.stdout.starts_with("templates/page.liquid:1:4: warning"),
-        "{}{}",
-        run.stdout,
-        run.stderr
-    );
+        // Paths are relative to the theme's root.
+        assert!(
+            run.stdout.starts_with("templates/page.liquid:1:4: warning"),
+            "{}{}",
+            run.stdout,
+            run.stderr
+        );
+    }
 }
 
 #[test]
 fn a_config_that_cannot_be_used_ends_with_2() {
     for (config, reason) in [
         ("ignore: [\n", "line 2"),
-        ("ignore:\n  - *.liquid\n", "write *.liquid in quotes"),
+        ("ignore:\n  - *.liquid\n", "in quotes? '*.liquid'"),
+        ("root: /dist\n", "can only be relative"),
+        (
+            "\u{feff}UndefinedObject:\n  enabled: false\n",
+            "byte order mark",
+        ),
         ("UndefinedObject: true\n", "UndefinedObject"),
         ("extends: ./missing.yml\n", "missing.yml"),
     ] {
@@ -186,7 +201,49 @@ fn require_gives_a_warning() {
     let config = (".theme-check.yml", "require: ./my-check.js\n");
     let run = gate_check("require", &theme("require", &[config]), &[]);
 
-    let message = "warning: .theme-check.yml loads custom checks";
+    let message = "Warning: .theme-check.yml loads custom checks";
     assert!(run.stderr.contains(message), "{}", run.stderr);
     assert_eq!(run.code, Some(0));
+}
+
+/// The end of a pipe that nobody reads, as `gate check | head` leaves it.
+fn closed_pipe() -> io::PipeWriter {
+    let (_reader, writer) = io::pipe().unwrap();
+    writer
+}
+
+#[test]
+fn a_closed_output_ends_quietly_with_the_usual_code() {
+    let theme = theme("closed-stdout", &[ERROR]);
+    let output = command("closed-stdout", &theme)
+        .stdout(closed_pipe())
+        .output()
+        .unwrap();
+
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn a_message_nobody_reads_keeps_code_2() {
+    let empty = folder("closed-stderr", &[]);
+    let output = command("closed-stderr", &empty)
+        .stderr(closed_pipe())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}
+
+/// Shopify's library prints a note about `require`, and panics when it can't.
+/// That's a crash inside the library that a test can bring about.
+#[test]
+fn a_crash_in_the_library_ends_with_2() {
+    let config = (".theme-check.yml", "require: ./my-check.js\n");
+    let output = command("crash", &theme("crash", &[config]))
+        .stderr(closed_pipe())
+        .output()
+        .unwrap();
+
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
+    assert_eq!(output.status.code(), Some(2));
 }

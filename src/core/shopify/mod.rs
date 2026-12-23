@@ -1,51 +1,75 @@
 //! The adapter: the only code that names Shopify's crates. This file runs
 //! Shopify's rules and turns what they found into our findings.
 
-pub mod config;
+mod code_line;
+mod config;
 mod crash;
-mod position;
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use theme_check::node;
+use theme_check::path::fs_path;
+use theme_check::source;
 
 use crate::core::error::Error;
-use crate::core::project::Theme;
 use crate::core::report::Finding;
-use crate::core::report::Report;
+use crate::core::report::Position;
 use crate::core::report::Severity;
 
-/// Runs Shopify's rules as the theme's `.theme-check.yml` sets them.
-pub fn run_checks(theme: &Theme) -> Result<Report, Error> {
-    let config = &theme.config;
-    // `check`, not `Checker`, because only `check` reads the theme's config.
-    let found = crash::catch_crash(|| theme_check::check(&theme.folder, None))?
-        .map_err(|error| config.explain(&error.to_string()))?;
+/// What Shopify's rules did in one run.
+pub struct ShopifyRun {
+    /// Where the theme's files are: the checked folder, or the config's `root` inside it.
+    pub theme_root: PathBuf,
+    /// The checked files. Like the findings' paths, they're relative to `theme_root`.
+    pub files: Vec<String>,
+    pub findings: Vec<Finding>,
+    /// Whether the config loads custom checks, which are JavaScript and weren't run.
+    pub skipped_javascript: bool,
+}
 
+/// Runs Shopify's rules as the folder's `.theme-check.yml` sets them. `folder`
+/// has to be an absolute path.
+pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
+    let skipped_javascript = config::loads_javascript(folder)?;
+
+    // The library's public `check` does the same, but doesn't tell which `root` it used.
+    let root = folder.to_string_lossy();
+    let no_log = Box::new(|_: &str| {});
+    let run = crash::catch_crash(|| node::theme_check_run(&root, None, no_log))?
+        .map_err(|error| config::refusal(folder, &error.message))?;
+
+    let theme_root = PathBuf::from(fs_path(&run.config.root_uri));
     let mut sources = HashMap::new();
     let mut findings = Vec::new();
-    for offense in &found.offenses {
+    for offense in &run.offenses {
         let source = sources
-            .entry(&offense.path)
-            .or_insert_with(|| read_source(&offense.path));
-        findings.push(to_finding(offense, source, &config.theme_root));
+            .entry(offense.uri.as_str())
+            .or_insert_with(|| read_source(&fs_path(&offense.uri)));
+        findings.push(to_finding(offense, source, &theme_root));
     }
-    Ok(Report::new(findings, found.files.len()))
+    Ok(ShopifyRun {
+        files: run
+            .theme
+            .iter()
+            .map(|uri| relative_path(uri, &theme_root))
+            .collect(),
+        theme_root,
+        findings,
+        skipped_javascript,
+    })
 }
 
 /// The file's text as Shopify's library reads it, which replaces broken characters.
-fn read_source(path: &Path) -> String {
+fn read_source(path: &str) -> String {
     // Unreadable here means that the file went away since the check. The finding
     // still stands, only without its line of code.
     let bytes = fs::read(path).unwrap_or_default();
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn to_finding(offense: &theme_check::Offense, source: &str, theme_root: &Path) -> Finding {
-    let path = offense
-        .path
-        .strip_prefix(theme_root)
-        .unwrap_or(&offense.path);
+fn to_finding(offense: &theme_check::context::Offense, source: &str, theme_root: &Path) -> Finding {
     Finding {
         check: offense.check.to_string(),
         severity: match offense.severity {
@@ -55,9 +79,30 @@ fn to_finding(offense: &theme_check::Offense, source: &str, theme_root: &Path) -
         },
         message: offense.message.clone(),
         hint: None,
-        path: path.to_string_lossy().into_owned(),
-        start: position::to_position(source, offense.start.line, offense.range.start),
-        end: position::to_position(source, offense.end.line, offense.range.end),
-        code: position::code_line(source, offense.range.clone()),
+        path: relative_path(&offense.uri, theme_root),
+        start: to_position(offense.start),
+        end: to_position(offense.end),
+        code: code_line::code_line(source, offense.start_byte, offense.end_byte),
     }
+}
+
+/// The library names files by a `file://` address.
+fn relative_path(uri: &str, theme_root: &Path) -> String {
+    let path = PathBuf::from(fs_path(uri));
+    let relative = path.strip_prefix(theme_root).unwrap_or(&path);
+    relative.to_string_lossy().into_owned()
+}
+
+/// The library counts from 0, and in UTF-16 units as we do.
+fn to_position(place: source::Position) -> Position {
+    Position {
+        line: count_from_1(place.line),
+        column: count_from_1(place.character),
+    }
+}
+
+/// The library gives -1 for the end of a tag that is never closed. Shopify's CLI
+/// shows that as 1, and so do we.
+fn count_from_1(number: i64) -> usize {
+    usize::try_from(number).map_or(1, |number| number + 1)
 }

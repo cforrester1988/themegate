@@ -14,6 +14,16 @@ pub struct CheckRun {
 /// `name` has to be different for every test, because tests run at the same time
 /// and Shopify's library writes the object list to the home folder.
 pub fn gate_check(name: &str, theme: &Path, options: &[&str]) -> CheckRun {
+    let output = command(name, theme).args(options).output().unwrap();
+    CheckRun {
+        code: output.status.code(),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        stderr: String::from_utf8(output.stderr).unwrap(),
+    }
+}
+
+/// `gate check` ready to start, for a test that needs more than its output.
+pub fn command(name: &str, theme: &Path) -> Command {
     let object_list = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes");
     let object_list = object_list.join("theme-liquid-docs");
     assert!(
@@ -25,19 +35,13 @@ pub fn gate_check(name: &str, theme: &Path, options: &[&str]) -> CheckRun {
         .join(name);
     fs::create_dir_all(&home).unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_gate"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_gate"));
+    command
         .arg("check")
         .arg(theme)
-        .args(options)
         .env("SHOPIFY_TLD_ROOT", object_list)
         // macOS keeps the list under HOME and ignores the second one.
         .env("HOME", &home)
-        .env("XDG_CACHE_HOME", home.join("cache"))
-        .output()
-        .unwrap();
-    CheckRun {
-        code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
-        stderr: String::from_utf8(output.stderr).unwrap(),
-    }
+        .env("XDG_CACHE_HOME", home.join("cache"));
+    command
 }

@@ -6,12 +6,13 @@ mod definitions;
 mod rename;
 mod test;
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser, Subcommand};
 
+use crate::core::message::print_message;
 use crate::core::report::Severity;
 
 /// Checks and tools for Shopify themes and apps
@@ -43,10 +44,7 @@ fn main() -> ExitCode {
     // Answers --version and --help, and ends with code 2 on an unknown option.
     let Some(command) = Cli::parse().command else {
         // Clap can print help by itself when there's no command, but then ends with code 2.
-        return match Cli::command().print_help() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(_) => ExitCode::from(2),
-        };
+        return end_after_printing(Cli::command().print_help(), ExitCode::SUCCESS);
     };
 
     // The text to print, and the code to end with.
@@ -57,16 +55,28 @@ fn main() -> ExitCode {
         }
     };
     match result {
-        // Unlike `print!`, this doesn't panic when the reader has gone, as in `gate | head`.
-        Ok((text, code)) => match std::io::stdout().write_all(text.as_bytes()) {
-            Ok(()) => code,
-            Err(error) => {
-                eprintln!("Error: The result couldn't be printed: {error}");
-                ExitCode::from(2)
-            }
-        },
+        Ok((text, code)) => {
+            let mut stdout = io::stdout();
+            let printed = stdout
+                .write_all(text.as_bytes())
+                .and_then(|()| stdout.flush());
+            end_after_printing(printed, code)
+        }
         Err(error) => {
-            eprintln!("Error: {error}");
+            print_message(&format!("Error: {error}"));
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `code` is what the run ends with when the printing went well.
+fn end_after_printing(printed: io::Result<()>, code: ExitCode) -> ExitCode {
+    match printed {
+        Ok(()) => code,
+        // The reader had seen enough, as in `gate check | head`.
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => code,
+        Err(error) => {
+            print_message(&format!("Error: The result couldn't be printed: {error}"));
             ExitCode::from(2)
         }
     }

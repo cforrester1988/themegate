@@ -14,21 +14,21 @@ pub fn catch_crash<T>(call: impl FnOnce() -> T) -> Result<T, Error> {
     panic::set_hook(usual_hook);
 
     result.map_err(|panic| {
-        let message = message_of(&*panic);
+        let message = message_of(panic);
         Error::new(format!(
             "Shopify's checks crashed, so the theme wasn't checked. Their message: {message}"
         ))
     })
 }
 
-/// `panic!` gives its message as one of two kinds of text, or as something else.
-fn message_of(panic: &(dyn Any + Send)) -> String {
-    if let Some(text) = panic.downcast_ref::<&str>() {
-        return (*text).to_string();
-    }
-    match panic.downcast_ref::<String>() {
-        Some(text) => text.clone(),
-        None => "none".to_string(),
+/// `panic!("text")` carries a `&str`, and `panic!("{text}")` a `String`.
+fn message_of(panic: Box<dyn Any + Send>) -> String {
+    match panic.downcast::<String>() {
+        Ok(text) => *text,
+        Err(panic) => match panic.downcast::<&str>() {
+            Ok(text) => text.to_string(),
+            Err(_) => "none".to_string(),
+        },
     }
 }
 

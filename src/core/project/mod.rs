@@ -1,22 +1,17 @@
-//! Finds the theme that a command was pointed at.
+//! Tells whether a folder holds a theme.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::core::error::Error;
-use crate::core::shopify::config;
-use crate::core::shopify::config::ThemeConfig;
 
 /// The folders that Shopify's CLI looks for to recognise a theme.
 const THEME_FOLDERS: [&str; 3] = ["config", "layout", "templates"];
 
-pub struct Theme {
-    /// The folder the command was pointed at, as an absolute path.
-    pub folder: PathBuf,
-    pub config: ThemeConfig,
-}
-
-pub fn find_theme(path: &Path) -> Result<Theme, Error> {
+/// The absolute path of a folder that is worth checking. That is a theme, or a
+/// folder with a config, whose `root` can point to a theme somewhere else.
+/// Any other folder is refused before all the files in it are searched.
+pub fn find_folder(path: &Path) -> Result<PathBuf, Error> {
     let folder = match fs::canonicalize(path) {
         Ok(folder) if folder.is_dir() => folder,
         _ => {
@@ -26,12 +21,18 @@ pub fn find_theme(path: &Path) -> Result<Theme, Error> {
             )));
         }
     };
-
-    let config = config::read_config(&folder)?;
-    if has_theme_folders(&config.theme_root) {
-        return Ok(Theme { folder, config });
+    if !folder.join(".theme-check.yml").exists() {
+        expect_theme(&folder)?;
     }
-    if has_app_file(&folder) {
+    Ok(folder)
+}
+
+/// An error that says what the folder is instead, unless it's a theme.
+pub fn expect_theme(folder: &Path) -> Result<(), Error> {
+    if THEME_FOLDERS.iter().all(|name| folder.join(name).is_dir()) {
+        return Ok(());
+    }
+    if has_app_file(folder) {
         return Err(Error::new(format!(
             "{} belongs to a Shopify app. gate checks themes; apps aren't supported yet",
             folder.display()
@@ -39,12 +40,8 @@ pub fn find_theme(path: &Path) -> Result<Theme, Error> {
     }
     Err(Error::new(format!(
         "{} isn't a theme: a theme has the folders config, layout and templates",
-        config.theme_root.display()
+        folder.display()
     )))
-}
-
-fn has_theme_folders(root: &Path) -> bool {
-    THEME_FOLDERS.iter().all(|name| root.join(name).is_dir())
 }
 
 /// Whether the folder holds an app's or an extension's own file. An app can have
