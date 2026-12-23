@@ -3,7 +3,6 @@
 mod file;
 
 use std::collections::BTreeMap;
-use std::collections::HashSet;
 use std::mem;
 
 use crate::core::report::Finding;
@@ -11,7 +10,7 @@ use crate::core::report::Report;
 use crate::core::report::fingerprint::Fingerprint;
 
 /// How many findings are accepted for each fingerprint.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Default)]
 pub struct Baseline {
     accepted: BTreeMap<Fingerprint, usize>,
 }
@@ -19,55 +18,40 @@ pub struct Baseline {
 impl Baseline {
     /// Accepts all of them, except those that can hide others.
     pub fn accepting(findings: &[Finding]) -> Baseline {
-        let mut accepted = BTreeMap::new();
-        for finding in findings {
-            if !finding.hides_others {
-                *accepted.entry(Fingerprint::of(finding)).or_default() += 1;
-            }
+        Baseline {
+            accepted: count_alike(findings),
         }
-        Baseline { accepted }
     }
 
-    /// Takes the accepted findings out of the report and counts them. When there are
+    /// Moves the accepted findings out of the report and returns them. When there are
     /// more of a kind than were accepted, all of them stay: nothing tells which is new.
-    pub fn leave_out_accepted(&self, report: &mut Report) {
-        // Counted in the same way as the accepted ones, so the two can be compared.
-        let found = Baseline::accepting(&report.findings);
-
-        let mut new_findings = Vec::new();
+    pub fn leave_out_accepted(&self, report: &mut Report) -> Vec<Finding> {
+        let found = count_alike(&report.findings);
+        let mut left_out = Vec::new();
         for mut finding in mem::take(&mut report.findings) {
             let fingerprint = Fingerprint::of(&finding);
-            let accepted = self.count(&fingerprint);
+            let accepted = count_of(&self.accepted, &fingerprint);
             if finding.hides_others || accepted == 0 {
-                new_findings.push(finding);
-            } else if found.count(&fingerprint) > accepted {
+                report.findings.push(finding);
+            } else if count_of(&found, &fingerprint) > accepted {
                 finding.ambiguous = true;
-                new_findings.push(finding);
+                report.findings.push(finding);
             } else {
-                report.baselined += 1;
+                left_out.push(finding);
             }
         }
-        report.findings = new_findings;
-
-        let half_seen = half_seen_files(&report.findings);
-        for (fingerprint, accepted) in &self.accepted {
-            if half_seen.contains(&fingerprint.path) {
-                continue;
-            }
-            report.stale_baseline += accepted.saturating_sub(found.count(fingerprint));
-        }
+        report.baselined = left_out.len();
+        report.not_found = count_missing(&self.accepted, &found);
+        left_out
     }
 
-    /// Goes on accepting what `old` does in files that couldn't be looked at in full.
-    /// Those findings can come back once the file can be read again.
-    pub fn keep_unseen(&mut self, old: &Baseline, findings: &[Finding]) {
-        let half_seen = half_seen_files(findings);
-        for (fingerprint, old_count) in &old.accepted {
-            if half_seen.contains(&fingerprint.path) {
-                let count = self.accepted.entry(fingerprint.clone()).or_default();
-                *count = (*old_count).max(*count);
-            }
+    /// Accepts what either of the two does.
+    pub fn or(mut self, other: &Baseline) -> Baseline {
+        for (fingerprint, other_count) in &other.accepted {
+            let count = self.accepted.entry(fingerprint.clone()).or_default();
+            *count = (*other_count).max(*count);
         }
+        self
     }
 
     /// How many findings it accepts in all.
@@ -75,13 +59,33 @@ impl Baseline {
         self.accepted.values().sum()
     }
 
-    fn count(&self, fingerprint: &Fingerprint) -> usize {
-        self.accepted.get(fingerprint).copied().unwrap_or(0)
+    /// How many of those the other one doesn't accept.
+    pub fn count_missing_in(&self, other: &Baseline) -> usize {
+        count_missing(&self.accepted, &other.accepted)
     }
 }
 
-/// The files with a finding that can hide others.
-fn half_seen_files(findings: &[Finding]) -> HashSet<String> {
-    let hiding = findings.iter().filter(|finding| finding.hides_others);
-    hiding.map(|finding| finding.place.path.clone()).collect()
+/// Leaves out the findings that can hide others: the baseline never accepts them.
+fn count_alike(findings: &[Finding]) -> BTreeMap<Fingerprint, usize> {
+    let mut counts = BTreeMap::new();
+    for finding in findings.iter().filter(|finding| !finding.hides_others) {
+        *counts.entry(Fingerprint::of(finding)).or_default() += 1;
+    }
+    counts
+}
+
+fn count_of(counts: &BTreeMap<Fingerprint, usize>, fingerprint: &Fingerprint) -> usize {
+    counts.get(fingerprint).copied().unwrap_or(0)
+}
+
+/// How many of the first ones aren't among the second ones.
+fn count_missing(
+    first: &BTreeMap<Fingerprint, usize>,
+    second: &BTreeMap<Fingerprint, usize>,
+) -> usize {
+    let mut missing = 0;
+    for (fingerprint, count) in first {
+        missing += count.saturating_sub(count_of(second, fingerprint));
+    }
+    missing
 }

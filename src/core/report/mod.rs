@@ -46,6 +46,9 @@ pub struct CodeLine {
     pub text: String,
     /// The part that belongs to the place, in bytes of `text`.
     pub marked: Range<usize>,
+    /// What tells this code from other code: every line of the place, also those
+    /// after the first, without the spaces at both ends of each.
+    pub all_lines: String,
 }
 
 /// A piece of code in one of the theme's files.
@@ -104,14 +107,18 @@ pub struct Report {
     /// Where the theme's files are. The paths in the findings start there.
     pub theme_root: PathBuf,
     pub findings: Vec<Finding>,
-    pub files_checked: usize,
+    /// The files that Shopify's rules checked.
+    pub files: Vec<String>,
     pub coverage: Vec<Coverage>,
     /// Whether the config loads checks written in JavaScript, which gate can't run.
     pub custom_checks_skipped: bool,
     /// How many findings were left out because the baseline accepts them.
     pub baselined: usize,
-    /// How many findings the baseline accepts that weren't found any more.
-    pub stale_baseline: usize,
+    /// How many findings the baseline accepts that weren't found.
+    pub not_found: usize,
+    /// The files that Shopify's parser can't get through, which can be why findings
+    /// weren't found. They're only looked for when some weren't.
+    pub broken_files: Vec<String>,
     /// Why the run isn't finished. A finished run has none.
     pub problems: Vec<Problem>,
 }
@@ -132,10 +139,11 @@ impl Report {
         self.problems.is_empty()
     }
 
-    /// Nothing when the run isn't finished, because what it didn't find can be in
-    /// what it didn't look at.
-    pub fn known_stale(&self) -> Option<usize> {
-        self.is_finished().then_some(self.stale_baseline)
+    /// How many accepted findings are gone. Nothing when that isn't known, because
+    /// they can be in what couldn't be looked at.
+    pub fn stale_baseline(&self) -> Option<usize> {
+        let saw_everything = self.is_finished() && self.broken_files.is_empty();
+        saw_everything.then_some(self.not_found)
     }
 
     /// A run that isn't finished ends with 2, whatever it found.

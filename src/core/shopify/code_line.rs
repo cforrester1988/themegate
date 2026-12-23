@@ -1,4 +1,4 @@
-//! Finds the line of code to show with a finding.
+//! Finds the line of code to show with a finding, and all those to know it by.
 
 use crate::core::report::CodeLine;
 
@@ -20,7 +20,32 @@ pub fn code_line(source: &str, start: usize, end: usize) -> CodeLine {
     CodeLine {
         text: text.to_string(),
         marked: marked_start..marked_end,
+        all_lines: all_lines(&source[line_start..], end - line_start),
     }
+}
+
+/// The lines up to `end`. Many of Shopify's rules mark only the bracket that opens an
+/// object, which says nothing about it, so then two lines with a word are added.
+fn all_lines(source: &str, end: usize) -> String {
+    let marked = source[..end].lines().count().max(1);
+    let mut rest = source.lines().map(str::trim);
+    let mut lines: Vec<&str> = rest.by_ref().take(marked).collect();
+    if !lines.iter().any(|line| has_word(line)) {
+        let mut added_words = 0;
+        for line in rest {
+            lines.push(line);
+            added_words += usize::from(has_word(line));
+            if added_words == 2 {
+                break;
+            }
+        }
+    }
+    lines.retain(|line| !line.is_empty());
+    lines.join("\n")
+}
+
+fn has_word(line: &str) -> bool {
+    line.contains(char::is_alphanumeric)
 }
 
 #[cfg(test)]
@@ -34,6 +59,19 @@ mod tests {
         let line = code_line(source, start, source.len());
         assert_eq!(line.text, "two three");
         assert_eq!(&line.text[line.marked], "three");
+    }
+
+    #[test]
+    fn code_is_known_by_all_of_its_lines_or_the_next_two_with_a_word() {
+        let source = "<img\r\n\n  src=\"a\">\n<p>\n{\n  \"id\": 1,\n  },\n  \"b\": 2\n}";
+        let lines_of = |code: &str| {
+            let start = source.find(code).unwrap();
+            code_line(source, start, start + code.len()).all_lines
+        };
+        assert_eq!(lines_of("<img\r\n\n  src=\"a\">\n"), "<img\nsrc=\"a\">");
+        assert_eq!(lines_of("src"), "src=\"a\">");
+        assert_eq!(lines_of("{"), "{\n\"id\": 1,\n},\n\"b\": 2");
+        assert_eq!(lines_of("}"), "},\n\"b\": 2\n}");
     }
 
     #[test]

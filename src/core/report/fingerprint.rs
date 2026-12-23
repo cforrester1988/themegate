@@ -3,42 +3,50 @@
 
 use crate::core::report::Finding;
 
-/// Shopify's rules that report a file as a whole. They mark its first line, or all
-/// of it, only because a finding has to have a place.
-const RULES_ABOUT_A_WHOLE_FILE: [&str; 3] =
-    ["AppBlockMissingSchema", "MaxFileSize", "OrphanedSnippet"];
+/// Rules of Shopify's whose place depends on other code: they mark the start of the
+/// file, what comes nearest to something missing, or where a limit was passed. An edit
+/// there says nothing about the mistake. Their messages name what is missing, or
+/// there's only one such finding in a file, so the code isn't needed to tell them apart.
+const RULES_WITHOUT_A_PLACE_OF_THEIR_OWN: [&str; 6] = [
+    "AppBlockMissingSchema",
+    "LiquidComplexity",
+    "MatchingTranslations",
+    "MaxFileSize",
+    "OrphanedSnippet",
+    "RequiredLayoutThemeObject",
+];
 
 /// What a finding keeps when its code moves up or down in the file. Two findings
 /// with the same fingerprint are alike, and nothing tells them apart.
 // Sorted by path first, because the baseline file is in this order.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Fingerprint {
     pub path: String,
     pub check: String,
     pub message: String,
-    /// A hash of the first marked line. Spaces at its start and end don't count.
-    pub line: String,
+    /// Of all the marked lines.
+    pub code_hash: String,
 }
 
 impl Fingerprint {
     pub fn of(finding: &Finding) -> Fingerprint {
-        let is_about_file = RULES_ABOUT_A_WHOLE_FILE.contains(&finding.check.as_str());
-        let line = if is_about_file {
+        let check = finding.check.as_str();
+        let code = if RULES_WITHOUT_A_PLACE_OF_THEIR_OWN.contains(&check) {
             ""
         } else {
-            finding.place.code.text.trim()
+            &finding.place.code.all_lines
         };
         Fingerprint {
             path: finding.place.path.clone(),
             check: finding.check.clone(),
             message: without_line_number(&finding.message),
-            line: hash(line),
+            code_hash: hash(code),
         }
     }
 
     /// All of it in one short text, for the JSON output.
     pub fn short(&self) -> String {
-        let parts = [&self.path, &self.check, &self.message, &self.line];
+        let parts = [&self.path, &self.check, &self.message, &self.code_hash];
         // A character that's in none of them, so the parts can't run into each other.
         hash(&parts.map(String::as_str).join("\0"))
     }

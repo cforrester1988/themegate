@@ -70,7 +70,7 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
 fn format_summary(report: &Report) -> String {
     format!(
         "Checked {}: {}, {}, {}",
-        count(report.files_checked, "file"),
+        count(report.files.len(), "file"),
         count(report.count(Severity::Error), "error"),
         count(report.count(Severity::Warning), "warning"),
         count(report.count(Severity::Info), "info"),
@@ -84,7 +84,7 @@ fn format_baseline(report: &Report) -> String {
         let left_out = count(report.baselined, "accepted finding");
         text.push_str(&format!("Baseline: {left_out} left out\n"));
     }
-    let stale = report.known_stale().unwrap_or(0);
+    let stale = report.stale_baseline().unwrap_or(0);
     if stale > 0 {
         let stale = count(stale, "accepted finding");
         text.push_str(&format!(

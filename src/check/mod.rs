@@ -12,13 +12,17 @@ use std::path::Path;
 use crate::core::baseline::Baseline;
 use crate::core::message::print_message;
 use crate::core::project;
+use crate::core::report::Coverage;
 use crate::core::report::Format;
+use crate::core::report::Place;
 use crate::core::report::Report;
 use crate::core::report::Severity;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
 use crate::core::report::problem::add_problem;
 use crate::core::shopify;
+use crate::core::shopify::SYNTAX_RULES;
+use crate::core::shopify::broken_files::find_broken_files;
 
 pub use write_baseline::write_baseline;
 
@@ -34,7 +38,7 @@ pub fn run(
     let mut report = check_theme(&folder)?;
     if use_baseline {
         match Baseline::read(&folder) {
-            Ok(Some(baseline)) => baseline.leave_out_accepted(&mut report),
+            Ok(Some(baseline)) => leave_out_accepted(&baseline, &mut report),
             Ok(None) => {}
             Err(error) => {
                 let problem = Problem::new(ProblemCode::BadBaseline, error);
@@ -75,7 +79,7 @@ fn check_theme(folder: &Path) -> Result<Report, Problem> {
     let mut report = Report {
         theme_root: checked.theme_root,
         findings: [checked.findings, own.findings].concat(),
-        files_checked: checked.files.len(),
+        files: checked.files,
         coverage: own.coverage,
         custom_checks_skipped: checked.skipped_javascript,
         problems,
@@ -83,4 +87,27 @@ fn check_theme(folder: &Path) -> Result<Report, Problem> {
     };
     report.sort_findings();
     Ok(report)
+}
+
+fn leave_out_accepted(baseline: &Baseline, report: &mut Report) {
+    let left_out = baseline.leave_out_accepted(report);
+    for finding in left_out {
+        if SYNTAX_RULES.contains(&finding.check.as_str()) {
+            name_unread_code(&finding.place, &mut report.coverage);
+        }
+    }
+    if report.not_found > 0 {
+        report.broken_files = find_broken_files(&report.theme_root, &report.files);
+    }
+}
+
+/// No finding tells the user about this code any more, so the checks that may have
+/// left something undecided because of it have to.
+fn name_unread_code(place: &Place, coverage: &mut [Coverage]) {
+    for one_check in coverage {
+        // Two rules can report the same code.
+        if !one_check.unchecked.is_empty() && !one_check.unread_code.contains(place) {
+            one_check.unread_code.push(place.clone());
+        }
+    }
 }

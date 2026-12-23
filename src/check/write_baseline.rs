@@ -3,12 +3,14 @@
 use std::path::Path;
 
 use crate::check::check_theme;
+use crate::check::leave_out_accepted;
 use crate::check::print_messages;
 use crate::core::baseline::Baseline;
 use crate::core::message::print_message;
 use crate::core::project;
 use crate::core::report::Finding;
 use crate::core::report::Format;
+use crate::core::report::Report;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
 
@@ -22,17 +24,20 @@ pub fn write_baseline(path: &Path, accept_new: bool) -> Result<(String, u8), Pro
     let mut report = check_theme(&folder)?;
     print_messages(&report);
     if !report.is_finished() {
-        print_message("The baseline wasn't written, because there can be more to find.");
+        print_message(
+            "The baseline wasn't written, because there can be more to find. Fix what's named \
+             above first. A section or block with a broken schema can also go under `ignore` in \
+             .theme-check.yml, which leaves it unchecked.",
+        );
         return Ok((String::new(), 2));
     }
 
-    let mut new = Baseline::accepting(&report.findings);
     // The first time, asking for the file is what accepts the findings.
     let may_add = accept_new || old.is_none();
     let old = old.unwrap_or_default();
-    new.keep_unseen(&old, &report.findings);
-    // What stays in the report isn't accepted yet.
-    old.leave_out_accepted(&mut report);
+    let found = Baseline::accepting(&report.findings);
+    // From here on, the report holds only what isn't accepted yet.
+    leave_out_accepted(&old, &mut report);
     let has_new = report.findings.iter().any(|finding| !finding.hides_others);
     if has_new && !may_add {
         print_message(
@@ -42,16 +47,36 @@ pub fn write_baseline(path: &Path, accept_new: bool) -> Result<(String, u8), Pro
         return Ok((report.format(Format::Text), 1));
     }
 
+    let new = if report.broken_files.is_empty() {
+        found
+    } else {
+        // What wasn't found can come back once those files are readable again.
+        found.or(&old)
+    };
     new.write(&folder).map_err(bad_baseline)?;
-    let removed = report.stale_baseline;
     let text = format!(
-        "Wrote {}.\nAccepted findings: {} ({} added, {removed} taken out)\n{}",
+        "Wrote {}.\nAccepted findings: {} ({} added, {} taken out)\n{}{}",
         Baseline::path_in(&folder).display(),
         new.total(),
-        new.total() + removed - old.total(),
+        new.count_missing_in(&old),
+        old.count_missing_in(&new),
+        describe_kept(&report),
         describe_refused(&report.findings),
     );
     Ok((text, 0))
+}
+
+/// Says why findings that weren't found are still accepted. Empty when there are none.
+fn describe_kept(report: &Report) -> String {
+    if report.broken_files.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n{} of them can't be seen now but may be there, because Shopify's parser can't read \
+         these files. Run this again once they're fixed:\n  {}\n",
+        report.not_found,
+        report.broken_files.join("\n  ")
+    )
 }
 
 /// Names the findings that can't be accepted. Empty when there are none.

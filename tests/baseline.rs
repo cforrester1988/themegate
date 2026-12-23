@@ -4,7 +4,9 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
+use common::read_only::in_read_only;
 use common::small_themes::{folder, theme};
 use common::{CheckRun, command_for, gate_check, run};
 use serde_json::Value;
@@ -68,38 +70,25 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
+/// Every Liquid file of a real theme gets 20 lines at the top. Rules that Horizon
+/// doesn't set off are in the tests on small themes.
 #[test]
 fn horizon_starts_clean_and_stays_clean_when_code_moves() {
-    accept_then_move("horizon");
-}
-
-#[test]
-fn dawn_starts_clean_and_stays_clean_when_code_moves() {
-    accept_then_move("dawn");
-}
-
-/// Every Liquid file of a real theme gets 20 lines at the top, which tries all the
-/// ways in which Shopify's rules name a place.
-fn accept_then_move(name: &str) {
     let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes");
-    let theme = folder(&format!("baseline-{name}"), &[]);
-    copy_folder(&original.join(name), &theme);
+    let theme = folder("baseline-horizon", &[]);
+    copy_folder(&original.join("horizon"), &theme);
 
     let run = write(&theme, &[]);
     assert_eq!(run.code, Some(0), "{}", run.stderr);
     let count = baseline(&theme).matches("\"count\":").count();
     assert!(count > 20, "{count}");
-    let run = gate_check(&format!("baseline-{name}"), &theme, &[]);
+    let run = gate_check("baseline-horizon", &theme, &[]);
     assert!(run.stdout.starts_with("Checked "), "{}", run.stdout);
     assert!(run.stdout.contains(" accepted findings left out\n"));
     assert_eq!(run.code, Some(0));
 
     for folder in ["blocks", "layout", "sections", "snippets"] {
-        // Dawn has no blocks.
-        let Ok(files) = fs::read_dir(theme.join(folder)) else {
-            continue;
-        };
-        for file in files {
+        for file in fs::read_dir(theme.join(folder)).unwrap() {
             let file = file.unwrap().path();
             let text = fs::read_to_string(&file).unwrap();
             fs::write(&file, "\n".repeat(20) + &text).unwrap();
@@ -271,7 +260,7 @@ fn a_broken_baseline_is_never_taken_for_an_empty_one() {
     let newer = r#"{ "version": 2, "accepted": {} }"#;
     let negative = good.replace("\"count\":1", "\"count\":-1");
     for (text, reason) in [
-        ("", "EOF while parsing"),
+        ("", "The reason: EOF while parsing"),
         ("[]", "invalid"),
         (conflict.as_str(), "expected value"),
         (newer, "format version 2"),
@@ -345,17 +334,253 @@ fn a_finding_that_hides_others_is_never_accepted() {
     );
 }
 
+/// The parser stops at a mistake, and what was accepted behind it, or in a file that
+/// needs this one, isn't found then. It isn't gone either.
 #[test]
-fn a_broken_file_keeps_its_accepted_findings() {
-    let theme = accepted("half-seen", TWO_MISTAKES);
-    let before = baseline(&theme);
-    change_page(&theme, &format!("{TWO_MISTAKES}{{% if a %}}"));
-
-    let (code, output) = check(&theme, &[]);
-    assert_eq!(code, Some(1));
-    assert_eq!(output["summary"]["staleBaseline"], 0);
+fn nothing_is_taken_out_while_a_file_is_broken() {
+    let rule_off = (
+        ".theme-check.yml",
+        "LiquidHTMLSyntaxError:\n  enabled: false\n",
+    );
+    let snippet = "{% doc %}\n  @param {string} [a]\n{% enddoc %}\n{{ a }}\n";
+    let files = [
+        rule_off,
+        (PAGE, "{{ nothing }}{% render 'card', wrong: 1 %}\n"),
+        // Without this, the snippet would seem unused while the page is broken.
+        (
+            "layout/theme.liquid",
+            "{{ content_for_header }}{{ content_for_layout }}{% render 'card' %}",
+        ),
+        ("snippets/card.liquid", snippet),
+        ("locales/en.default.json", "{ \"a\": \"A\" }"),
+        ("locales/de.json", "{ \"b\": \"B\" }"),
+    ];
+    let theme = theme("half-seen", &files);
     assert_eq!(write(&theme, &[]).code, Some(0));
+    let before = baseline(&theme);
+    assert_eq!(before.matches("codeHash").count(), 5, "{before}");
+
+    for (path, broken) in [
+        (PAGE, "{{ nothing }}{% if a %}"),
+        ("snippets/card.liquid", "{% if a %}"),
+        ("locales/en.default.json", ""),
+    ] {
+        let file = theme.join(path);
+        let good = fs::read_to_string(&file).unwrap();
+        fs::write(&file, broken).unwrap();
+
+        let output = check(&theme, &[]).1;
+        assert_ne!(output["summary"]["baselined"], 5, "{path}");
+        assert_eq!(output["summary"]["staleBaseline"], Value::Null, "{path}");
+        let run = write(&theme, &[]);
+        assert_eq!(run.code, Some(0), "{path}: {}", run.stderr);
+        assert!(run.stdout.contains("(0 added, 0 taken out)"), "{path}");
+        assert!(
+            run.stdout.contains(&format!("fixed:\n  {path}\n")),
+            "{}",
+            run.stdout
+        );
+        assert_eq!(baseline(&theme), before);
+
+        fs::write(&file, good).unwrap();
+        assert_eq!(check(&theme, &[]).1["summary"]["staleBaseline"], 0);
+    }
+}
+
+/// The first line of each of these is the same in the old and the new mistake.
+#[test]
+fn a_new_mistake_differs_in_any_of_its_lines() {
+    // The first also reports the images. The second doesn't finish when an ID is missing.
+    let rules_off = (
+        ".theme-check.yml",
+        "RemoteAsset:\n  enabled: false\nUndefinedSetting:\n  enabled: false\n",
+    );
+    let img = |class: &str, size: &str| format!("<img\n  class=\"{class}\"\n  src=\"a\"{size}>\n");
+    let script = |name: &str, how: &str| format!("<script\n  src=\"{name}.js\"{how}></script>\n");
+    let render = |title: &str, needed: &str| {
+        format!("{{% render 'card',\n  title: '{title}'{needed}\n%}}\n")
+    };
+    let setting = |label: &str, id: &str| {
+        format!("    {{\n      \"type\": \"text\",\n      \"label\": \"{label}\"{id}\n    }}")
+    };
+    let schema = |one: String, two: String| {
+        format!(
+            "{{% schema %}}\n{{ \"name\": \"A\", \"settings\": [\n{one},\n{two}\n] }}\n{{% endschema %}}\n"
+        )
+    };
+    let size = " width=\"1\" height=\"1\"";
+    let snippet = "{% doc %}\n  @param {string} title\n  @param {string} needed\n{% enddoc %}\n{{ title }}{{ needed }}\n";
+
+    for (path, old, new) in [
+        (
+            PAGE,
+            img("one", "") + &img("two", size),
+            img("one", size) + &img("two", size) + &img("three", ""),
+        ),
+        (PAGE, img("one", ""), img("other", "")),
+        (
+            PAGE,
+            script("one", ""),
+            script("one", " defer") + &script("two", ""),
+        ),
+        (
+            PAGE,
+            render("one", ""),
+            render("one", ", needed: 'a'") + &render("two", ""),
+        ),
+        (
+            "sections/a.liquid",
+            schema(setting("One", ""), setting("Two", ", \"id\": \"two\"")),
+            schema(setting("One", ", \"id\": \"one\""), setting("Two", "")),
+        ),
+    ] {
+        let files = [rules_off, ("snippets/card.liquid", snippet), (path, &old)];
+        let theme = theme("all-lines", &files);
+        let run = write(&theme, &[]);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert_eq!(check(&theme, &["--no-baseline"]).0, Some(1), "{old}");
+
+        fs::write(theme.join(path), &new).unwrap();
+        let (code, output) = check(&theme, &[]);
+        assert_eq!(code, Some(1), "{new}");
+        assert_eq!(lines(&output).len(), 1, "{output}");
+        assert_eq!(output["summary"]["staleBaseline"], 1);
+    }
+}
+
+/// One finding for each rule that marks code which isn't the mistake.
+#[test]
+fn an_edit_elsewhere_brings_nothing_back() {
+    let config = "MaxFileSize:\n  enabled: true\n\
+        AppBlockMissingSchema:\n  enabled: true\n  severity: error\n\
+        LiquidComplexity:\n  enabled: true\n  maxComplexity: 1\n";
+    let long = format!("<p>one</p>\n{}", "<p>text</p>\n".repeat(25_000));
+    let moved = format!("<p>two</p>\n{}", "<p>text</p>\n".repeat(25_000));
+    let texts = "{ \"cart\": { \"title\": \"a\", \"note\": \"b\" }, \"x\": \"x\" }";
+    let edits = [
+        ("sections/long.liquid", long.as_str(), moved.as_str()),
+        ("blocks/app.liquid", "<p>one</p>\n", "<p>two</p>\n"),
+        ("snippets/alone.liquid", "<p>one</p>\n", "<p>two</p>\n"),
+        (
+            "layout/theme.liquid",
+            "<p>one</p>\n",
+            "<i></i>\n<p>two</p>\n",
+        ),
+        (
+            "sections/a.liquid",
+            "{% if a %}a{% endif %}\n",
+            "\n<p>two</p>{% if b %}a{% endif %}\n",
+        ),
+        (
+            "locales/de.json",
+            "{ \"x\": \"x\" }",
+            "{ \"x\": \"x\",\n\"cart\": { \"title\": \"a\" } }",
+        ),
+    ];
+    let mut files = vec![
+        (".theme-check.yml", config),
+        ("locales/en.default.json", texts),
+    ];
+    files.extend(edits.map(|(path, old, _)| (path, old)));
+    let theme = theme("no-place", &files);
+    let everything = check(&theme, &["--no-baseline"]).1.to_string();
+    for rule in [
+        "AppBlockMissingSchema",
+        "LiquidComplexity",
+        "MatchingTranslations",
+        "MaxFileSize",
+        "OrphanedSnippet",
+        "RequiredLayoutThemeObject",
+    ] {
+        assert!(everything.contains(rule), "{rule}");
+    }
+    assert_eq!(write(&theme, &[]).code, Some(0));
+
+    for (path, _, new) in edits {
+        fs::write(theme.join(path), new).unwrap();
+    }
+    let output = check(&theme, &[]).1;
+    let checks: Vec<&Value> = output["findings"].as_array().unwrap().iter().collect();
+    assert!(
+        checks
+            .iter()
+            .all(|found| found["check"] == "UndefinedObject"),
+        "{output}"
+    );
+}
+
+#[test]
+fn an_accepted_syntax_error_is_still_named_when_it_leaves_reads_unchecked() {
+    let theme = accepted("accepted-syntax", "{% if settings.a = = 1 %}a{% endif %}\n");
+    let output = check(&theme, &[]).1;
+    let unchecked = &output["unchecked"]["UndefinedSetting"];
+    assert_eq!(unchecked["count"], 1);
+    assert_eq!(unchecked["unreadCode"][0]["path"], PAGE);
+}
+
+#[test]
+fn runs_that_write_at_the_same_time_all_succeed() {
+    let theme = accepted("same-time", TWO_MISTAKES);
+    let mut runs = Vec::new();
+    for _ in 0..8 {
+        let mut command = command_for("same-time", &["baseline", "write"], &theme);
+        runs.push(command.stdout(Stdio::null()).spawn().unwrap());
+    }
+    for mut run in runs {
+        assert_eq!(run.wait().unwrap().code(), Some(0));
+    }
+    assert_eq!(check(&theme, &[]).0, Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_baseline_stays_a_link() {
+    let theme = theme("linked", &[(PAGE, TWO_MISTAKES), ("shared.json", "")]);
+    let shared = theme.join("shared.json");
+    fs::remove_file(&shared).unwrap();
+    std::os::unix::fs::symlink("shared.json", theme.join(FILE)).unwrap();
+
+    // Without what it links to, it isn't known what was accepted.
+    assert_eq!(check(&theme, &[]).0, Some(2));
+    let run = write(&theme, &["--accept-new"]);
+    assert_eq!(run.code, Some(2));
+    assert!(run.stderr.contains("isn't there"), "{}", run.stderr);
+
+    fs::write(&shared, r#"{ "version": 1, "findings": [] }"#).unwrap();
+    assert_eq!(write(&theme, &["--accept-new"]).code, Some(0));
+    assert!(theme.join(FILE).is_symlink());
+    assert!(fs::read_to_string(&shared).unwrap().contains("codeHash"));
+}
+
+#[test]
+fn a_failed_write_keeps_the_old_file() {
+    let theme = accepted("read-only", TWO_MISTAKES);
+    let before = baseline(&theme);
+    change_page(&theme, "");
+    let Some(run) = in_read_only(&theme, || write(&theme, &[])) else {
+        return;
+    };
+    assert_eq!(run.code, Some(2));
+    assert!(run.stderr.contains("Can't write"), "{}", run.stderr);
     assert_eq!(baseline(&theme), before);
+}
+
+/// The way out for an old theme with a schema that nobody can fix now.
+#[test]
+fn a_broken_schema_can_be_ignored_to_get_a_baseline() {
+    let broken = ("sections/a.liquid", "{% schema %}{ \"a\": {% endschema %}");
+    let theme = theme("ignored-schema", &[broken]);
+    let run = write(&theme, &[]);
+    assert_eq!(run.code, Some(2));
+    assert!(run.stderr.contains("under `ignore`"), "{}", run.stderr);
+
+    fs::write(
+        theme.join(".theme-check.yml"),
+        "ignore:\n  - sections/a.liquid\n",
+    )
+    .unwrap();
+    assert_eq!(write(&theme, &[]).code, Some(0));
+    assert_eq!(check(&theme, &[]).0, Some(0));
 }
 
 #[test]

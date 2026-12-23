@@ -1,6 +1,8 @@
 //! Runs `gate check` for the tests without touching the object list that
 //! Shopify's tools share on this machine.
 
+#[allow(dead_code, reason = "not every file of tests writes files")]
+pub mod read_only;
 #[allow(dead_code, reason = "not every file of tests makes themes")]
 pub mod small_themes;
 

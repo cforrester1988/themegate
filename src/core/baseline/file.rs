@@ -22,12 +22,12 @@ struct BaselineFile {
 
 /// One line of the file.
 #[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Entry {
     path: String,
     check: String,
     message: String,
-    line: String,
+    code_hash: String,
     count: usize,
 }
 
@@ -50,7 +50,12 @@ impl Baseline {
         let path = Baseline::path_in(folder);
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if path.is_symlink() {
+                    return Err(unusable(&path, "it links to a file that isn't there"));
+                }
+                return Ok(None);
+            }
             Err(error) => return Err(unusable(&path, &error.to_string())),
         };
         parse(&text)
@@ -75,7 +80,7 @@ impl Baseline {
                 path: fingerprint.path.clone(),
                 check: fingerprint.check.clone(),
                 message: fingerprint.message.clone(),
-                line: fingerprint.line.clone(),
+                code_hash: fingerprint.code_hash.clone(),
                 count: *count,
             };
             lines.push(format!("\n    {}", serde_json::to_string(&entry)?));
@@ -92,7 +97,8 @@ fn parse(text: &str) -> Result<Baseline, String> {
     let found: VersionOnly = serde_json::from_str(text).map_err(|error| error.to_string())?;
     if found.version != VERSION {
         return Err(format!(
-            "it has format version {}, and this version of gate reads version {VERSION}",
+            "it has format version {}, and this version of gate reads version {VERSION}. A newer gate \
+             can read it",
             found.version
         ));
     }
@@ -103,7 +109,7 @@ fn parse(text: &str) -> Result<Baseline, String> {
             path: entry.path,
             check: entry.check,
             message: entry.message,
-            line: entry.line,
+            code_hash: entry.code_hash,
         };
         // Two entries can be the same after a merge. Adding them up would accept
         // more than either branch did.
@@ -115,8 +121,9 @@ fn parse(text: &str) -> Result<Baseline, String> {
 
 fn unusable(path: &Path, reason: &str) -> Error {
     Error::new(format!(
-        "The baseline {} can't be used: {reason}. Get a good copy back from Git, or delete the \
-         file and run `gate baseline write`, which accepts everything that's found then",
+        "The baseline {} can't be used. Get a good copy back from Git, or delete the file and \
+         run `gate baseline write`, which accepts everything that's found then. The reason: \
+         {reason}",
         path.display()
     ))
 }

@@ -106,6 +106,7 @@ mod tests {
                 code: CodeLine {
                     text: String::new(),
                     marked: 0..0,
+                    all_lines: String::new(),
                 },
             },
             hides_others: false,

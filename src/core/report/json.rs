@@ -43,9 +43,9 @@ pub fn format(report: &Report) -> String {
             "errors": report.count(Severity::Error),
             "warnings": report.count(Severity::Warning),
             "infos": report.count(Severity::Info),
-            "filesChecked": report.files_checked,
+            "filesChecked": report.files.len(),
             "baselined": report.baselined,
-            "staleBaseline": report.known_stale(),
+            "staleBaseline": report.stale_baseline(),
         },
     });
     // The `#` spreads the object over several lines.
