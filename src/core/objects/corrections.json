@@ -1,10 +1,58 @@
 {
   "missing_properties": [
     {
+      "object": "block",
+      "property": "blocks",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/blocks/_carousel-content.liquid#L2"
+    },
+    {
+      "object": "cart",
+      "property": "checkout_fees_enabled",
+      "type": "boolean",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/snippets/tax-info.liquid#L10"
+    },
+    {
+      "object": "collection",
+      "property": "results_count",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-collection-product-grid.liquid#L83"
+    },
+    {
+      "object": "collection",
+      "property": "terms",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-collection-product-grid.liquid#L86"
+    },
+    {
+      "object": "form",
+      "property": "send_on",
+      "type": "string",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/gift-card-recipient-form.liquid#L184"
+    },
+    {
       "object": "line_item",
       "property": "index",
       "type": "number",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/cart-drawer.liquid#L126"
+    },
+    {
+      "object": "predictive_search_resources",
+      "property": "queries",
+      "type": "untyped[]",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/sections/predictive-search.liquid#L45"
+    },
+    {
+      "object": "recommendations",
+      "property": "performed",
+      "type": "boolean",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/sections/product-recommendations.liquid#L75"
+    },
+    {
+      "object": "search",
+      "property": "all_products_count",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-search.liquid#L191"
     },
     {
       "object": "search",
@@ -13,10 +61,28 @@
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-search.liquid#L192"
     },
     {
+      "object": "section",
+      "property": "shopify_attributes",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/sections/logo.liquid#L69"
+    },
+    {
+      "object": "shop",
+      "property": "features",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/blocks/follow-on-shop.liquid#L1"
+    },
+    {
       "object": "store_availability",
       "property": "available_without_transfer",
       "type": "boolean",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/buy-buttons.liquid#L129"
+    },
+    {
+      "object": "url",
+      "property": "size",
+      "type": "untyped",
+      "proof": "https://shopify.dev/docs/api/liquid/objects/url"
     },
     {
       "object": "variant",

@@ -93,6 +93,11 @@ fn parameter_type(written: Option<&TypeName>, context: &Context) -> Type {
     let Some(written) = written else {
         return Type::Unknown(Reason::ParameterType);
     };
+    if *written == TypeName::Single("string".to_string()) {
+        // Shopify's own themes write `{string}` for a color too, because it prints as a
+        // text, and then read its `rgb`: snippets/contrast-override.liquid in Horizon.
+        return Type::one_of(vec![Type::Text, Type::object("color")]);
+    }
     if let TypeName::Single(name) | TypeName::ListOf(name) = written {
         let is_basic = matches!(name.as_str(), "string" | "number" | "boolean");
         // That leaves `object`, which can be anything, and names that Shopify doesn't have.

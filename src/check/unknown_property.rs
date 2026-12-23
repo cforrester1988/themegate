@@ -106,10 +106,14 @@ fn property_names<'a>(owner: &Type, objects: &'a ObjectList) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::collections::HashSet;
 
     use super::run;
     use crate::check::own_check::Verdict;
+    use crate::core::model::theme::read_theme;
     use crate::core::model::theme::typed_theme_of;
+    use crate::core::model::typing::test_themes::reference_folder;
+    use crate::core::model::typing::test_themes::reference_objects;
     use crate::core::objects::reason::Reason;
 
     const TEXT_HINT: Option<&str> = Some("A text only has `first`, `last` and `size`.");
@@ -208,6 +212,36 @@ mod tests {
         let or_unknown = "{% if a %}{% assign x = product %}{% else %}{% assign x = shop.metafields.a.b %}\
                           {% endif %}{{ x.titel }}";
         assert_eq!(mistakes_in(or_unknown), []);
+    }
+
+    /// A color prints as a text, so that's what Shopify's own themes call it.
+    #[test]
+    fn a_text_parameter_can_be_a_color() {
+        let code = "{% doc %}\n  @param {string} tint\n{% enddoc %}\
+                    {{ tint.rgb }}{{ tint.size }}{{ tint.width }}";
+        assert_mistake(
+            code,
+            "The property `width` doesn't exist on a text or the object `color`.",
+            None,
+        );
+    }
+
+    /// Every report there was looked up by hand, and none was surely a mistake. A new one
+    /// is most likely a gap in Shopify's list, for `corrections.json`.
+    #[test]
+    fn nothing_is_reported_in_the_reference_themes() {
+        for theme in ["horizon", "dawn", "skeleton", "bootshop"] {
+            let folder = reference_folder().join(theme);
+            let model = read_theme(&folder, &HashSet::new(), Some(reference_objects()));
+            let mut mistakes = Vec::new();
+            for looked in run(&model.ok().unwrap()) {
+                if let Verdict::Mistake { message, .. } = looked.verdict {
+                    let line = looked.place.start.line;
+                    mistakes.push(format!("{}:{line}: {message}", looked.place.path));
+                }
+            }
+            assert_eq!(mistakes, Vec::<String>::new(), "{theme}");
+        }
     }
 
     #[test]

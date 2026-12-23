@@ -2,8 +2,9 @@
 //! each test stands the title that it has there. 38 of the 44 are here.
 //!
 //! These have another result on purpose, and say why: "for %s settings", "uses the
-//! widened fallback type for %s", "does not treat an enum as an array" and "should support
-//! path-contextual variable types", but only for `locale`. The tests of texts that are
+//! widened fallback type for %s", "does not treat an enum as an array", "should support
+//! path-contextual variable types", but only for `locale`, and "should support basic liquid
+//! doc params type: ${docParamType}", but only for `string`. The tests of texts that are
 //! written out in a `{% doc %}` expect a text: no check needs to know which texts are
 //! allowed.
 //!
@@ -460,7 +461,11 @@ fn some_variables_exist_only_in_some_files() {
 #[test]
 fn a_parameter_has_the_type_in_the_doc() {
     for (written, expected) in [
-        ("string", Type::Text),
+        // Only a text in Shopify's test. `first_type.rs` says why a color is possible.
+        (
+            "string",
+            Type::OneOf(vec![Type::Text, Type::object("color")]),
+        ),
         ("number", Type::Number),
         ("boolean", Type::Boolean),
         ("object", unknown(Reason::ParameterType)),

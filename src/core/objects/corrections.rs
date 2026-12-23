@@ -20,7 +20,8 @@ pub struct Corrections {
 struct MissingProperty {
     object: String,
     property: String,
-    /// As in a `{% doc %}`: `number`, `product` or `product[]`.
+    /// As in a `{% doc %}`: `number`, `product` or `product[]`. `untyped` when that isn't
+    /// known, or when nothing settles whether the property exists.
     #[serde(rename = "type")]
     type_name: String,
 }
