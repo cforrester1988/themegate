@@ -82,9 +82,10 @@ fn read_specs() -> Vec<Spec> {
         }
     }
 
-    // Ruby can read YAML, and no crate here does.
-    let mut program = RUBY_FILES.to_vec();
-    program[0] = ("main.rb", include_str!("shopify_specs/read_specs.rb"));
+    // Ruby can read YAML, and no crate here does. So another program takes the place of
+    // gate's own `main.rb`.
+    let mut program = vec![("main.rb", include_str!("shopify_specs/read_specs.rb"))];
+    program.extend(RUBY_FILES.iter().filter(|(name, _)| *name != "main.rb"));
     let input = serde_json::to_vec(&files).unwrap();
     let engine = engine();
     let run = engine.ruby.run(&engine.library, &program, &input).unwrap();

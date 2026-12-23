@@ -16,7 +16,8 @@ pub const MOST_STEPS: u64 = 25_000_000_000;
 /// Horizon's 285 files need less than 200 MB.
 const MOST_MEMORY_BYTES: usize = 1024 * 1024 * 1024;
 
-const READ_THE_LIBRARY: &str = include_str!("ruby/library.rb");
+/// The Ruby code that loads all other files.
+const LOADER: &str = include_str!("ruby/loader.rb");
 
 /// What the system calls work with.
 pub struct Host {
@@ -57,18 +58,19 @@ impl fmt::Display for Ending {
 }
 
 impl CompiledRuby {
-    /// Runs `main.rb` of `program`. `library` is the file from scripts/liquid_engine.py.
+    /// Runs `main.rb`, which is one of gate's `own_files`. `library` is the content of the
+    /// file from scripts/liquid_engine.py.
     pub fn run(
         &self,
         library: &[u8],
-        program: &[(&str, &str)],
+        own_files: &[(&str, &str)],
         input: &[u8],
     ) -> Result<Run, Error> {
         let host = Host {
-            arguments: ["ruby", "--disable-gems", "-e", READ_THE_LIBRARY]
+            arguments: ["ruby", "--disable-gems", "-e", LOADER]
                 .map(String::from)
                 .to_vec(),
-            input: [library, &as_library(program), input].concat(),
+            input: [library, &joined(own_files), input].concat(),
             input_read: 0,
             output: Vec::new(),
             messages: Vec::new(),
@@ -99,10 +101,11 @@ impl CompiledRuby {
     }
 }
 
-/// The same format as the library's, because `library.rb` reads both.
-fn as_library(program: &[(&str, &str)]) -> Vec<u8> {
-    let mut text = format!("{}\n", program.len());
-    for (name, source) in program {
+/// All files in one text, each after a line with its name and size. The library has the
+/// same format, and `loader.rb` reads both.
+fn joined(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut text = format!("{}\n", files.len());
+    for (name, source) in files {
         text.push_str(&format!("{name} {}\n{source}", source.len()));
     }
     text.into_bytes()

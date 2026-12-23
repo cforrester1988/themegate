@@ -68,7 +68,7 @@ require "yaml"
 
 # The gem reads its error messages from a file.
 def YAML.load_file(path)
-  YAML.load(LIBRARY.fetch(path))
+  YAML.load(FILES.fetch(path))
 end
 
 require "liquid"

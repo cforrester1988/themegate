@@ -18,6 +18,7 @@ const SUCCESS: i32 = 0;
 const BAD_FILE: i32 = 8;
 
 const STANDARD_INPUT: i32 = 0;
+const STANDARD_OUTPUT: i32 = 1;
 const STANDARD_ERROR: i32 = 2;
 /// A stream of characters, as a terminal or a pipe is.
 const CHARACTERS: u8 = 2;
@@ -96,14 +97,18 @@ fn random_bytes(mut ruby: Caller<Host>, bytes_at: u32, count: u32) -> Result<i32
     Ok(SUCCESS)
 }
 
-/// The rights are to read (bit 1) and to write (bit 6).
+/// What a stream is and what may be done with it: 24 bytes, the first of them for its
+/// kind. The rights start at byte 8, one bit each, and here they are to read (bit 1) and
+/// to write (bit 6).
 fn stream_rights(ruby: Caller<Host>, file: i32, answer_at: u32) -> Result<i32> {
     let mut answer = [0; 24];
     answer[0] = CHARACTERS;
-    answer[8] = 0b0100_0010;
+    answer[8] = 1 << 1 | 1 << 6;
     describe_stream(ruby, file, answer_at, &answer)
 }
 
+/// The same question for size and dates: 64 bytes, with the kind at byte 16. All others
+/// stay zero, because a stream has none.
 fn stream_details(ruby: Caller<Host>, file: i32, answer_at: u32) -> Result<i32> {
     let mut answer = [0; 64];
     answer[16] = CHARACTERS;
@@ -150,6 +155,9 @@ fn write(
     count: u32,
     written_at: u32,
 ) -> Result<i32> {
+    if file != STANDARD_OUTPUT && file != STANDARD_ERROR {
+        return Ok(BAD_FILE);
+    }
     let mut text = Vec::new();
     for index in 0..count {
         let part_at = number_at(&mut ruby, list_at + 8 * index)?;
@@ -159,11 +167,11 @@ fn write(
     put_number(&mut ruby, written_at, text.len())?;
     if file == STANDARD_ERROR {
         ruby.data_mut().messages.extend(text);
-    } else {
-        ruby.data_mut().output.extend(text);
-        // Ruby writes when a render is done, so the count starts again for the next.
-        ruby.set_fuel(MOST_STEPS)?;
+        return Ok(SUCCESS);
     }
+    // Ruby writes when a render is done, so the count starts again for the next.
+    ruby.set_fuel(MOST_STEPS)?;
+    ruby.data_mut().output.extend(text);
     Ok(SUCCESS)
 }
 

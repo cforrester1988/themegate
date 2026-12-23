@@ -128,7 +128,7 @@ def compile_ruby(module: bytes, target: Path) -> None:
 def write_library(ruby: dict[str, bytes], target: Path) -> None:
     """Writes all library files into one, each after a line with its name and size.
 
-    src/core/engine/ruby/library.rb reads it.
+    src/core/engine/ruby/loader.rb reads it.
     """
     library: dict[str, bytes] = {}
     root = f"{RUBY_ROOT}/lib/ruby/3.3.0/"

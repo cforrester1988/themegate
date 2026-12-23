@@ -25,7 +25,7 @@ use crate::core::error::Error;
 use compiled_ruby::CompiledRuby;
 use run::Ending;
 
-/// gate's own Ruby files. `library.rb` isn't among them, because it reads them.
+/// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
 const RUBY_FILES: [(&str, &str); 6] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
@@ -122,15 +122,16 @@ impl Engine {
         }
         let run = self.ruby.run(&self.library, &RUBY_FILES, &input)?;
 
-        // Each answer ends its line, so what follows the last line break is unfinished.
+        // Each line ends with a line break, so what follows the last one is unfinished.
         let mut lines: Vec<&str> = run.output.split('\n').collect();
         lines.pop();
-        if lines.is_empty() {
+        // The first line says that the engine is ready, and each other one is an answer.
+        let Some((_ready, answer_lines)) = lines.split_first() else {
             let message = format!("The Liquid engine couldn't start: {}", run.ending);
             return Err(Error::new(message));
-        }
+        };
         let mut answers = Vec::new();
-        for (line, render) in lines[1..].iter().zip(renders) {
+        for (line, render) in answer_lines.iter().zip(renders) {
             answers.push(read_answer(line, &render.name)?);
         }
         Ok((answers, run.ending))
