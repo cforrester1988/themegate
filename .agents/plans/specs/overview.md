@@ -7,8 +7,10 @@ Themegate is a command-line toolkit for Shopify theme and app developers who kee
 | Module | Command | Stage |
 | --- | --- | --- |
 | Check | `gate check`, `gate baseline` | 1, 2 and 4 |
-| Rename | `gate rename setting` | 3 |
-| Test | `gate test` | 6, if wanted |
+| Definitions | `gate definitions` | 4 |
+| Render | `gate render` | 3 |
+| Test | `gate test` | 3 |
+| Rename | `gate rename setting` | 5 |
 
 ## Who it's for, in order
 
@@ -21,6 +23,7 @@ Themegate is a command-line toolkit for Shopify theme and app developers who kee
 - **It never guesses.** When it can't tell what a name refers to, it reports nothing for that line and counts it as unchecked. A wrong report costs more than a missed one.
 - **A clean result says how much it covers.** A run that couldn't finish never looks like a pass.
 - **It builds on Shopify's own tools.** Their parser, their rules, their object list, their `{% doc %}` types and their config file. No new syntax.
+- **A render is a first pass.** It finds what's broken quickly, before Shopify's own preview, and never replaces it.
 - **It needs no store and no login,** and it sends nothing about the user anywhere.
 - **It changes files only when asked,** and shows the change first.
 - **It stays small.** A module is added when real work needed it, and dropped when Shopify ships the same thing.

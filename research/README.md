@@ -6,6 +6,7 @@ Gathered 2026-12-23. The conclusions are in [../plan.md](../plan.md) and the pla
 | --- | --- |
 | [corpus/types.md](corpus/types.md) | The probe behind the first module: settings and properties that don't exist |
 | [corpus/engine.md](corpus/engine.md) | Liquid engines and parsers, scored on Shopify's own suite |
+| [corpus/pages.md](corpus/pages.md) | What whole pages need: files, filters, objects, documentation, and what an edit touches |
 | [corpus/official.md](corpus/official.md) | Shopify's direction, reference checks, licences and terms |
 | [corpus/github-issues.md](corpus/github-issues.md) | 7,317 issues and discussions, grouped by complaint |
 | [corpus/discussions.md](corpus/discussions.md) | Forums, Q&A sites and blogs |

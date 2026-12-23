@@ -4,7 +4,8 @@ One line per settled decision. "User" means the user said it themself; "planning
 
 ## Open
 
-None.
+- **When rendering starts:** right after the baseline, beside type tracking (recommended), or after the check for object properties as D32 says. In [page-rendering](page-rendering.md), open decision 1.
+- **Pages or snippet tests first:** pages (recommended). There, open decision 2.
 
 ## Settled
 
@@ -42,5 +43,8 @@ None.
 | D30 One committed file | Definitions are kept in our own versioned format, which imports Shopify's. | Shopify's file leaves out metaobjects, choices and reference targets, and Git ignores it. | Planning |
 | D31 Shopify's Ruby engine renders | Rendering uses Shopify's own `liquid` gem, on Ruby in WebAssembly. No engine kept by a single author, such as `lsf-liquid`. | A project with one maintainer may be a hobby and can stop. The gem is the engine Shopify wrote, and scored 98.9% on its published tests. The price is about a second to start and a 36 MB file. | User, the engine; planning, WebAssembly |
 | D32 Rendering comes early | Local rendering is built right after the check for object properties, before the first public release. | It's for catching small mistakes while a theme is being developed. The price is a later release. | User |
+| D33 A first pass | `gate render` shows what's broken and never says a page is right. What it can't render as Shopify does is an unknown value: named, counted and left out of the findings. | A wrong "fine" would cost more than the final preview it's meant to shorten. Going on past a gap matters because one missing colour filter would otherwise stop nearly every section. | User, first pass before Shopify's preview; planning, unknown values |
+| D34 Sections are the unit | `gate render` renders, reports and writes out single sections, not whole pages. | Half of a theme's snippets are used on every page, but most edits touch five sections or fewer. | Planning |
+| D35 Sample data | An invented store written for this project ships with `gate`. A theme's own data goes in `tests/store/`. Nothing recorded from a store or copied from Shopify's themes is shipped. | Licences and store content stay out of it, and states such as sold out can be made on purpose. | Planning |
 
 D19's count came from a rough text search, not from this project's parser.

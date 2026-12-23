@@ -6,12 +6,13 @@ The rules that let a small tool grow without being rewritten. A plan may add to 
 
 ```
 gate (commands and options)
- ├─ modules: check, rename, definitions, test   each one a folder; they never use each other
+ ├─ modules: check, rename, definitions, render, test   each one a folder; they never use each other
  │
  └─ core
      ├─ project   finds the theme or app and lists its files
      ├─ shopify   the adapter: the only code that names Shopify's crates
      ├─ model     what each name is: settings, blocks, snippet parameters, types
+     ├─ engine    Shopify's Ruby Liquid, its filters and page parts, the sample store (not built yet)
      └─ report    findings, unchecked counts, output formats, exit codes
 ```
 
@@ -24,6 +25,7 @@ gate (commands and options)
 - **AR5 No hidden state.** Nothing is cached or written outside the project, except Shopify's shared copy of its object list. If a cache is ever needed, it needs a measurement that shows why.
 - **AR6 No async code and no background process.** The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
 - **AR7 Panics are bugs.** Bad input gives a finding or a clear error, never a crash. A crash inside Shopify's library ends the run with exit code 2 and a plain message.
+- **AR8 Ruby only prints.** The engine gets texts and finished values from Rust and gives back text and errors. It doesn't read files, fill in settings or choose what to render. Ruby files sit in the engine's folder, one family of filters or tags each, and the code rules hold for them too.
 
 AR1 and AR2 are checked by a test, `tests/source_rules.rs`, that searches the source for forbidden paths (`crate::check`, `theme_check::` and so on, not the bare words), so they hold without anyone remembering them. It reads text, so an import that renames a crate can get past it; the review has to catch that.
 
