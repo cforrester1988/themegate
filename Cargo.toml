@@ -14,7 +14,8 @@ path = "src/main.rs"
 annotate-snippets = "0.12"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# The fields of the JSON output keep the order they have in the code.
+serde_json = { version = "1", features = ["preserve_order"] }
 # Measures how alike two names are, for the hints.
 strsim = "0.11"
 # Shopify's crates are pinned to one version and updated by hand, because an

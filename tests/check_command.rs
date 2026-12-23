@@ -160,6 +160,10 @@ fn a_config_that_cannot_be_used_ends_with_2() {
         ),
         ("UndefinedObject: true\n", "UndefinedObject"),
         ("extends: ./missing.yml\n", "missing.yml"),
+        ("ignore:\n", "a setting without a value"),
+        ("ignore: 5\n", "one of the wrong kind"),
+        ("ignore:\n  -\n", "a setting without a value"),
+        ("# Nothing yet\n", "nothing but comments"),
     ] {
         let theme = theme("bad-config", &[(".theme-check.yml", config)]);
         let run = gate_check("bad-config", &theme, &[]);

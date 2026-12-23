@@ -1,0 +1,106 @@
+//! The JSON output, for scripts and coding agents. `docs/output.md` describes it.
+//!
+//! Scripts depend on these names. Adding a field is fine, but renaming one,
+//! removing one or changing what it means needs a higher `SCHEMA_VERSION`.
+
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+
+use crate::core::report::Coverage;
+use crate::core::report::Finding;
+use crate::core::report::Place;
+use crate::core::report::Position;
+use crate::core::report::Report;
+use crate::core::report::Severity;
+use crate::core::report::Source;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
+
+const SCHEMA_VERSION: u32 = 1;
+
+pub fn format(report: &Report) -> String {
+    let problems: Vec<Value> = report.problems.iter().map(problem_json).collect();
+    let findings: Vec<Value> = report.findings.iter().map(finding_json).collect();
+    let mut unchecked = Map::new();
+    for coverage in &report.coverage {
+        unchecked.insert(coverage.check.clone(), unchecked_json(coverage));
+    }
+
+    let output = json!({
+        "schemaVersion": SCHEMA_VERSION,
+        "toolVersion": env!("CARGO_PKG_VERSION"),
+        "themeCheckVersion": env!("THEME_CHECK_VERSION"),
+        "finished": report.is_finished(),
+        "problems": problems,
+        // Shopify's library doesn't tell when one of its own rules fails.
+        "shopifyChecksVerified": false,
+        "customChecksSkipped": report.custom_checks_skipped,
+        "findings": findings,
+        "unchecked": unchecked,
+        "summary": {
+            "errors": report.count(Severity::Error),
+            "warnings": report.count(Severity::Warning),
+            "infos": report.count(Severity::Info),
+            "filesChecked": report.files_checked,
+        },
+    });
+    // The `#` spreads the object over several lines.
+    format!("{output:#}\n")
+}
+
+fn problem_json(problem: &Problem) -> Value {
+    let code = match problem.code {
+        ProblemCode::WrongOptions => "wrong-options",
+        ProblemCode::NoTheme => "no-theme",
+        ProblemCode::BadConfig => "bad-config",
+        ProblemCode::Crashed => "crashed",
+        ProblemCode::NoObjectList => "no-object-list",
+        ProblemCode::UnreadableFile => "unreadable-file",
+        ProblemCode::UnreadableSchema => "unreadable-schema",
+    };
+    json!({ "code": code, "message": problem.message, "path": problem.path })
+}
+
+fn finding_json(finding: &Finding) -> Value {
+    let source = match finding.source {
+        Source::Shopify => "shopify",
+        Source::Gate => "gate",
+    };
+    let severity = match finding.severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Info => "info",
+    };
+    json!({
+        "check": finding.check,
+        "source": source,
+        "severity": severity,
+        "message": finding.message,
+        "hint": finding.hint,
+        "path": finding.place.path,
+        "start": position_json(finding.place.start),
+        "end": position_json(finding.place.end),
+    })
+}
+
+fn unchecked_json(coverage: &Coverage) -> Value {
+    let unread_code: Vec<Value> = coverage.unread_code.iter().map(place_json).collect();
+    json!({
+        "count": coverage.unchecked.values().sum::<usize>(),
+        "reasons": coverage.unchecked,
+        "unreadCode": unread_code,
+    })
+}
+
+fn place_json(place: &Place) -> Value {
+    json!({
+        "path": place.path,
+        "start": position_json(place.start),
+        "end": position_json(place.end),
+    })
+}
+
+fn position_json(position: Position) -> Value {
+    json!({ "line": position.line, "column": position.column })
+}

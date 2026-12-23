@@ -1,11 +1,9 @@
 //! What our checks know about a theme, put together from all of its files.
 
 use std::collections::HashMap;
-use std::fs;
-use std::io;
+use std::collections::HashSet;
 use std::path::Path;
 
-use crate::core::error::Error;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
@@ -13,7 +11,9 @@ use crate::core::model::settings::Settings;
 #[cfg(test)]
 use crate::core::project::files::liquid_path;
 use crate::core::project::files::list_liquid_files;
+use crate::core::project::files::read_text;
 use crate::core::report::Place;
+use crate::core::report::problem::Problem;
 use crate::core::shopify::liquid_file::LiquidFile;
 use crate::core::shopify::liquid_file::read_liquid_file;
 use crate::core::shopify::schema::Schema;
@@ -30,8 +30,9 @@ pub struct ThemeModel {
     /// By path, where the comments in a file silence a check.
     silenced: HashMap<String, Vec<SilencedRange>>,
     pub broken_schemas: Vec<BrokenSchema>,
-    /// Code that can leave reads unchecked, though none of Shopify's rules reports it.
-    pub unnoticed_code: Vec<Place>,
+    /// Code that Shopify's parser can't read, so it can leave settings reads unchecked,
+    /// and that no finding mentions.
+    pub unread_code: Vec<Place>,
 }
 
 /// A schema that can't be read, so the settings in it are unknown.
@@ -51,20 +52,30 @@ impl ThemeModel {
 
 /// Fails when a Liquid file can't be read, because any file can change what the
 /// others mean: it can render them and pass its own values.
-pub fn read_theme(theme_root: &Path) -> Result<ThemeModel, Error> {
+///
+/// `reported_files` are those whose syntax error is among the findings already.
+pub fn read_theme(
+    theme_root: &Path,
+    reported_files: &HashSet<String>,
+) -> Result<ThemeModel, Problem> {
     let mut files = Vec::new();
     for file in list_liquid_files(theme_root)? {
         let text = read_text(theme_root, &file.path)
-            .map_err(|reason| Error::new(format!("{} can't be read: {reason}", file.path)))?;
+            .map_err(|reason| Problem::unreadable(&file.path, &reason))?;
         files.push(read_liquid_file(file, text));
     }
 
-    Ok(build_model(files, read_settings_schema(theme_root)))
+    let theme_settings = read_settings_schema(theme_root);
+    Ok(build_model(files, theme_settings, reported_files))
 }
 
 /// `theme_settings` holds the reason when they can't be read.
-fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, String>) -> ThemeModel {
-    let mut broken_schemas: Vec<BrokenSchema> = files.iter().filter_map(broken_schema_of).collect();
+fn build_model(
+    files: Vec<LiquidFile>,
+    theme_settings: Result<Vec<Setting>, String>,
+    reported_files: &HashSet<String>,
+) -> ThemeModel {
+    let mut broken_schemas = Vec::new();
     if let Err(reason) = &theme_settings {
         broken_schemas.push(BrokenSchema {
             path: SETTINGS_SCHEMA.to_string(),
@@ -75,11 +86,20 @@ fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, Stri
 
     let settings = Settings::new(theme_settings.ok(), &files);
     let mut setting_reads = Vec::new();
-    let mut unnoticed_code = Vec::new();
+    let mut unread_code = Vec::new();
     for (file, meanings) in files.iter().zip(find_meanings(&files)) {
         setting_reads.extend(find_setting_reads(file, &meanings, &settings));
-        for span in &file.unnoticed_code {
-            unnoticed_code.push(file.source.place(span.start, span.end));
+        // Such a finding already says that the file needs a look.
+        let error_is_reported =
+            file.syntax_error.is_some() && reported_files.contains(&file.source.path);
+        if !error_is_reported {
+            broken_schemas.extend(broken_schema_of(file));
+            if let Some(span) = &file.syntax_error {
+                unread_code.push(file.source.place(span.start, span.end));
+            }
+        }
+        for span in &file.unread_code {
+            unread_code.push(file.source.place(span.start, span.end));
         }
     }
     let silenced = files
@@ -90,7 +110,7 @@ fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, Stri
         setting_reads,
         silenced: silenced.collect(),
         broken_schemas,
-        unnoticed_code,
+        unread_code,
     }
 }
 
@@ -99,20 +119,9 @@ fn read_settings_schema(theme_root: &Path) -> Result<Vec<Setting>, String> {
     read_theme_settings(&SourceText::new(SETTINGS_SCHEMA, text))
 }
 
-/// Replaces broken characters, as Shopify's library does.
-fn read_text(theme_root: &Path, path: &str) -> Result<String, String> {
-    let bytes = fs::read(theme_root.join(path)).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => "the file is missing".to_string(),
-        _ => error.to_string(),
-    })?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
 fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
     match &file.schema {
-        // A file with a syntax error doesn't stop the run from being finished:
-        // one of Shopify's rules reports the error.
-        Schema::Unreadable(reason) if !file.has_syntax_error => Some(BrokenSchema {
+        Schema::Unreadable(reason) => Some(BrokenSchema {
             path: file.source.path.clone(),
             reason: reason.clone(),
             is_for_one_file: true,
@@ -136,5 +145,5 @@ pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
             ));
         }
     }
-    build_model(files, theme_settings)
+    build_model(files, theme_settings, &HashSet::new())
 }

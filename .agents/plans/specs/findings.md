@@ -11,9 +11,9 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 
 ## Finished or not
 
-- **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available, every theme file we list was read, and every schema our checks need could be read.
-- **FN6 A file with a syntax error** counts as read, because Shopify's rules report the error. Our checks count its lines as unchecked.
-- **FN7 What can't be promised.** Shopify's library hides failures inside its own rules. The JSON says so in a field, and the documentation says so in one sentence. No output may claim that Shopify's rules all finished.
+- **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available and whole, every theme file we list was read, and every schema our checks need could be read.
+- **FN6 A file with a syntax error** counts as read. Our checks count what they'd look at in it as unchecked. Shopify's rules report the error, unless the theme's config turns them off. Without a finding about it, `unreadCode` and the text output name the place when something was left unchecked, and a schema in the file that can't be read is a problem as FN5 says. With one, the finding is enough.
+- **FN7 What can't be promised.** Shopify's library hides failures inside its own rules. The JSON says so in a field, and the documentation says so in one sentence. No output may claim that Shopify's rules all finished. One known case: the two rules for the size of remote files find nothing without a network.
 - **FN8 Unchecked** is a count per check of the places our check met and couldn't decide, with the reasons.
 
 ## Exit codes
@@ -31,7 +31,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 
 - **FN11 Text** is the default: file and position, severity and check, message, the line of code with the place marked, the hint, then a summary line. Colour only when printing to a terminal, and never when `NO_COLOR` is set.
 - **FN12 JSON** (`--format json`) prints one object and nothing else on standard output, also for errors with code 2.
-- **FN13 GitHub** (`--format github`) prints workflow annotations, with the characters GitHub gives a meaning to escaped.
+- **FN13 GitHub** (`--format github`) prints workflow annotations, with the characters GitHub gives a meaning to escaped. A file's path is absolute there, because GitHub looks for it from the repository's root and not from the theme's.
 - **FN14** Messages for people, such as progress or warnings about the run, go to standard error in every format.
 
 ## JSON, version 1
@@ -41,10 +41,11 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 | `schemaVersion` | `1` |
 | `toolVersion`, `themeCheckVersion` | This program's version and the pinned crate's |
 | `finished` | FN5, true or false |
-| `problems` | Why it didn't finish, as a list of `{code, message}` |
+| `problems` | Why it didn't finish, as a list of `{code, message, path}`. The path starts at the theme's root, is `.` for the root itself, and `null` when it's about no file. A file is named in one problem only. The codes are in `docs/output.md`. |
 | `shopifyChecksVerified` | Always `false` for now (FN7) |
+| `customChecksSkipped` | Whether the theme's config loads custom JavaScript checks, which gate doesn't run. `false` too when the run stopped before the config was read. |
 | `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
-| `unchecked` | Per check: a count, and counts by reason |
+| `unchecked` | Per check: `{count, reasons, unreadCode}`. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
 | `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only |
 
 - **FN15** Adding a field keeps the version. Removing one, renaming one or changing what it means raises it.

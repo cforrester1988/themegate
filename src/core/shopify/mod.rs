@@ -4,17 +4,22 @@
 
 mod code_line;
 pub mod config;
+mod effects;
 mod ignored_files;
 pub mod liquid_file;
+mod object_list;
 pub mod schema;
 pub mod silencing;
 pub mod source_text;
-mod unread_code;
+mod unread_files;
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
+use theme_check::context::Offense;
 use theme_check::node;
 use theme_check::path::fs_path;
 use theme_check::source;
@@ -25,7 +30,14 @@ use crate::core::report::Finding;
 use crate::core::report::Place;
 use crate::core::report::Position;
 use crate::core::report::Severity;
+use crate::core::report::Source;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::config::ThemeConfig;
+use crate::core::shopify::ignored_files::IgnoredFiles;
+
+/// The rules that report a file which Shopify's parser can't read.
+const SYNTAX_RULES: [&str; 2] = ["LiquidHTMLSyntaxError", "LiquidSyntaxError"];
 
 /// What Shopify's rules did in one run.
 pub struct ShopifyRun {
@@ -34,6 +46,11 @@ pub struct ShopifyRun {
     /// The checked files. Like the findings' paths, they're relative to `theme_root`.
     pub files: Vec<String>,
     pub findings: Vec<Finding>,
+    /// The config can turn the rules off that would report it, so a file with a
+    /// syntax error isn't always in here.
+    pub files_with_reported_syntax_error: HashSet<String>,
+    /// Why there can be more to find.
+    pub problems: Vec<Problem>,
     /// Whether the config loads custom checks, which are JavaScript and weren't run.
     pub skipped_javascript: bool,
     /// What the config says about our own checks.
@@ -42,25 +59,42 @@ pub struct ShopifyRun {
 
 /// Runs Shopify's rules as the folder's `.theme-check.yml` sets them. `folder`
 /// has to be an absolute path.
-pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
-    let config = config::read_or_refuse(folder)?;
+pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
+    let bad_config = |error| Problem::new(ProblemCode::BadConfig, error);
+    let config = config::read_or_refuse(folder).map_err(bad_config)?;
     let skipped_javascript = config::loads_javascript(&config);
 
     // The library's public `check` does the same, but doesn't tell which `root` it used.
     let root = folder.to_string_lossy();
-    let no_log = Box::new(|_: &str| {});
-    let run = catch_library_crash(|| node::theme_check_run(&root, None, no_log))?
-        .map_err(|error| config::refusal(folder, &error.message))?;
+    let (log_sender, log) = mpsc::channel();
+    let write_log = Box::new(move |line: &str| {
+        // It fails only when nobody reads the log any more.
+        let _ = log_sender.send(line.to_string());
+    });
+    let run = catch_library_crash(|| node::theme_check_run(&root, None, write_log))
+        .map_err(|error| Problem::new(ProblemCode::Crashed, error))?
+        .map_err(|error| bad_config(config::refusal(folder, &error.message)))?;
 
     let theme_root = PathBuf::from(fs_path(&run.config.root_uri));
-    let mut sources = HashMap::new();
-    let mut findings = Vec::new();
-    for offense in &run.offenses {
-        let source = sources
-            .entry(offense.uri.as_str())
-            .or_insert_with(|| read_source(&fs_path(&offense.uri)));
-        findings.push(to_finding(offense, source, &theme_root));
-    }
+    let ignore = config::texts(&run.config.ignore);
+    let ignored = IgnoredFiles::new(&theme_root, &ignore, &[]);
+    let mut problems = unread_files::find_unread_files(&theme_root, &run.theme, &ignored);
+
+    let log: Vec<String> = log.iter().collect();
+    let findings = match object_list::find_problem(&log) {
+        None => to_findings(&run.offenses, &theme_root),
+        Some(problem) => {
+            // Without the list most of them would be wrong.
+            problems.insert(0, problem);
+            Vec::new()
+        }
+    };
+    let syntax_findings = findings
+        .iter()
+        .filter(|finding| SYNTAX_RULES.contains(&finding.check.as_str()));
+    let files_with_reported_syntax_error = syntax_findings
+        .map(|finding| finding.place.path.clone())
+        .collect();
     Ok(ShopifyRun {
         files: run
             .theme
@@ -69,13 +103,27 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
             .collect(),
         config: ThemeConfig {
             file: config,
-            ignore: config::texts(&run.config.ignore),
+            ignore,
             theme_root: theme_root.clone(),
         },
         theme_root,
         findings,
+        files_with_reported_syntax_error,
+        problems,
         skipped_javascript,
     })
+}
+
+fn to_findings(offenses: &[Offense], theme_root: &Path) -> Vec<Finding> {
+    let mut sources = HashMap::new();
+    let mut findings = Vec::new();
+    for offense in offenses {
+        let source = sources
+            .entry(offense.uri.as_str())
+            .or_insert_with(|| read_source(&fs_path(&offense.uri)));
+        findings.push(to_finding(offense, source, theme_root));
+    }
+    findings
 }
 
 /// The result of a call to the library, or an error when it panicked.
@@ -95,9 +143,10 @@ fn read_source(path: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-fn to_finding(offense: &theme_check::context::Offense, source: &str, theme_root: &Path) -> Finding {
+fn to_finding(offense: &Offense, source: &str, theme_root: &Path) -> Finding {
     Finding {
         check: offense.check.to_string(),
+        source: Source::Shopify,
         severity: match offense.severity {
             theme_check::Severity::Error => Severity::Error,
             theme_check::Severity::Warning => Severity::Warning,

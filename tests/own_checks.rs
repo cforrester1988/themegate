@@ -257,6 +257,46 @@ fn a_schema_that_cannot_be_read_ends_with_2() {
     }
 }
 
+/// Shopify's rule reports the syntax error, unless the config turns it off.
+#[test]
+fn a_syntax_error_that_no_finding_mentions_is_not_forgotten() {
+    const RULE: &str = "LiquidHTMLSyntaxError";
+    let read = "{% if section.settings.a %}{{ section.settings.b }}";
+    let broken_schema = format!("{read}{{% schema %}}{{ \"settings\": [ }}{{% endschema %}}");
+    let bad_html = format!("<p>{read}{{% endif %}}</div>{{% schema %}}{{}}{{% endschema %}}");
+    for (setting, is_reported, code) in [
+        ("enabled: true", true, 1),
+        ("severity: warning", true, 0),
+        ("enabled: false", false, 0),
+        ("ignore: [sections/*]", false, 0),
+    ] {
+        let config = format!("{RULE}:\n  {setting}\nLiquidSyntaxError:\n  enabled: false\n");
+        for (section, schema_is_broken) in [
+            (&broken_schema, true),
+            (&bad_html, false),
+            (&read.to_string(), false),
+        ] {
+            let files = [
+                (".theme-check.yml", config.as_str()),
+                ("sections/s.liquid", section),
+            ];
+            let run = gate_check("own-syntax", &theme("own-syntax", &files), &[]);
+
+            let is_unfinished = schema_is_broken && !is_reported;
+            let expected = if is_unfinished { 2 } else { code };
+            let context = format!("{config}{section}\n{}{}", run.stdout, run.stderr);
+            assert_eq!(run.code, Some(expected), "{context}");
+            assert_eq!(
+                run.stdout.contains(&format!("[{RULE}]")),
+                is_reported,
+                "{context}"
+            );
+            let named = run.stdout.contains("unchecked: sections/s.liquid:1: ");
+            assert_eq!(named, !is_reported, "{context}");
+        }
+    }
+}
+
 #[test]
 fn a_missing_settings_schema_ends_with_2() {
     let files = [

@@ -1,11 +1,11 @@
-//! Lists the theme's Liquid files. Our checks need all of them, also those the
+//! Finds the theme's Liquid files on disk. Our checks need all of them, also those the
 //! config ignores: an ignored file can still pass a value to another one.
 
 use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::core::error::Error;
+use crate::core::report::problem::Problem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileKind {
@@ -37,11 +37,12 @@ const FOLDERS: [(&str, FileKind); 7] = [
     ("snippets", FileKind::Snippet),
 ];
 
-pub fn list_liquid_files(theme_root: &Path) -> Result<Vec<LiquidPath>, Error> {
+/// The problem says which folder can't be read.
+pub fn list_liquid_files(theme_root: &Path) -> Result<Vec<LiquidPath>, Problem> {
     let mut files = Vec::new();
     for (folder, _) in FOLDERS {
         let names = file_names(&theme_root.join(folder))
-            .map_err(|error| Error::new(format!("The folder {folder} can't be read: {error}")))?;
+            .map_err(|error| Problem::unreadable(folder, &error.to_string()))?;
         for name in names {
             files.extend(liquid_path(&format!("{folder}/{name}")));
         }
@@ -63,6 +64,16 @@ pub fn liquid_path(path: &str) -> Option<LiquidPath> {
         name: name.to_string(),
         kind: *kind,
     })
+}
+
+/// The text of one of the theme's files, or why it can't be read. Broken
+/// characters are replaced, as Shopify's library does.
+pub fn read_text(theme_root: &Path, path: &str) -> Result<String, String> {
+    let bytes = fs::read(theme_root.join(path)).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => "the file is missing".to_string(),
+        _ => error.to_string(),
+    })?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The names in a folder, sorted. A folder that doesn't exist has none.

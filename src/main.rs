@@ -6,6 +6,8 @@ mod definitions;
 mod rename;
 mod test;
 
+use std::env;
+use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -13,7 +15,11 @@ use std::process::ExitCode;
 use clap::{CommandFactory, Parser, Subcommand};
 
 use crate::core::message::print_message;
+use crate::core::report::Format;
 use crate::core::report::Severity;
+use crate::core::report::format_stopped;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
 
 /// Checks and tools for Shopify themes and apps
 #[derive(Parser)]
@@ -34,6 +40,10 @@ enum Command {
         /// The least serious finding that ends the run with code 1
         #[arg(long, value_enum, default_value_t = Severity::Error)]
         fail_level: Severity,
+
+        /// How to print the result
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
     },
     /// Collect a store's metafield and metaobject definitions in one file
     #[command(subcommand)]
@@ -41,32 +51,76 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-    // Answers --version and --help, and ends with code 2 on an unknown option.
-    let Some(command) = Cli::parse().command else {
+    let command = match Cli::try_parse() {
+        Ok(cli) => cli.command,
+        Err(message) => return end_without_command(&message),
+    };
+    let Some(command) = command else {
         // Clap can print help by itself when there's no command, but then ends with code 2.
         return end_after_printing(Cli::command().print_help(), ExitCode::SUCCESS);
     };
 
-    // The text to print, and the code to end with.
-    let result = match command {
-        Command::Check { path, fail_level } => check::run(&path, fail_level),
-        Command::Definitions(command) => {
-            definitions::run(command).map(|text| (text, ExitCode::SUCCESS))
-        }
-    };
-    match result {
-        Ok((text, code)) => {
-            let mut stdout = io::stdout();
-            let printed = stdout
-                .write_all(text.as_bytes())
-                .and_then(|()| stdout.flush());
-            end_after_printing(printed, code)
-        }
-        Err(error) => {
-            print_message(&format!("Error: {error}"));
-            ExitCode::from(2)
+    match command {
+        Command::Check {
+            path,
+            fail_level,
+            format,
+        } => match check::run(&path, fail_level, format) {
+            Ok((text, code)) => print_result(&text, ExitCode::from(code)),
+            Err(problem) => {
+                print_message(&format!("Error: {}", problem.message));
+                print_result(&format_stopped(problem, format), ExitCode::from(2))
+            }
+        },
+        Command::Definitions(command) => match definitions::run(command) {
+            Ok(text) => print_result(&text, ExitCode::SUCCESS),
+            Err(error) => {
+                print_message(&format!("Error: {error}"));
+                ExitCode::from(2)
+            }
+        },
+    }
+}
+
+/// Prints what clap has to say when it gives no command: the help or the version,
+/// or what's wrong with the options.
+fn end_without_command(message: &clap::Error) -> ExitCode {
+    let printed = message.print();
+    if !message.use_stderr() {
+        return end_after_printing(printed, ExitCode::SUCCESS);
+    }
+    let text = message.to_string();
+    let text = text.trim_start_matches("error: ").trim_end();
+    let problem = Problem::new(ProblemCode::WrongOptions, text);
+    let format = requested_format(env::args_os());
+    print_result(&format_stopped(problem, format), ExitCode::from(2))
+}
+
+/// The format that wrong options ask for. Clap doesn't say what it understood of
+/// them, and a script that wants JSON needs it most when something is wrong.
+fn requested_format(arguments: impl Iterator<Item = OsString>) -> Format {
+    // Only paths come after `--`.
+    let options: Vec<String> = arguments
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .take_while(|argument| argument != "--")
+        .collect();
+    // One text, so `--format json` and `--format=json` look the same.
+    let options = options.join(" ").replace("--format=", "--format ");
+    // The space after a name keeps `--format jsonl` from counting as JSON.
+    for (name, format) in [("json", Format::Json), ("github", Format::Github)] {
+        if format!("{options} ").contains(&format!("--format {name} ")) {
+            return format;
         }
     }
+    Format::Text
+}
+
+fn print_result(text: &str, code: ExitCode) -> ExitCode {
+    let mut stdout = io::stdout();
+    let printed = stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush());
+    end_after_printing(printed, code)
 }
 
 /// `code` is what the run ends with when the printing went well.
@@ -78,6 +132,31 @@ fn end_after_printing(printed: io::Result<()>, code: ExitCode) -> ExitCode {
         Err(error) => {
             print_message(&format!("Error: The result couldn't be printed: {error}"));
             ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::requested_format;
+    use crate::core::report::Format;
+
+    #[test]
+    fn wrong_options_still_say_which_format_they_ask_for() {
+        for (arguments, expected) in [
+            ("gate check --format json --wrong", Format::Json),
+            ("gate check --wrong --format=json", Format::Json),
+            ("gate --format github", Format::Github),
+            ("gate check --fail-level --format json", Format::Json),
+            ("gate check --wrong", Format::Text),
+            ("gate check --format wrong", Format::Text),
+            ("gate check --wrong json", Format::Text),
+            ("gate check a b -- --format json", Format::Text),
+        ] {
+            let list = arguments.split(' ').map(OsString::from);
+            assert_eq!(requested_format(list), expected, "{arguments}");
         }
     }
 }

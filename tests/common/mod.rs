@@ -17,7 +17,11 @@ pub struct CheckRun {
 /// `name` has to be different for every test, because tests run at the same time
 /// and Shopify's library writes the object list to the home folder.
 pub fn gate_check(name: &str, theme: &Path, options: &[&str]) -> CheckRun {
-    let output = command(name, theme).args(options).output().unwrap();
+    run(command(name, theme).args(options))
+}
+
+pub fn run(command: &mut Command) -> CheckRun {
+    let output = command.output().unwrap();
     CheckRun {
         code: output.status.code(),
         stdout: String::from_utf8(output.stdout).unwrap(),
