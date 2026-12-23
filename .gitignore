@@ -9,6 +9,9 @@ research/scratch/
 # Shopify's themes, whose licences don't allow copies here
 reference-themes/
 
+# Shopify's Liquid engine, made by scripts/liquid_engine.py
+liquid-engine/
+
 # Build output and local tools
 target/
 __pycache__/
