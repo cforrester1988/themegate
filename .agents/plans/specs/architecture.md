@@ -12,6 +12,7 @@ gate (commands and options)
      ├─ project   finds the theme or app and lists its files
      ├─ shopify   the adapter: the only code that names Shopify's crates
      ├─ model     what each name is: settings, blocks, snippet parameters, types
+     ├─ objects   Shopify's list of objects and filters, with our corrections
      ├─ engine    Shopify's Ruby Liquid, its filters and page parts, the sample store (not built yet)
      ├─ report    findings, unchecked counts, output formats, exit codes
      └─ baseline  the accepted findings: the file, and leaving them out of a report

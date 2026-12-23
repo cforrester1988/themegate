@@ -2,6 +2,7 @@
 //! concerned: `s` stands for the block's settings after `assign s = block.settings`.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use crate::core::model::calls::called_files;
 use crate::core::project::files::FileKind;
@@ -92,6 +93,8 @@ pub struct Meanings {
     set: BTreeMap<String, Meaning>,
     /// Names that the file gets as arguments. It doesn't give them back.
     given: BTreeMap<String, Meaning>,
+    /// Names that a file at the other end of an `include` sets.
+    shared: BTreeSet<String>,
 }
 
 /// The meanings for each file, in the same order.
@@ -139,9 +142,11 @@ pub fn find_meanings(files: &[LiquidFile]) -> Vec<Meanings> {
 fn share_names(all: &mut [Meanings], caller: usize, snippet: usize) {
     for (name, meaning) in all[caller].set.clone() {
         add(&mut all[snippet].set, &name, meaning);
+        all[snippet].shared.insert(name);
     }
     for (name, meaning) in all[snippet].set.clone() {
         add(&mut all[caller].set, &name, meaning);
+        all[caller].shared.insert(name);
     }
     // The arguments of a file are there for the snippets it includes, not the other way.
     for (name, meaning) in all[caller].given.clone() {
@@ -164,9 +169,20 @@ impl Meanings {
             kind: file.kind,
             set: BTreeMap::new(),
             given: parameters
-                .map(|name| (name.clone(), Meaning::Other))
+                .map(|parameter| (parameter.name.clone(), Meaning::Other))
                 .collect(),
+            shared: BTreeSet::new(),
         }
+    }
+
+    /// Whether the file gets this name from one that renders it, or declares it.
+    pub fn is_given(&self, name: &str) -> bool {
+        self.given.contains_key(name)
+    }
+
+    /// Whether a file that this one includes, or that includes it, can set the name.
+    pub fn is_shared(&self, name: &str) -> bool {
+        self.shared.contains(name)
     }
 
     pub fn of_name(&self, name: &str) -> Meaning {

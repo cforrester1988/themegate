@@ -39,10 +39,6 @@ impl Defined {
             Defined::Unknown(_) => &[],
         }
     }
-
-    pub fn has(&self, id: &str) -> bool {
-        self.settings().iter().any(|setting| setting.id == id)
-    }
 }
 
 pub struct Settings {
@@ -76,6 +72,26 @@ impl Settings {
     /// Nothing when the theme has no such section or block.
     pub fn defined_in(&self, scope: &Scope) -> Option<&Defined> {
         self.scopes.get(scope)
+    }
+
+    /// Every setting with this ID in the scope: none when it isn't defined, and several
+    /// when blocks of different types have one. Fails when that isn't known.
+    pub fn find(&self, scope: &Scope, id: &str) -> Result<Vec<&Setting>, Undecided> {
+        let defined = self.defined_in(scope).ok_or(Undecided::OtherFile)?;
+        let settings = defined.settings().iter();
+        let found: Vec<&Setting> = settings.filter(|setting| setting.id == id).collect();
+        match defined {
+            Defined::Unknown(reason) | Defined::InPart(_, reason) if found.is_empty() => {
+                Err(*reason)
+            }
+            // The editor has a page of checkout settings that isn't in the theme's schema.
+            Defined::Known(_)
+                if found.is_empty() && *scope == Scope::Theme && id.starts_with("checkout_") =>
+            {
+                Err(Undecided::CheckoutSetting)
+            }
+            _ => Ok(found),
+        }
     }
 }
 

@@ -1,0 +1,108 @@
+{
+  "missing_properties": [
+    {
+      "object": "line_item",
+      "property": "index",
+      "type": "number",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/cart-drawer.liquid#L126"
+    },
+    {
+      "object": "search",
+      "property": "products_count",
+      "type": "number",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-search.liquid#L192"
+    },
+    {
+      "object": "store_availability",
+      "property": "available_without_transfer",
+      "type": "boolean",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/buy-buttons.liquid#L129"
+    },
+    {
+      "object": "variant",
+      "property": "instructions",
+      "type": "instructions",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/sections/quick-order-list.liquid#L235"
+    }
+  ],
+  "wrong_types": [
+    {
+      "object": "form_errors",
+      "property": "messages",
+      "instead_of": "string[]",
+      "type": "untyped",
+      "proof": "https://shopify.dev/docs/api/liquid/objects/form_errors#form_errors-messages"
+    },
+    {
+      "object": "form_errors",
+      "property": "translated_fields",
+      "instead_of": "string[]",
+      "type": "untyped",
+      "proof": "https://shopify.dev/docs/api/liquid/objects/form_errors#form_errors-translated_fields"
+    },
+    {
+      "object": "image",
+      "property": "src",
+      "instead_of": "string",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/article-card.liquid#L55"
+    },
+    {
+      "object": "product_option",
+      "property": "selected_value",
+      "instead_of": "string",
+      "type": "product_option_value",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/product-variant-picker.liquid#L70"
+    }
+  ],
+  "wrong_filter_results": [
+    {
+      "filter": "color_darken",
+      "instead_of": "string",
+      "type": "color",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
+    },
+    {
+      "filter": "color_lighten",
+      "instead_of": "string",
+      "type": "color",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
+    },
+    {
+      "filter": "color_desaturate",
+      "instead_of": "string",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
+    },
+    {
+      "filter": "color_mix",
+      "instead_of": "string",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
+    },
+    {
+      "filter": "color_modify",
+      "instead_of": "string",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
+    },
+    {
+      "filter": "color_saturate",
+      "instead_of": "string",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
+    }
+  ],
+  "stands_for": [
+    {
+      "object": "media",
+      "objects": [
+        "image",
+        "model",
+        "video",
+        "external_video"
+      ],
+      "proof": "https://shopify.dev/docs/api/liquid/objects/media"
+    }
+  ]
+}

@@ -28,6 +28,10 @@ use crate::core::shopify::schema::read_schema;
 use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::silencing::find_silenced_ranges;
 use crate::core::shopify::source_text::SourceText;
+use crate::core::shopify::steps::Step;
+use crate::core::shopify::steps::read_steps;
+use crate::core::shopify::type_names::TypeName;
+use crate::core::shopify::type_names::read_type_name;
 
 /// The filters that only leave items out of a list, so what's left is the same kind of thing.
 const FILTERS_THAT_KEEP_ITEMS: [&str; 2] = ["where", "reject"];
@@ -44,8 +48,12 @@ pub struct LiquidFile {
     pub unread_settings: Vec<Span>,
     /// Every name that the file gives a value.
     pub setters: Vec<Setter>,
+    /// Names that code left as text can set, among those above.
+    pub names_in_unread_code: Vec<String>,
+    /// What the file does, in order. Empty when nothing in it can be read.
+    pub steps: Vec<Step>,
     /// The parameters that its `{% doc %}` declares.
-    pub parameters: Vec<String>,
+    pub parameters: Vec<Parameter>,
     pub calls: Vec<Call>,
     /// Whether it has `{% content_for 'block' %}`, or code left as text that can do the same.
     pub can_render_static_blocks: bool,
@@ -55,6 +63,12 @@ pub struct LiquidFile {
     /// Only sections and blocks have one.
     pub schema: Schema,
     pub silenced: Vec<SilencedRange>,
+}
+
+pub struct Parameter {
+    pub name: String,
+    /// Nothing when it has no type, or one that Shopify doesn't know.
+    pub type_name: Option<TypeName>,
 }
 
 /// A variable and what's read from it: `block.settings['size']` has the
@@ -70,6 +84,8 @@ pub struct Lookup {
 pub struct Key {
     /// Nothing for a key that isn't written out, such as `[name]` or `[0]`.
     pub name: Option<String>,
+    /// Whether it's a number, as in `images[0]`.
+    pub is_number: bool,
     /// Without the quotes, if it has any.
     pub span: Span,
 }
@@ -127,11 +143,13 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
     let mut found = Found::default();
     let mut schema = Schema::Missing;
     let mut silenced = Vec::new();
+    let mut steps = Vec::new();
     match &document {
         Ok(document) => {
             let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
+            steps = read_steps(document);
         }
         Err(_) => {
             found.add_code_left_as_text(&source.text, Span::new(0, source.text.len()));
@@ -152,6 +170,8 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         lookups: found.lookups,
         unread_settings: found.unread_settings,
         setters: found.setters,
+        names_in_unread_code: found.names_in_unread_code,
+        steps,
         parameters: found.parameters,
         calls: found.calls,
         can_render_static_blocks: found.can_render_static_blocks,
@@ -168,7 +188,8 @@ struct Found {
     lookups: Vec<Lookup>,
     unread_settings: Vec<Span>,
     setters: Vec<Setter>,
-    parameters: Vec<String>,
+    names_in_unread_code: Vec<String>,
+    parameters: Vec<Parameter>,
     calls: Vec<Call>,
     can_render_static_blocks: bool,
     unread_code: Vec<Span>,
@@ -278,8 +299,9 @@ impl Found {
     }
 
     fn add(&mut self, effects: Effects) {
-        let names = effects.names_set.into_iter();
+        let names = effects.names_set.iter().cloned();
         self.setters.extend(names.map(Setter::to_anything));
+        self.names_in_unread_code.extend(effects.names_set);
         self.calls.extend(effects.calls);
         self.can_render_static_blocks |= effects.can_render_static_blocks;
     }
@@ -302,22 +324,26 @@ impl Found {
 }
 
 /// Whether what's inside is text for Shopify, even when it looks like Liquid.
-fn does_not_run(node: NodeRef) -> bool {
+pub fn does_not_run(node: NodeRef) -> bool {
     // `{% style %}` is the one raw tag with Liquid that runs.
     matches!(node, NodeRef::LiquidRawTag(tag) if tag.name != "style")
 }
 
-fn parameters_of(doc_tag: &LiquidRawTag) -> Vec<String> {
-    let mut names = Vec::new();
+fn parameters_of(doc_tag: &LiquidRawTag) -> Vec<Parameter> {
+    let mut parameters = Vec::new();
     for node in walk(NodeRef::LiquidRawTag(doc_tag)) {
         if let NodeRef::LiquidDocParamNode(parameter) = node {
-            names.push(parameter.param_name.value.to_string());
+            let type_name = parameter.param_type.as_ref();
+            parameters.push(Parameter {
+                name: parameter.param_name.value.to_string(),
+                type_name: type_name.and_then(|written| read_type_name(&written.value)),
+            });
         }
     }
-    names
+    parameters
 }
 
-fn to_lookup(lookup: &VariableLookup) -> Lookup {
+pub fn to_lookup(lookup: &VariableLookup) -> Lookup {
     let mut keys: Vec<Key> = lookup.lookups.iter().map(to_key).collect();
     let variable = match &lookup.name {
         Some(name) => name.to_string(),
@@ -332,6 +358,7 @@ fn to_key(key: &Node) -> Key {
     let Node::String(text) = key else {
         return Key {
             name: None,
+            is_number: matches!(key, Node::Number(_)),
             span: key.span(),
         };
     };
@@ -339,6 +366,7 @@ fn to_key(key: &Node) -> Key {
     let quotes = if text.single.is_some() { 1 } else { 0 };
     Key {
         name: Some(text.value.to_string()),
+        is_number: false,
         span: Span::new(text.span.start + quotes, text.span.end - quotes),
     }
 }
