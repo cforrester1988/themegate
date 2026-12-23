@@ -6,7 +6,7 @@ The rules that let a small tool grow without being rewritten. A plan may add to 
 
 ```
 gate (commands and options)
- ├─ modules: check, rename, test        each one a folder; they never use each other
+ ├─ modules: check, rename, definitions, test   each one a folder; they never use each other
  │
  └─ core
      ├─ project   finds the theme or app and lists its files
