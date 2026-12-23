@@ -21,7 +21,7 @@ A name can be right and the code still wrong: comparing the metafield itself ins
 - [ ] A2 Quiet cases (R4, R5): `downcase`, `default`, blank tests, and a bare metafield tested only for existence. Shown by: tests.
 - [ ] A3 Changed choices (R4): removing one from the definition reports every comparison with it. Shown by: a test.
 - [ ] A5 Precision (R1): same method and limits as object-properties A2, on the same four public themes, with definition files written by hand for the names they read. With no reports there, it stays off. Shown by: the table of reports in Progress.
-- [ ] A4 The private theme (R1): every report looked up. Shown by: totals in the local log.
+- [ ] A4 The private theme (R1): its reports are counted with the public themes', under the same limit, and each wrong one is fixed or explained before the merge. Shown by: totals in the local log.
 
 ## Out of scope
 - Whether every choice is handled, and number limits written in the code.

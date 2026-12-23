@@ -14,17 +14,20 @@ The checks on metafields and metaobjects are only as good as the definitions the
 - R2 The query: a read-only GraphQL file for both kinds of definition ships with the program, and `gate definitions query` prints it. The user saves the result with Shopify's CLI, `shopify store execute --query-file <query> --output-file <result> --json`. Gate never starts the CLI and never contacts a store.
 - R3 Import: `gate definitions import <file>...` turns saved results of that query, or `.shopify/metafields.json`, into the project's file. Several saved pages import as one set. If more pages exist than were given, it says which command gets the next one.
 - R4 From apps: an app writes the same format from its own code, because definitions an app creates through the API are in no file Shopify knows about. The format is documented for that.
-- R5 Several sources: `definitions` in `.theme-check.yml` is one path or a list. The same definition in two files is fine; two different types for one name is a problem that names both files, and that name is unknown.
+- R5 Several sources: the block `Definitions: { files: [...] }` in `.theme-check.yml` lists the project's files for every check that uses them. It has to be a block: Shopify's CLI stops with an error on a name it doesn't know that holds a plain value or a list. The same definition in two files is fine; two different types for one name is a problem that names both files, and that name is unknown.
 - R6 What a file covers: each file says which owner kinds and whether metaobjects were read in full. Without a file, metaobjects are unknown. A kind that wasn't read is unknown, and an empty kind that was read is really empty.
 - R7 Reduced files: the format can say that a file holds only the names some code reads, so a missing name is reported as "not in the file, refresh it". Making such a file comes with [definition-changes](definition-changes.md), which knows what the code reads.
+- R9 Where it lives: the reader and the model are in the core, because every check on definitions uses them. The definitions module holds only the commands.
 - R8 Never half a file: a missing page, an error in the saved result, a file of another shape or broken JSON leaves the old file as it was, exits with code 2, and says what to run.
 
 ## Acceptance criteria
 - [ ] A1 Round trip (R1, R3): the saved query result and Shopify's metafield file each import to the expected file, twice with no diff. Shown by: tests.
 - [ ] A2 Failed imports (R3, R8): a missing second page, a permission error in the result, another shape and broken JSON each leave the old file untouched. Shown by: tests.
-- [ ] A3 A real result (R2): a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
+- [ ] A3 A real result (R2), after the merge: a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
 - [ ] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
 - [ ] A5 Coverage (R6, R7): unread, empty and reduced are three different answers. Shown by: tests.
+- [ ] A7 Shopify's CLI (R5): `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
+- [ ] A8 Layout (R9): no module uses another. Shown by: the source rules test, and the review.
 - [ ] A6 No store (R2): nothing in our own source starts another program or opens a connection. Shown by: a source test.
 
 ## Out of scope
@@ -39,15 +42,15 @@ D4, D12, D25, D28 to D30 from the decisions log.
 None.
 
 ## Boundaries
-Step 1 and A3 need a saved result, so they wait for the user, who runs the command or says yes to that one run (D4). Until then the test data is written by hand from Shopify's documentation. A result from a private store is never committed here.
+Step 3 and A3 need a saved result, so they wait for the user, who runs the command or says yes to that one run (D4). Until then the test data is written by hand from Shopify's documentation, and the user documentation says that importing hasn't been tried on a real result. Neither holds up the merge: they are a hands-on check afterwards, listed as open. A result from a private store is never committed here.
 
 ## Checks
 - The project's check command, the reference-theme test and the parity script pass.
 
 ## Steps
-1. Check the query and the saved result once the user has made one: access scopes, page size, query cost, output format and what a failure looks like (R2, A3). All of these are unverified. This step can come last, because the rest is built on the documented shape.
-2. The format and the model that reads it (R1, R4 to R7, A1, A4, A5).
-3. The query and import (R2, R3, R8, A1, A2, A6).
+1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.md).
+2. The query and import (R2, R3, R8, A1, A2, A6).
+3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format and what a failure looks like (R2, A3). All of these are unverified.
 
 ## Progress
 Not started.
@@ -56,5 +59,5 @@ Not started.
 Not reviewed.
 
 ## References
-- `metaobjectDefinitions` needs `read_metaobject_definitions` and is paginated. The scopes for each metafield owner have to be confirmed in step 1.
+- `metaobjectDefinitions` needs `read_metaobject_definitions` and is paginated. The scopes for each metafield owner have to be confirmed in step 3.
 - `shopify app import-custom-data-definitions` works only on development stores and writes app TOML, so it isn't used.

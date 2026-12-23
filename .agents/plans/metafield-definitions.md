@@ -10,12 +10,12 @@ Integrate: automatically, once the checks and review pass
 A developer who reads `product.metafields.custom.lead_tme` is told that the store has no such definition. Shopify has had an open issue for this since 2024. The definitions come from the files described in [definition-sources](definition-sources.md), so a check run needs no login. It catches a misspelled name, and code left behind when a definition is renamed. The private theme's 92 recorded defects include neither, so the check has to earn its place.
 
 ## Requirements
-- R1 Definitions come from the files named under `definitions`, as definition-sources says, or from `.shopify/metafields.json` when none is named.
+- R1 Definitions come from the files listed in the `Definitions` block, as definition-sources says, or from `.shopify/metafields.json` when none is named.
 - R2 The check: `UndefinedMetafield` reports a namespace and key that has no definition for that kind of object, as a warning. It's off by default until it passes the precision test in A9.
 - R3 Types: a metafield's `value` has the type of its definition, so `UnknownProperty` works beyond it. The mapping is Shopify's.
 - R4 When to stay quiet: no file, a kind of object that wasn't read, and a key or namespace held in a variable are all unchecked. In Shopify's own file an empty list also counts as not read, because its CLI writes one when a fetch failed.
 - R5 Metaobjects are unknown until [metaobject-definitions](metaobject-definitions.md).
-- R6 The message gives the file's name and the store or app it came from, and the command that refreshes it. A file holds what one store had on one day, so a missing definition may also mean an old file.
+- R6 The message gives the file's name and the store or app it came from, and says to save and import the definitions again. A file holds what one store had on one day, so a missing definition may also mean an old file.
 - R7 Namespaces to skip: `ignoreNamespaces` lists the ones another app defines, such as `reviews`. Reads there are counted as unchecked.
 - R8 JSON templates: a metafield connected to a setting in a template or section group is checked the same way.
 
@@ -26,9 +26,9 @@ A developer who reads `product.metafields.custom.lead_tme` is told that the stor
 - [ ] A4 Plain text lists (R3): `list.single_line_text_field` is a list of text. Shown by: a test. Shopify's code makes it unknown by accident: `url_reference` maps to text, so text lands in its list of reference types. This is a listed difference from the port.
 - [ ] A8 Skipped namespaces and JSON templates (R7, R8): a skipped, a defined and an undefined one each. Shown by: tests.
 - [ ] A9 Precision (R2): same method and limits as object-properties A2, on the same four public themes, with definition files written by hand for the names they read. With no reports there, it stays off. Shown by: the table of reports in Progress.
-- [ ] A5 The private theme: every report looked up by hand. Shown by: totals in the local log.
-- [ ] A6 A committed copy (R1): with `definitions` set to a tracked file, a fresh clone gives the same findings as the developer's folder. Shown by: doing it once with a small theme.
-- [ ] A7 Metaobjects and the message (R5, R6): a field read from a metaobject is unchecked with its own reason, and a report names the file and the command. Shown by: tests.
+- [ ] A5 The private theme (R2): its reports are counted with the public themes', under the same limit, and each wrong one is fixed or explained before the merge. Shown by: totals in the local log.
+- [ ] A6 A committed copy (R1): with a tracked file in the `Definitions` block, a fresh clone gives the same findings as the developer's folder. Shown by: doing it once with a small theme.
+- [ ] A7 Metaobjects and the message (R5, R6): a field read from a metaobject is unchecked with its own reason, and a report names the file and what to do. Shown by: tests.
 
 ## Out of scope
 - Fetching definitions: definition-sources.
@@ -37,7 +37,7 @@ A developer who reads `product.metafields.custom.lead_tme` is told that the stor
 
 ## Decisions
 D12, D22, D28 from the decisions log.
-- P1 The `definitions` option exists because Shopify's CLI tells Git to ignore the whole `.shopify` folder. Without a committed copy, CI would check less than the developer's machine does.
+- P1 The `Definitions` block exists because Shopify's CLI tells Git to ignore the whole `.shopify` folder. Without a committed copy, CI would check less than the developer's machine does.
 
 ## Open decisions
 None.

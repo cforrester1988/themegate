@@ -41,7 +41,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 
 ## Rules of order
 
-- **One item at a time on shared files.** Items 2 to 5 build on each other. After 5, items 7 and 11 can run side by side, and so can 12 with either. Items 8, 9, 10 and 19 to 21 all touch the type model, so they go one after another. Item 18 touches only its own module and the config reader, so it can start right after 1 and run beside 2 to 7. The numbers are names, not the order: the table is the order.
+- **One item at a time on shared files.** Items 2 to 5 build on each other. After 5, items 7 and 11 can run side by side, and so can 12 with either. Items 8, 9, 10 and 19 to 21 all touch the type model, so they go one after another. Item 18 adds a reader and a model of its own to the core and shares only the config reader, so it can start right after 1 and run beside 2 to 7. The numbers are names, not the order: the table is the order.
 - **The trial runs alongside.** Item 6 starts when 5 is merged and doesn't hold up stages 2 to 4. It's judged before item 14 publishes anything.
 - **Readable before merged.** Every branch follows the code rules in the architecture spec, and every review includes its reading part (CR7). A branch that works but is hard to follow isn't done.
 - **Gate before anything public.** Item 14 may build and test packages privately. Making the repository public, reserving names and publishing each need the user's yes at that moment.

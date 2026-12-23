@@ -14,13 +14,13 @@ Most reads the prototype couldn't decide had two causes: a snippet that doesn't 
 - R2 A caller that can't be listed, such as an app or a dynamic `include`, counts as unknown.
 - R3 Declared types win. A parameter declared only as a metaobject or `object` may be narrowed by its callers.
 - R4 Known text: a name that can only hold a few written-out texts keeps them, through assignments, `split` lists, loops, `append`, `prepend` and `case`. A key made from them is checked for each text, and the message names the one that fails.
-- R5 A limit on how many texts are followed, past which the key is unknown.
+- R5 Limit: about 50 texts for one name, a rough target. Past it the key is unknown, with that as the reason. A longer list is more likely store content than code.
 - R6 Items keep their type through filters that only reorder or select, such as `sort_natural`, `where` and `reverse`.
 - R7 Loops of snippets that call each other end, with the same answer whatever the file order.
 
 ## Acceptance criteria
 - [ ] A1 Callers (R1 to R3): agreeing, disagreeing, one unknown, nested, and no caller at all. Shown by: tests.
-- [ ] A2 Keys (R4, R5): several known sizes with one missing field gives one report that names it; a key from a setting stays unchecked. Shown by: tests.
+- [ ] A2 Keys (R4, R5): several known sizes with one missing field gives one report that names it; a key from a setting, and one with more texts than the limit, stay unchecked. Shown by: tests.
 - [ ] A3 Filters and cycles (R6, R7). Shown by: tests.
 - [ ] A4 Coverage (R1, R4): the share of decided reads before and after, on the reference themes and the private one, with no wrong report added. Shown by: figures in Progress, private ones in the local log.
 - [ ] A5 Speed (R7): the overview's limits hold. Shown by: timed runs.

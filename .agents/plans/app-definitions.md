@@ -15,7 +15,7 @@ An app declares its metafields and metaobjects in `shopify.app.toml` and reads t
 - R3 Only the app's own namespaces are checked. Merchant and other apps' metafields are unchecked, and so is `app.metafields`, which the TOML file can't declare.
 - R4 Types carry on past the value, as they do for themes.
 - R5 Several TOML files: with more than one, the one named by `--config`, otherwise `shopify.app.toml`. The report says which was used.
-- R7 Merchant-owned definitions the app creates are checked when such a file is named under `definitions`.
+- R7 Merchant-owned definitions the app creates are checked when such a file is listed in the `Definitions` block.
 - R6 Off by default, like the theme side (D22), until real use shows it can be on.
 
 ## Acceptance criteria
