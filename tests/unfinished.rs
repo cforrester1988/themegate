@@ -137,27 +137,29 @@ fn removing_the_named_folder_repairs_a_saved_list() {
     assert_eq!(run.code, Some(1), "{}", run.stdout);
 }
 
+/// A small object list with every file that a run needs.
+const WHOLE_LIST: [(&str, &str); 8] = [
+    ("data/latest.json", r#"{ "revision": "1" }"#),
+    ("data/filters.json", r#"[{ "name": "upcase" }]"#),
+    ("data/objects.json", r#"[{ "name": "product" }]"#),
+    ("data/tags.json", r#"[{ "name": "if" }]"#),
+    ("data/shopify_system_translations.json", r#"{ "a": "b" }"#),
+    (
+        "schemas/manifest_theme.json",
+        r#"{ "schemas": [{ "uri": "section.json", "fileMatch": [] }] }"#,
+    ),
+    (
+        "schemas/manifest_theme_app_extension.json",
+        r#"{ "schemas": [] }"#,
+    ),
+    ("schemas/section.json", r#"{ "type": "object" }"#),
+];
+
 #[test]
 fn a_damaged_list_counts_as_none() {
     let theme = theme("damaged-list", &[BOTH]);
-    let whole_list = [
-        ("data/latest.json", r#"{ "revision": "1" }"#),
-        ("data/filters.json", r#"[{ "name": "upcase" }]"#),
-        ("data/objects.json", r#"[{ "name": "product" }]"#),
-        ("data/tags.json", r#"[{ "name": "if" }]"#),
-        ("data/shopify_system_translations.json", r#"{ "a": "b" }"#),
-        (
-            "schemas/manifest_theme.json",
-            r#"{ "schemas": [{ "uri": "section.json", "fileMatch": [] }] }"#,
-        ),
-        (
-            "schemas/manifest_theme_app_extension.json",
-            r#"{ "schemas": [] }"#,
-        ),
-        ("schemas/section.json", r#"{ "type": "object" }"#),
-    ];
     let home = folder("damaged-list-home", &[]);
-    let list = folder("damaged-list-files", &whole_list);
+    let list = folder("damaged-list-files", &WHOLE_LIST);
     let run = check_with_list(&home, &list, &theme);
     assert_eq!(run.code, Some(1), "{}", run.stdout);
 
@@ -171,7 +173,7 @@ fn a_damaged_list_counts_as_none() {
         let home = folder("damaged-list-home", &[]);
         let list = folder(
             "damaged-list-files",
-            &[&whole_list[..], &[(path, content)]].concat(),
+            &[&WHOLE_LIST[..], &[(path, content)]].concat(),
         );
         let run = check_with_list(&home, &list, &theme);
 
@@ -191,34 +193,31 @@ fn a_check_that_needs_the_list_does_not_run_without_it() {
         (".theme-check.yml", "UnknownProperty:\n  enabled: true\n"),
         (
             "templates/page.liquid",
-            "{{ product.titel }}{{ settings.missing }}",
+            "{{ product.title.width }}{{ settings.missing }}",
         ),
     ];
     let theme = theme("needs-list", &files);
-    let other_form = r#"[{ "name": "product", "properties": "title" }]"#;
-    let changed = folder("needs-list-changed", &[]);
-    copy_list(&downloaded_list(), &changed);
-    fs::write(changed.join("data/objects.json"), other_form).unwrap();
+    let other_form = [("data/objects.json", r#"[{ "properties": "title" }]"#)];
+    let changed = folder(
+        "needs-list-changed",
+        &[&WHOLE_LIST[..], &other_form].concat(),
+    );
 
-    for list in [changed.join("missing"), changed] {
+    for (list, reason) in [
+        (changed.join("missing"), "isn't on this computer"),
+        (
+            changed,
+            "so UnknownProperty didn't run: it has another form",
+        ),
+    ] {
         let home = folder("needs-list-home", &[]);
         let run = check_with_list(&home, &list, &theme);
         let (problem, checks) = problem_and_checks(&run);
         assert_eq!(problem["code"], "no-object-list");
+        let message = problem["message"].as_str().unwrap();
+        assert!(message.contains(reason), "{message}");
         assert!(checks.contains(&"UndefinedSetting".to_string()));
-        assert!(!run.stdout.contains("UnknownProperty"), "{}", run.stdout);
-    }
-}
-
-fn copy_list(from: &Path, to: &Path) {
-    for part in ["data", "schemas"] {
-        fs::create_dir_all(to.join(part)).unwrap();
-        for entry in fs::read_dir(from.join(part)).unwrap() {
-            let file = entry.unwrap().path();
-            if file.is_file() {
-                fs::copy(&file, to.join(part).join(file.file_name().unwrap())).unwrap();
-            }
-        }
+        assert!(!checks.contains(&"UnknownProperty".to_string()));
     }
 }
 

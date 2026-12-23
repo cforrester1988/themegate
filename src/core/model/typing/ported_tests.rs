@@ -461,11 +461,9 @@ fn some_variables_exist_only_in_some_files() {
 #[test]
 fn a_parameter_has_the_type_in_the_doc() {
     for (written, expected) in [
-        // Only a text in Shopify's test. `first_type.rs` says why a color is possible.
-        (
-            "string",
-            Type::OneOf(vec![Type::Text, Type::object("color")]),
-        ),
+        // A text in Shopify's test. `first_type.rs` says why that isn't certain.
+        ("string", unknown(Reason::TextParameter)),
+        ("string[]", Type::list_of(unknown(Reason::TextParameter))),
         ("number", Type::Number),
         ("boolean", Type::Boolean),
         ("object", unknown(Reason::ParameterType)),

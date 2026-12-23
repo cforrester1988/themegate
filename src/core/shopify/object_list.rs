@@ -42,8 +42,10 @@ pub fn find_list(log: &[String]) -> Result<PathBuf, Problem> {
             ),
         ));
     }
-    let Some(broken) = find_broken_file(&loaded) else {
-        return Ok(folder_of_list(&loaded));
+    let broken = match (find_broken_file(&loaded), folder_of_objects(&loaded)) {
+        (None, Some(folder)) => return Ok(folder),
+        (Some(broken), _) => broken,
+        (None, None) => "objects.json".to_string(),
     };
     // The library compares only a version number, so it would keep this copy.
     Err(Problem::new(
@@ -56,11 +58,11 @@ pub fn find_list(log: &[String]) -> Result<PathBuf, Problem> {
     ))
 }
 
-/// `loaded` has to hold every file that a run needs.
-fn folder_of_list(loaded: &[PathBuf]) -> PathBuf {
-    let objects = loaded.iter().find(|file| file_name(file) == "objects.json");
-    let folder = objects.and_then(|file| file.parent());
-    folder.map(Path::to_path_buf).unwrap_or_default()
+fn folder_of_objects(loaded: &[PathBuf]) -> Option<PathBuf> {
+    let objects = loaded
+        .iter()
+        .find(|file| file_name(file) == "objects.json")?;
+    Some(objects.parent()?.to_path_buf())
 }
 
 /// The folder where Shopify's tools keep the list, as in `cache_root` in the

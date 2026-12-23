@@ -1,6 +1,12 @@
 {
   "missing_properties": [
     {
+      "object": "address",
+      "property": "country_upper",
+      "type": "string",
+      "proof": "https://web.archive.org/web/20190722072914/https://help.shopify.com/en/themes/liquid/objects/shop#shop-address-country_upper"
+    },
+    {
       "object": "block",
       "property": "blocks",
       "type": "untyped",
@@ -13,16 +19,38 @@
       "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/snippets/tax-info.liquid#L10"
     },
     {
+      "object": "cart",
+      "property": "total_discounts",
+      "type": "untyped",
+      "doubtful": true,
+      "proof": "https://shopify.dev/docs/api/liquid/objects/cart"
+    },
+    {
+      "object": "collection",
+      "property": "all_products",
+      "type": "untyped",
+      "doubtful": true,
+      "proof": "https://shopify.dev/docs/api/liquid/objects/collection"
+    },
+    {
       "object": "collection",
       "property": "results_count",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-collection-product-grid.liquid#L83"
     },
     {
       "object": "collection",
       "property": "terms",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-collection-product-grid.liquid#L86"
+    },
+    {
+      "object": "customer",
+      "property": "new_address",
+      "type": "untyped",
+      "proof": "https://shopify.dev/docs/api/liquid/tags/form#form-customer_address"
     },
     {
       "object": "form",
@@ -37,10 +65,23 @@
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/cart-drawer.liquid#L126"
     },
     {
+      "object": "order",
+      "property": "currency",
+      "type": "untyped",
+      "doubtful": true,
+      "proof": "https://shopify.dev/docs/api/liquid/objects/order"
+    },
+    {
       "object": "predictive_search_resources",
       "property": "queries",
       "type": "untyped[]",
       "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/sections/predictive-search.liquid#L45"
+    },
+    {
+      "object": "product_option_value",
+      "property": "size",
+      "type": "number",
+      "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/snippets/variant-main-picker.liquid#L103"
     },
     {
       "object": "recommendations",
@@ -52,6 +93,7 @@
       "object": "search",
       "property": "all_products_count",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/sections/main-search.liquid#L191"
     },
     {
@@ -64,7 +106,14 @@
       "object": "section",
       "property": "shopify_attributes",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/horizon/blob/4a79bff25ea2fa653193e9486a8f3c51a39be968/sections/logo.liquid#L69"
+    },
+    {
+      "object": "shop",
+      "property": "checkout",
+      "type": "untyped",
+      "proof": "https://github.com/Shopify/dawn/blob/85e7f88c8b1e35ca8db52c417c5aa0e59d8e0120/sections/main-login.liquid#L166"
     },
     {
       "object": "shop",
@@ -82,6 +131,7 @@
       "object": "url",
       "property": "size",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://shopify.dev/docs/api/liquid/objects/url"
     },
     {
@@ -92,6 +142,53 @@
     }
   ],
   "wrong_types": [
+    {
+      "object": "article",
+      "property": "tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
+    {
+      "object": "blog",
+      "property": "all_tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
+    {
+      "object": "blog",
+      "property": "tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
+    {
+      "object": "collection",
+      "property": "all_tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
+    {
+      "object": "collection",
+      "property": "tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
+    {
+      "object": "customer",
+      "property": "tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
     {
       "object": "form_errors",
       "property": "messages",
@@ -112,6 +209,22 @@
       "instead_of": "string",
       "type": "untyped",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/article-card.liquid#L55"
+    },
+    {
+      "object": "order",
+      "property": "tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
+    },
+    {
+      "object": "product",
+      "property": "tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "doubtful": true,
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
       "object": "product_option",
@@ -138,24 +251,28 @@
       "filter": "color_desaturate",
       "instead_of": "string",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_mix",
       "instead_of": "string",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_modify",
       "instead_of": "string",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_saturate",
       "instead_of": "string",
       "type": "untyped",
+      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     }
   ],
@@ -169,6 +286,12 @@
         "external_video"
       ],
       "proof": "https://shopify.dev/docs/api/liquid/objects/media"
+    }
+  ],
+  "incomplete_objects": [
+    {
+      "object": "form",
+      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/gift-card-recipient-form.liquid#L184"
     }
   ]
 }

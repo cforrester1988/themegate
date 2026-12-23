@@ -12,6 +12,9 @@ pub enum Reason {
     FromOtherFile,
     /// The `{% doc %}` gives no type, or one that says too little, such as `object`.
     ParameterType,
+    /// The `{% doc %}` says `string`. Shopify's own themes write that for colors too, so
+    /// it doesn't prove that it's a text.
+    TextParameter,
     /// Code that Shopify's parser left as text can set the name.
     UnreadCode,
     SyntaxError,
@@ -21,6 +24,8 @@ pub enum Reason {
     ComputedName,
     /// Shopify's list doesn't say what the property holds or what the filter gives.
     NoTypeInList,
+    /// It may exist, but Shopify's documentation doesn't say so.
+    Undocumented,
     /// Shopify's list has the object without any properties, or doesn't have it.
     NoPropertiesInList,
     /// Metafields and metaobjects are defined in each store.
@@ -44,11 +49,13 @@ impl Reason {
             Reason::NotInThisFile => "Shopify gives the name only to some files and tags",
             Reason::FromOtherFile => "the value comes from the file that renders this one",
             Reason::ParameterType => "the `{% doc %}` doesn't say what the parameter holds",
+            Reason::TextParameter => "the `{% doc %}` says `string`, which can also be a color",
             Reason::UnreadCode => "code that can't be read may set the name",
             Reason::SyntaxError => "the file has a syntax error",
             Reason::InlineSnippet => "it's inside a `{% snippet %}` tag",
             Reason::ComputedName => "the property's name is only known when the page is built",
             Reason::NoTypeInList => "Shopify's list doesn't say what it holds",
+            Reason::Undocumented => "Shopify doesn't document whether the property exists",
             Reason::NoPropertiesInList => "Shopify's list doesn't say which properties it has",
             Reason::StoreDefinition => "metafields and metaobjects are defined in each store",
             Reason::AfterMissingProperty => "the property before it doesn't exist",

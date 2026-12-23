@@ -3,6 +3,8 @@
 //! From Shopify's TypeSystem.ts at 2c67a54 (packages/theme-language-server-common/src of
 //! Shopify/theme-tools): `docsetEntryReturnType` and `globalVariables`.
 
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -54,7 +56,7 @@ impl Default for Access {
 
 pub fn to_entries(values: Vec<Value>) -> Result<Vec<Entry>, String> {
     let entries: Result<Vec<Entry>, _> = values.into_iter().map(serde_json::from_value).collect();
-    entries.map_err(|error| format!("Shopify's object list isn't as gate expects: {error}"))
+    entries.map_err(|error| format!("it has another form than gate knows: {error}"))
 }
 
 impl Entry {
@@ -73,6 +75,8 @@ impl Entry {
             properties: properties
                 .map(|property| (property.name.clone(), property.result()))
                 .collect(),
+            doubtful: BTreeSet::new(),
+            is_incomplete: false,
             variable,
             is_in_every_file: self.access.global || !self.access.template.is_empty(),
         }

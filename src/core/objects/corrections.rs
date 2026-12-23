@@ -1,5 +1,6 @@
 //! What Shopify's list leaves out or gets wrong, from `corrections.json`. Each entry
-//! there has a link to a proof, and goes away once Shopify's own list is right.
+//! there has a link to a proof, and goes away once Shopify's own list is right. One
+//! marked `doubtful` has no proof, only a link to where the doubt comes from.
 
 use serde::Deserialize;
 
@@ -14,6 +15,7 @@ pub struct Corrections {
     wrong_types: Vec<WrongType>,
     wrong_filter_results: Vec<WrongFilterResult>,
     stands_for: Vec<StandsFor>,
+    incomplete_objects: Vec<IncompleteObject>,
 }
 
 #[derive(Deserialize)]
@@ -21,9 +23,12 @@ struct MissingProperty {
     object: String,
     property: String,
     /// As in a `{% doc %}`: `number`, `product` or `product[]`. `untyped` when that isn't
-    /// known, or when nothing settles whether the property exists.
+    /// known.
     #[serde(rename = "type")]
     type_name: String,
+    /// Whether nothing settles if the property exists.
+    #[serde(default)]
+    doubtful: bool,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +56,12 @@ struct WrongFilterResult {
 struct StandsFor {
     object: String,
     objects: Vec<String>,
+}
+
+/// An object with properties that Shopify's list doesn't have, and nobody knows them all.
+#[derive(Deserialize)]
+struct IncompleteObject {
+    object: String,
 }
 
 impl Corrections {
@@ -89,6 +100,12 @@ impl Corrections {
                 outdated.push(entry.object.clone());
             }
         }
+        for entry in &self.incomplete_objects {
+            match list.objects.get_mut(&entry.object) {
+                Some(object) => object.is_incomplete = true,
+                None => outdated.push(entry.object.clone()),
+            }
+        }
         outdated
     }
 }
@@ -100,7 +117,7 @@ fn type_in_entry(type_name: &str) -> Type {
     }
 }
 
-/// Whether the property was added.
+/// Whether the list didn't have the property yet.
 fn add_property(list: &mut ObjectList, entry: &MissingProperty) -> bool {
     let Some(object) = list.objects.get_mut(&entry.object) else {
         return false;
@@ -108,8 +125,12 @@ fn add_property(list: &mut ObjectList, entry: &MissingProperty) -> bool {
     if object.properties.contains_key(&entry.property) {
         return false;
     }
-    let its_type = type_in_entry(&entry.type_name);
-    object.properties.insert(entry.property.clone(), its_type);
+    if entry.doubtful {
+        object.doubtful.insert(entry.property.clone());
+    } else {
+        let its_type = type_in_entry(&entry.type_name);
+        object.properties.insert(entry.property.clone(), its_type);
+    }
     true
 }
 
@@ -185,7 +206,8 @@ mod tests {
             "wrong_filter_results": [
                 { "filter": "upcase", "instead_of": "number", "type": "untyped" }
             ],
-            "stands_for": [{ "object": "product", "objects": ["product"] }]
+            "stands_for": [{ "object": "product", "objects": ["product"] }],
+            "incomplete_objects": [{ "object": "missing" }]
         }"#;
         let corrections = Corrections::from_json(corrections).unwrap();
         let mut list = list_without_corrections();
@@ -196,6 +218,7 @@ mod tests {
             "product.vendor",
             "upcase",
             "product",
+            "missing",
         ];
         assert_eq!(outdated, expected);
         let vendor = list.property("product", "vendor");

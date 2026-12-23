@@ -303,7 +303,8 @@ fn the_same_entry_twice_accepts_no_more_than_once() {
 /// the finding about it would hide every other mistake in there.
 #[test]
 fn a_finding_that_hides_others_is_never_accepted() {
-    let own_check_off = (".theme-check.yml", "UndefinedSetting:\n  enabled: false\n");
+    let config = "UndefinedSetting:\n  enabled: false\nUnknownProperty:\n  enabled: false\n";
+    let own_checks_off = (".theme-check.yml", config);
     for (path, broken, check_name) in [
         (PAGE, "{% if a %}{{ nothing }}", "LiquidHTMLSyntaxError"),
         ("locales/de.json", "{ \"a\": ", "ValidJSON"),
@@ -313,7 +314,7 @@ fn a_finding_that_hides_others_is_never_accepted() {
             "ValidSchema",
         ),
     ] {
-        let theme = theme("hiding", &[own_check_off, (path, broken)]);
+        let theme = theme("hiding", &[own_checks_off, (path, broken)]);
         let run = write(&theme, &["--accept-new"]);
         assert_eq!(run.code, Some(0), "{}", run.stderr);
         assert!(run.stdout.contains("Not accepted, because"), "{path}");

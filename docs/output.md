@@ -46,10 +46,12 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `no-theme` | The folder isn't there, or isn't a theme |
 | `bad-config` | `.theme-check.yml` can't be used |
 | `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
-| `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. |
+| `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. When only gate can't use the list, because it has a new form, those findings are kept and the message names the checks of gate's own that didn't run. |
 | `unreadable-file` | A theme file or folder can't be read. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
 | `crashed` | A check, or all of Shopify's, crashed |
+
+In these examples `UndefinedSetting` is the only check of gate's own that's on.
 
 ### Code 0
 
@@ -262,7 +264,7 @@ Known limits:
 
 - `AssetSizeCSS` and `AssetSizeJavaScript`, which are off by default, ask servers for the size of remote files. Without a network they find nothing, and the run still counts as finished.
 - Shopify's library downloads its list without a time limit. A server that accepts the connection and never answers holds up the run until you stop it, so set a limit of your own in CI, such as `timeout-minutes` on GitHub.
-- Shopify's list counts as whole when its files hold JSON. If they hold something else than they should, gate doesn't notice.
+- Shopify's list counts as whole when its files hold JSON. If they hold something else than they should, gate notices only when a check of its own that needs the list is on.
 - A Liquid file saved as UTF-16 looks like plain text, so nothing is found in it.
 - With `%20` or a backslash in a file's name, findings of Shopify's rules name another file.
 - A folder with a name like `x.liquid` or `x.json` counts as a file that can't be read.

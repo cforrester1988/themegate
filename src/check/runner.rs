@@ -9,6 +9,7 @@ use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
 use crate::check::undefined_setting;
+use crate::check::unknown_object_property;
 use crate::check::unknown_property;
 use crate::core::crash::catch_crash;
 use crate::core::error::Error;
@@ -26,7 +27,11 @@ use crate::core::shopify::config::CheckSettings;
 use crate::core::shopify::config::ThemeConfig;
 
 /// Every check of our own. A new one also goes in the list in `scripts/parity.py`.
-const OWN_CHECKS: [OwnCheck; 2] = [undefined_setting::CHECK, unknown_property::CHECK];
+const OWN_CHECKS: [OwnCheck; 3] = [
+    undefined_setting::CHECK,
+    unknown_property::CHECK,
+    unknown_object_property::CHECK,
+];
 
 /// What our checks found together.
 #[derive(Default)]
@@ -48,15 +53,17 @@ pub fn run(
 ) -> Result<OwnResults, Error> {
     let mut checks = enabled_checks(&OWN_CHECKS, config)?;
     let mut problems = Vec::new();
-    let objects = match read_objects(&checks, object_list) {
-        Ok(objects) => objects,
-        Err(problem) => {
-            problems.push(problem);
-            None
+    let mut objects = None;
+    if checks.iter().any(|(check, _)| check.uses_types) {
+        match object_list.map(|folder| read_objects(folder, &checks)) {
+            Some(Ok(list)) => objects = Some(list),
+            Some(Err(problem)) => problems.push(problem),
+            // The part that runs Shopify's rules has reported that there's no list.
+            None => {}
         }
-    };
-    if objects.is_none() {
-        checks.retain(|(check, _)| !check.uses_types);
+        if objects.is_none() {
+            checks.retain(|(check, _)| !check.uses_types);
+        }
     }
 
     let mut results = OwnResults::default();
@@ -74,20 +81,21 @@ pub fn run(
     Ok(results)
 }
 
-/// Nothing when no check needs the objects, or there's no list. That's a problem already.
+/// The problem names the checks that can't run without the objects.
 fn read_objects(
+    folder: &Path,
     checks: &[(OwnCheck, CheckSettings)],
-    object_list: Option<&Path>,
-) -> Result<Option<ObjectList>, Problem> {
-    match object_list {
-        Some(folder) if checks.iter().any(|(check, _)| check.uses_types) => {
-            let objects = ObjectList::read(folder);
-            objects
-                .map(Some)
-                .map_err(|reason| Problem::new(ProblemCode::NoObjectList, reason))
-        }
-        _ => Ok(None),
-    }
+) -> Result<ObjectList, Problem> {
+    ObjectList::read(folder).map_err(|reason| {
+        let using_types = checks.iter().filter(|(check, _)| check.uses_types);
+        let names: Vec<&str> = using_types.map(|(check, _)| check.name).collect();
+        let message = format!(
+            "gate can't use Shopify's object list, so {} didn't run: {reason}. Update gate, or \
+             turn that off in .theme-check.yml",
+            names.join(" and ")
+        );
+        Problem::new(ProblemCode::NoObjectList, message)
+    })
 }
 
 fn enabled_checks(

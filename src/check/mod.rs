@@ -2,9 +2,11 @@
 //! `gate baseline` accepts what it finds.
 
 mod own_check;
+mod property_reads;
 mod runner;
 mod similar_name;
 mod undefined_setting;
+mod unknown_object_property;
 mod unknown_property;
 mod write_baseline;
 

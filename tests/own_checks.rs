@@ -44,7 +44,7 @@ snippets/a.liquid:1:16: error[UndefinedSetting]: The theme setting `title` isn't
 ";
     assert!(run.stdout.contains(finding), "{}", run.stdout);
     let summary = "\nUndefinedSetting, settings reads: 1 checked, 1 not checked (50% checked)\n";
-    assert!(run.stdout.ends_with(summary), "{}", run.stdout);
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
     assert_eq!(run.code, Some(1));
 }
 
@@ -363,7 +363,7 @@ fn a_tag_that_shopify_reports_nothing_about_is_named_beside_the_count() {
         let run = gate_check("own-unnoticed", &theme("own-unnoticed", &files), &[]);
         assert!(!run.stdout.contains("[UndefinedSetting]"), "{page}");
         assert!(
-            run.stdout.ends_with(&format!("{naming}{named}")),
+            run.stdout.contains(&format!("{naming}{named}")),
             "{}",
             run.stdout
         );
@@ -388,27 +388,29 @@ fn a_tag_that_shopify_reports_nothing_about_is_named_beside_the_count() {
 #[test]
 fn a_property_that_does_not_exist_is_reported_once() {
     let page = "\
-{{ product.titel }}
+{{ product.titel }}{{ product.title.width }}
 {{ prodct.title }}{{ settings.missing }}
 {{ product.title | no_such_filter }}
-{% # theme-check-disable-next-line UnknownProperty %}
-{{ product.titel }}
+{% # theme-check-disable UnknownProperty, UnknownObjectProperty %}
+{{ product.titel }}{{ product.title.width }}
 ";
+    let config = "UnknownProperty:\n  enabled: true\nUnknownObjectProperty:\n  enabled: true\n";
     let files = [
-        (".theme-check.yml", "UnknownProperty:\n  enabled: true\n"),
+        (".theme-check.yml", config),
         ("templates/page.liquid", page),
     ];
     let folder = theme("own-property", &files);
     let run = gate_check("own-property", &folder, &[]);
     let finding = "\
-templates/page.liquid:1:12: warning[UnknownProperty]: The property `titel` doesn't exist on the object `product`.
+templates/page.liquid:1:12: warning[UnknownObjectProperty]: The property `titel` doesn't exist on the object `product`.
   |
-1 | {{ product.titel }}
+1 | {{ product.titel }}{{ product.title.width }}
   |            ^^^^^
   |
   = help: Did you mean `title`?
 ";
     assert!(run.stdout.contains(finding), "{}", run.stdout);
+    assert_eq!(places(&run.stdout, "UnknownObjectProperty").len(), 1);
     assert_eq!(places(&run.stdout, "UnknownProperty").len(), 1);
     assert_eq!(places(&run.stdout, "UndefinedObject").len(), 1);
     assert_eq!(places(&run.stdout, "UndefinedSetting").len(), 1);
@@ -417,7 +419,7 @@ templates/page.liquid:1:12: warning[UnknownProperty]: The property `titel` doesn
 
 #[test]
 fn how_much_was_checked_is_shown_only_when_the_check_is_on() {
-    let page = "{{ product.title }}{{ product.titel }}{{ card.title }}";
+    let page = "{{ product.title.size }}{{ product.title.width }}{{ card.title }}";
     for (setting, is_on) in [("enabled: true", true), ("enabled: false", false)] {
         let config = format!("UnknownProperty:\n  {setting}\n");
         let files = [
