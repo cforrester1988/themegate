@@ -24,7 +24,7 @@ Someone changing a theme, or their coding agent, runs `gate render` and learns w
 - R12 A page in `docs/` explains what a clean run proves, and how a coding agent uses it: the changed files after an edit, the whole theme before handing over, then Shopify's preview.
 
 ## Acceptance criteria
-- [ ] A1 Page parts (R1, R3, R5): a small theme with nested and static blocks, `closest`, a dynamic source, a section group, a Liquid template, a form, a paginated list, a setting of each kind without a value, a `current` that names a preset and a second product template gives the expected HTML. Shown by: a test.
+- [ ] A1 Page parts (R1, R3, R5, R6): a small theme with nested and static blocks, `closest`, a dynamic source, a section group, a Liquid template, a form, a paginated list, a setting of each kind without a value, a `current` that names a preset a second product template and `list-collections` gives the expected HTML. Shown by: a test.
 - [ ] A2 Planted mistakes (R7): a filter given the wrong kind of value, a translation key put together from a variable, a division by a setting that is 0, and a broken `liquid` setting in a template are each reported with file, line and page, and one mistake seen on two pages is one finding that lists both. Shown by: tests, which also show that `gate check` finds none of the first three.
 - [ ] A3 Named files (R2): a snippet used by one section, one used by the layout, a locale file, an SVG and a stylesheet. An existing file that nothing uses gives code 0 and says so; one that doesn't exist gives code 2. Shown by: tests.
 - [ ] A4 Unused sections (R4): with a preset, without one, and with a preset that names a missing block. Shown by: tests.
@@ -50,11 +50,11 @@ D29, D31 to D35 from the decisions log.
 - P3 The times in A8. 10 seconds is what Shopify's own check takes on the same theme, and people run that at the end of a piece of work. 3 seconds is the engine's start, about 1, plus 2 for a few sections. Both are rough until step 1 has measured them.
 - P4 A named file that nothing uses isn't an error: a new snippet is written before its first use.
 - P5 If the 10 seconds can't be met, section groups are rendered for the home page and a product page only, before anything else is cut.
+- P6 Changed output is a folder of HTML per section and an ordinary diff (R9). Approved copies in the theme's repository would turn one edit of a shared snippet into dozens of changed files, which people then approve unread. A command of our own comes only if the diff turns out awkward. Decided by the orchestrator, unattended.
 
 ## Open decisions
 1. **When rendering starts.** It needs the engine and the base (15 and 24), but not the type tracking: when a page renders, each value brings its own type. Recommended: start right after the baseline (5), beside type tracking (7). You'd have it two branches earlier. The price is that the types arrive later, and misspelled properties on rendered pages aren't reported until item 8 is done. The alternative is the present order (D32), which keeps one line of work at a time.
 2. **Pages or snippet tests first.** Recommended: pages. They need nothing written, and they give snippet tests the page parts to test sections and blocks as well. In the private theme's 92 defects only a test would have caught 12, and a page render 1 by itself, so going the other way round has its reason. But those 12 count only if somebody wrote the right test first. If snippet tests go first, they cover snippets only.
-3. **Output that changed.** Recommended: a folder of HTML per section and an ordinary diff (R9), and a command of our own only if that turns out awkward. The alternative, approved copies in the theme's repository, turns one edit of a shared snippet into dozens of changed files, which people then approve unread. Leaving R9 out saves little and gives an agent nothing to look at.
 
 ## Boundaries
 The private theme is read by path and never changed. Its results stay in the local log, as `.agents/local.md` says. Nothing contacts a store.

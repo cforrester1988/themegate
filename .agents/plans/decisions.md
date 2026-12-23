@@ -6,8 +6,6 @@ One line per settled decision. "User" means the user said it themself; "planning
 
 - **When rendering starts:** right after the baseline, beside type tracking (recommended), or after the check for object properties as D32 says. In [page-rendering](page-rendering.md), open decision 1.
 - **Pages or snippet tests first:** pages (recommended). There, open decision 2.
-- **Output that changed:** a folder and an ordinary diff (recommended), approved copies in the theme, or nothing. There, open decision 3.
-- **Real products from a store:** not now (recommended), or a branch of its own. In [sample-store](sample-store.md).
 
 ## Settled
 

@@ -19,9 +19,9 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 3: rendering** | | | |
 | 15 | [liquid-engine](liquid-engine.md) | Run Shopify's own Ruby engine inside `gate` | 5 | ready |
 | 24 | [rendering-base](rendering-base.md) | Shopify's filters and objects and a sample store, shared by pages and tests | 8, 15 | ready |
-| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | draft, three open decisions |
+| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | draft, two open decisions |
 | 16 | [snippet-tests](snippet-tests.md) | `gate test`: a snippet, block or section with its test data and approved output | 23, 24 | draft, waits for the order in 23 |
-| 25 | [sample-store](sample-store.md) | Sold out, empty cart, a second language, metafields, and a theme's own data | 18, 23 | draft, one open decision |
+| 25 | [sample-store](sample-store.md) | Sold out, empty cart, a second language, metafields, and a theme's own data | 18, 23 | ready |
 | 26 | [rendered-html](rendered-html.md) | Text escaped twice, broken nesting, empty CSS values, repeated IDs | 23, judged | ready |
 | | **Stage 4: definitions and arguments** | | | |
 | 18 | [definition-sources](definition-sources.done.md) | Metafield and metaobject definitions from stores and apps, in one committed file | 1; its config option needs 3 | done, 1e830c6 |
@@ -40,7 +40,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 14 | [npm-release](npm-release.md) | npm packages and the release workflow, then the first public version | 5, and the trial judged | ready |
 | | **Later** | | | |
 | | not planned | A command that compares two runs of `gate render`. Its output folder and any diff tool do that first | that being awkward in use | |
-| | not planned | Real products saved from a store with Shopify's CLI, for `gate render` | the open decision in 25 | |
+| | not planned | Real products saved from a store with Shopify's CLI, for `gate render` | a mistake that only real content shows (25, P3) | |
 | | not planned | Translations called without an argument they need. One real theme had 2 in 688 calls, neither a clear mistake | someone asking | |
 | 17 | [embedded-css](embedded-css.md) | A probe: can an existing CSS checker read the CSS inside Liquid? | 5 | ready |
 

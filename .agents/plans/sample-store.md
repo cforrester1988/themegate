@@ -1,6 +1,6 @@
 # States, languages and custom data (roadmap 25)
 
-Status: draft
+Status: ready
 Repository: themegate · Branch: `feature/sample-store` from `main`
 Verified against: the plans it builds on, `docs/definitions.md` and the counts on the reference themes, 2026-12-23
 Specs: rendering.md (RN6 to RN10), checks.md (DF1 to DF6)
@@ -28,16 +28,17 @@ Themes break on the products nobody tried: the sold-out one, the one without a p
 - [ ] A7 Documentation (R7): its examples run. Shown by: a test.
 
 ## Out of scope
-- Values saved from a real store, see below.
+- Values saved from a real store (P3).
 - Customers who are logged in, orders, markets, B2B prices and subscriptions.
 
 ## Decisions
 D29, D30, D35 from the decisions log.
 - P1 States belong to the kind of page they change. Every section in every state and language would be more than ten times the work for nearly the same findings.
 - P2 The sample store stays small, as a rough target under 100 KB, and has no pictures. A picture is only an address and a size.
+- P3 No real products from a store for now. Made-up ones can hold every state on purpose, need no login and don't go stale, and R5 lets anyone write down the odd real one. The price is that surprises in real descriptions wait for Shopify's preview. If use shows a mistake that only real content reveals, a branch of its own could read what `shopify theme console --script-file --url --json` saves. Nobody here has tried that command, and it needs a login. Decided by the orchestrator, unattended.
 
 ## Open decisions
-1. **Real products from the user's store.** Shopify's CLI can run a small Liquid script on a product's page and save the answer as JSON (`shopify theme console --script-file --url --json`). The values would come from Shopify's own engine, so nothing has to be translated. Recommended: not now. Made-up products can hold every state on purpose, need no login and don't go stale, and R5 lets anyone write down the odd real one. Decide again when real use shows a mistake that only real content reveals. The alternative is a branch of its own after this one, with a login, a file that ages and a command nobody here has tried. Without it, surprises in real descriptions wait for Shopify's preview.
+None.
 
 ## Boundaries
 No store is contacted. Results from the private theme stay in the local log.
