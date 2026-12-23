@@ -16,7 +16,7 @@ use super::run::Ending;
 use super::tests::engine;
 use super::{Engine, RUBY_FILES, Render};
 
-/// Which tests the engine doesn't pass, and why.
+/// Which tests the engine doesn't pass, why, and what it gives instead.
 const KNOWN_MISSES: &str = include_str!("shopify_specs/known-misses.txt");
 
 #[derive(Deserialize)]
@@ -53,19 +53,20 @@ fn passes_shopifys_tests_except_the_known_misses() {
     )
     .unwrap();
 
-    let mut known: Vec<&str> = KNOWN_MISSES
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .filter_map(|line| line.split(" | ").next())
-        .collect();
-    known.sort_unstable();
-    let names: Vec<&str> = misses.iter().map(|(name, _)| name.as_str()).collect();
-    let details: Vec<&str> = misses
-        .iter()
-        .filter(|(name, _)| !known.contains(&name.as_str()))
-        .map(|(_, detail)| detail.as_str())
-        .collect();
-    assert_eq!(names, known, "New misses:\n{}", details.join("\n"));
+    let mut known: Vec<String> = KNOWN_MISSES.split("\n\n").map(without_comments).collect();
+    known.retain(|miss| !miss.is_empty());
+    known.sort();
+    let new: Vec<&String> = misses.iter().filter(|miss| !known.contains(miss)).collect();
+    let gone: Vec<&String> = known.iter().filter(|miss| !misses.contains(miss)).collect();
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "New or changed misses: {new:#?}\nNo longer there: {gone:#?}"
+    );
+}
+
+fn without_comments(paragraph: &str) -> String {
+    let lines = paragraph.lines().filter(|line| !line.starts_with('#'));
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 fn read_specs() -> Vec<Spec> {
@@ -113,7 +114,7 @@ fn in_groups(specs: Vec<Spec>) -> Vec<Group> {
 
 /// Works on several groups at a time, because starting Ruby for each of the 170 takes
 /// most of a minute.
-fn misses_in_all(groups: &[Group]) -> Vec<(String, String)> {
+fn misses_in_all(groups: &[Group]) -> Vec<String> {
     let engine = engine();
     let next = AtomicUsize::new(0);
     let misses = Mutex::new(Vec::new());
@@ -131,8 +132,8 @@ fn misses_in_all(groups: &[Group]) -> Vec<(String, String)> {
     misses.into_inner().unwrap()
 }
 
-/// The name of each miss, and what was wrong.
-fn misses_in(engine: &Engine, group: &Group) -> Vec<(String, String)> {
+/// Each miss as it's written in known-misses.txt.
+fn misses_in(engine: &Engine, group: &Group) -> Vec<String> {
     let mut files = BTreeMap::new();
     for (name, text) in &group.snippets {
         let name = name.trim_end_matches(".liquid");
@@ -152,17 +153,19 @@ fn misses_in(engine: &Engine, group: &Group) -> Vec<(String, String)> {
 
     let mut misses = Vec::new();
     for (index, (spec, result)) in group.specs.iter().zip(results).enumerate() {
-        let text = match result {
-            // Shopify's tests have no names for their files in error messages.
-            Ok(rendered) => rendered
-                .text
-                .replace(&format!("(templates/{index} line"), "(line")
-                .replace("(snippets/", "("),
-            Err(error) => error.to_string(),
-        };
+        let rendered = result.unwrap_or_else(|error| panic!("{}: {error}", spec.name));
+        // Shopify's tests have no names for their files in error messages.
+        let text = rendered
+            .text
+            .replace(&format!("(templates/{index} line"), "(line")
+            .replace("(snippets/", "(");
         if text != spec.expected {
-            let detail = format!("{}: {:?}, not {:?}", spec.name, text, spec.expected);
-            misses.push((spec.name.clone(), detail));
+            let mut miss = format!("{}\ntext {text:?}", spec.name);
+            for error in &rendered.errors {
+                let line = error.line.unwrap_or_default();
+                miss.push_str(&format!("\nerror in line {line}: {}", error.message));
+            }
+            misses.push(miss);
         }
     }
     misses

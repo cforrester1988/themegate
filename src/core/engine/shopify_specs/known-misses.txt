@@ -1,25 +1,103 @@
-# Shopify's tests that the engine doesn't pass, as: file and name | reason
+# Shopify's tests that the engine doesn't pass, each with its file and name, and with the
+# text and the errors that gate gives instead. The reason is above each group.
 
-basics/error-handling.yml unknown_filter_strict_in_liquid_ruby | an unknown filter is an error in gate, where the gem passes its input through
-basics/filter-chains.yml chain_nested_objects | an unknown filter is an error in gate, where the gem passes its input through
-basics/security.yml security_unknown_filter_not_executed | an unknown filter is an error in gate, where the gem passes its input through
-basics/security.yml security_unknown_send_filter_not_executed | an unknown filter is an error in gate, where the gem passes its input through
-liquid_ruby/blank_body_error_handling.yml assign_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/blank_body_error_handling.yml blank_for_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/blank_body_error_handling.yml blank_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/blank_body_error_handling.yml blank_unless_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/blank_body_error_handling.yml capture_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/blank_body_error_handling.yml comment_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/blank_body_error_handling.yml whitespace_if_body_shows_error_text_strict2 | the gem doesn't print an error in a block without content yet, which the suite asks for; gate still lists the error
-liquid_ruby/filesystem.yml fs_dotdot_does_not_match_normalized | only the wording: gate gives the line too, and a snippet's path in the theme
-liquid_ruby/filesystem.yml fs_not_found_empty_filesystem | only the wording: gate gives the line too, and a snippet's path in the theme
-liquid_ruby/filesystem.yml fs_not_found_inline | only the wording: gate gives the line too, and a snippet's path in the theme
-liquid_ruby/filesystem.yml fs_not_found_render_inline | only the wording: gate gives the line too, and a snippet's path in the theme
-liquid_ruby/filesystem.yml fs_self_recursive_nesting_too_deep | only the wording: gate gives the line too, and a snippet's path in the theme
-liquid_ruby/filter_argument_semantics.yml unknown_filter_in_chain_passes_through | an unknown filter is an error in gate, where the gem passes its input through
-liquid_ruby/filter_argument_semantics.yml unknown_filter_on_number_returns_input | an unknown filter is an error in gate, where the gem passes its input through
-liquid_ruby/filter_argument_semantics.yml unknown_filter_returns_input_unchanged | an unknown filter is an error in gate, where the gem passes its input through
-liquid_ruby/specs.yml FiltersTest#test_nonexistent_filter_is_ignored_1c234de5 | an unknown filter is an error in gate, where the gem passes its input through
-liquid_ruby/specs.yml StandardFiltersTest#test_cannot_access_private_methods_206e696a | an unknown filter is an error in gate, where the gem passes its input through
-liquid_ruby/standard_filters.yml StandardFilterTest#test_slice_9ae49561 | the data has a number of 65 bits, which gate reads as a decimal
-liquid_ruby/standard_filters.yml StandardFilterTest#test_slice_c717f177 | the data has a number of 65 bits, which gate reads as a decimal
+# An unknown filter is an error in gate, where the gem passes its input through.
+
+basics/error-handling.yml unknown_filter_strict_in_liquid_ruby
+text ""
+error in line 1: undefined filter nonexistent_filter
+
+basics/filter-chains.yml chain_nested_objects
+text ""
+error in line 1: undefined filter flatten
+
+basics/security.yml security_unknown_filter_not_executed
+text ""
+error in line 1: undefined filter eval
+
+basics/security.yml security_unknown_send_filter_not_executed
+text ""
+error in line 1: undefined filter send
+
+liquid_ruby/filter_argument_semantics.yml unknown_filter_in_chain_passes_through
+text ""
+error in line 1: undefined filter no_such_filter
+
+liquid_ruby/filter_argument_semantics.yml unknown_filter_on_number_returns_input
+text ""
+error in line 1: undefined filter made_up_filter
+
+liquid_ruby/filter_argument_semantics.yml unknown_filter_returns_input_unchanged
+text ""
+error in line 1: undefined filter no_such_filter
+
+liquid_ruby/specs.yml FiltersTest#test_nonexistent_filter_is_ignored_1c234de5
+text ""
+error in line 1: undefined filter xyzzy
+
+liquid_ruby/specs.yml StandardFiltersTest#test_cannot_access_private_methods_206e696a
+text ""
+error in line 1: undefined filter to_number
+
+# The suite asks for the error's text in a block without content. The gem doesn't print
+# it there yet, but gate lists it.
+
+liquid_ruby/blank_body_error_handling.yml assign_if_body_shows_error_text_strict2
+text ""
+error in line 1: comparison of Integer with String failed
+
+liquid_ruby/blank_body_error_handling.yml blank_for_body_shows_error_text_strict2
+text ""
+error in line 1: invalid integer
+
+liquid_ruby/blank_body_error_handling.yml blank_if_body_shows_error_text_strict2
+text ""
+error in line 1: comparison of Integer with String failed
+
+liquid_ruby/blank_body_error_handling.yml blank_unless_body_shows_error_text_strict2
+text ""
+error in line 1: comparison of Integer with String failed
+
+liquid_ruby/blank_body_error_handling.yml capture_if_body_shows_error_text_strict2
+text ""
+error in line 1: comparison of Integer with String failed
+
+liquid_ruby/blank_body_error_handling.yml comment_if_body_shows_error_text_strict2
+text ""
+error in line 1: comparison of Integer with String failed
+
+liquid_ruby/blank_body_error_handling.yml whitespace_if_body_shows_error_text_strict2
+text ""
+error in line 1: comparison of Integer with String failed
+
+# Only the wording: gate gives the line too, and a snippet's path in the theme.
+
+liquid_ruby/filesystem.yml fs_dotdot_does_not_match_normalized
+text "Liquid error (line 1): Could not find asset snippets/foo/../bar.liquid"
+error in line 1: Could not find asset snippets/foo/../bar.liquid
+
+liquid_ruby/filesystem.yml fs_not_found_empty_filesystem
+text "Liquid error (line 1): Could not find asset snippets/foo.liquid"
+error in line 1: Could not find asset snippets/foo.liquid
+
+liquid_ruby/filesystem.yml fs_not_found_inline
+text "Liquid error (line 1): Could not find asset snippets/missing.liquid"
+error in line 1: Could not find asset snippets/missing.liquid
+
+liquid_ruby/filesystem.yml fs_not_found_render_inline
+text "Liquid error (line 1): Could not find asset snippets/missing.liquid"
+error in line 1: Could not find asset snippets/missing.liquid
+
+liquid_ruby/filesystem.yml fs_self_recursive_nesting_too_deep
+text "Liquid error (loop line 1): Nesting too deep"
+error in line 1: Nesting too deep
+
+# Our own: the data has a number of 65 bits, which gate reads as a decimal.
+
+liquid_ruby/standard_filters.yml StandardFilterTest#test_slice_9ae49561
+text "Liquid error (line 1): invalid integer"
+error in line 1: invalid integer
+
+liquid_ruby/standard_filters.yml StandardFilterTest#test_slice_c717f177
+text "Liquid error (line 1): invalid integer"
+error in line 1: invalid integer
