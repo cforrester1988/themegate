@@ -186,11 +186,16 @@ fn missing_page(
     while Path::new(&format!("definitions-{number}.json")).exists() {
         number += 1;
     }
+    let same_size = if variables.contains_key("pageSize") {
+        ""
+    } else {
+        "If you set a pageSize for the other files, add the same one to the variables.\n\n"
+    };
     Error::new(format!(
         "The store has more definitions than these files hold. Save the next page, with the \
          query file you used before:\n\n  \
          shopify store execute --store {} --query-file definitions.graphql --variables {} \
-         --output-file definitions-{number}.json --json\n\n\
+         --output-file definitions-{number}.json --json\n\n{same_size}\
          Then import all the saved files together, the new one included. If you get this message \
          again for the same page, a definition was deleted in between: delete the saved files and start \
          again with the first page",

@@ -88,8 +88,9 @@ fn take_page(
 
 fn mixed_results() -> Error {
     Error::new(
-        "The files hold results from different times, which don't fit together. Delete the old \
-         results and save them again, starting with the first page",
+        "The files hold results from different times or page sizes, which don't fit together. \
+         Delete the old results and save them again, starting with the first page and with the \
+         same pageSize for every page",
     )
 }
 

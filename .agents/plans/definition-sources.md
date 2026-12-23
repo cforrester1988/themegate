@@ -1,6 +1,6 @@
 # Definition sources (roadmap 18)
 
-Status: in progress
+Status: in review
 Repository: themegate · Branch: `feature/definition-sources` from `main`
 Verified against: `shopify store execute --help` in CLI 5.2.1, and the Admin API 2026-10 documentation, 2026-12-23. No store was contacted
 Specs: overview.md (Principles), architecture.md (Dependencies), checks.md (DF1 to DF6)
@@ -27,7 +27,7 @@ The checks on metafields and metaobjects are only as good as the definitions the
 - [x] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
 - [x] A5 Coverage (R6, R7): unread, empty and reduced are three different answers, and an app's file says nothing about names outside its own namespaces. Shown by: tests.
 - [ ] A7 Shopify's CLI (R5): `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
-- [ ] A8 Layout (R9): no module uses another. Shown by: the source rules test, and the review.
+- [x] A8 Layout (R9): no module uses another. Shown by: the source rules test, and the review.
 - [x] A6 No store (R2): nothing in our own source starts another program or opens a connection. Shown by: a source test.
 
 ## Out of scope
@@ -50,12 +50,12 @@ Step 3 and A3 need a saved result, so they wait for the user, who runs the comma
 ## Steps
 1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.md).
 2. The query and import (R2, R3, R8, A1, A2, A6).
-3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format what a failure looks like, and whether the list queries leave out definitions that other apps own (R2, R6, A3). All of these are unverified.
+3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format and what a failure looks like, whether the list queries leave out definitions that other apps own, and whether Shopify gives a repeated page the same cursors, which joining the pages relies on (R2, R3, R6, A3). All of these are unverified.
 
 ## Progress
 Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
 
-- Shown by tests: A1, A2, A4, A5, A6, and A8 by the source rules test. A8 also needs the review.
+- Shown by tests: A1, A2, A4, A5 and A6. A8 by the source rules test and the review.
 - Open: the `Definitions` block and A7 (go to metafield-definitions), and step 3 with A3. The test data is written by hand from the documentation, not from a real result.
 - Known without a store: the query is valid against the public Admin API 2026-10 schema on shopify.dev. The installed CLI is 5.2.4, not 5.2.1. Its `--json-schema` gives `{data, extensions}`, and its code writes the output file only when the query succeeded. An error is printed as `{error: {message, details}}`. Import refuses that form and GraphQL's own `errors`.
 - Fixed after the review, on top of `main` with the project setup. The fixes haven't been reviewed.
@@ -75,7 +75,7 @@ Choices the plan left open:
 - An unknown field or kind of owner in a definitions file is an error, so an app's spelling mistake shows.
 
 ## Review
-Reviewed once, before the merge of `main`. The fixes wait for a second look.
+Reviewed twice, the second time up to `54e66d0`. Everything found is fixed.
 
 - An old result beside a new one hid new definitions: fixed.
 - Definitions that other apps hide were reported as missing: fixed. Whether the list queries leave them out is for step 3.
@@ -84,6 +84,7 @@ Reviewed once, before the merge of `main`. The fixes wait for a second look.
 - Documentation on replacing the file, required fields and an app's namespaces: added.
 - An empty type name was accepted: now refused. An unknown one stays accepted, and the documentation says so.
 - Names and functions that were hard to read: fixed.
+- Pages saved with two page sizes were said to come from different times: the message and the documentation now name both.
 - Left out on purpose: forcing the file to disk, repeated JSON keys, and a `listMin` above `listMax`.
 
 ## References

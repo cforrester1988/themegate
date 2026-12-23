@@ -35,7 +35,7 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 **Delete the saved results before you refresh.** A page left over from last time can look like the next page of a new result, and gate can't always tell. It refuses the import when it can.
 
 - **More pages.** The query reads 25 definitions of each kind at a time. If the store has more, the import writes nothing and prints the command for the next page. Import all the pages together, in any order: `gate definitions import definitions-1.json definitions-2.json`.
-- **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250.
+- **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250. Use the same `pageSize` for every page: pages of different sizes don't fit together, and the import refuses them.
 - **No permission for a kind.** Remove its line and its variable from the query. The file then says that the kind wasn't read, and checks leave it alone.
 - **When something fails,** the old definitions file stays as it was and the exit code is 2.
 
