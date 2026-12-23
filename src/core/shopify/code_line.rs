@@ -27,29 +27,21 @@ pub fn code_line(source: &str, start: usize, end: usize) -> CodeLine {
 /// The lines up to `end`. Many of Shopify's rules mark only the bracket that opens an
 /// object, which says nothing about it, so then two lines with a word are added.
 fn all_lines(source: &str, end: usize) -> String {
-    let lines: Vec<&str> = source.lines().map(str::trim).collect();
-    let marked = source[..end].lines().count().max(1).min(lines.len());
-    let mut count = marked;
-    if !lines[..marked].iter().any(|line| has_word(line)) {
-        count += count_up_to_second_word(&lines[marked..]);
+    // Reading on to the end of the file would take most of the time of a whole run.
+    let marked = source[..end].lines().count().max(1);
+    let mut lines: Vec<&str> = source.lines().take(marked).map(str::trim).collect();
+    if !lines.iter().any(|line| has_word(line)) {
+        let mut with_a_word = 0;
+        for line in source.lines().skip(marked).map(str::trim) {
+            lines.push(line);
+            with_a_word += usize::from(has_word(line));
+            if with_a_word == 2 {
+                break;
+            }
+        }
     }
-    let mut lines = lines[..count].to_vec();
     lines.retain(|line| !line.is_empty());
     lines.join("\n")
-}
-
-/// How many lines it takes to have two with a word, or all when there are fewer.
-fn count_up_to_second_word(lines: &[&str]) -> usize {
-    let mut with_a_word = 0;
-    for (index, line) in lines.iter().enumerate() {
-        if has_word(line) {
-            with_a_word += 1;
-        }
-        if with_a_word == 2 {
-            return index + 1;
-        }
-    }
-    lines.len()
 }
 
 fn has_word(line: &str) -> bool {
