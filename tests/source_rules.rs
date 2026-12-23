@@ -1,35 +1,51 @@
-//! Searches the source for what the architecture spec forbids and no lint
+//! Searches the code for what the architecture spec forbids and no lint
 //! covers: AR1 (modules stay apart), AR2 (one adapter) and CR5 (no macros).
+//!
+//! It reads text, not Rust, so an import that renames a crate can get past it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const MODULES: [&str; 3] = ["check", "rename", "test"];
 const SHOPIFY_CRATES: [&str; 3] = ["theme_check", "liquid_parser", "liquid_ast"];
 
 #[test]
-fn source_follows_the_architecture_rules() {
+fn code_follows_the_architecture_rules() {
+    let modules = module_names();
     let mut files = vec![PathBuf::from("build.rs")];
     add_rust_files(Path::new("src"), &mut files);
+    add_rust_files(Path::new("tests"), &mut files);
 
     let mut problems = Vec::new();
     for file in files {
-        let forbidden = forbidden_in(&file);
         let source = fs::read_to_string(&file).unwrap();
         for (index, line) in source.lines().enumerate() {
-            for text in &forbidden {
-                if line.contains(text.as_str()) {
-                    problems.push(format!("{}:{}: `{text}`", file.display(), index + 1));
-                }
+            if line.trim_start().starts_with("//") {
+                continue;
+            }
+            if let Some(problem) = problem_in(line, &file, &modules) {
+                problems.push(format!("{}:{}: {problem}", file.display(), index + 1));
             }
         }
     }
 
     assert!(
         problems.is_empty(),
-        "Not allowed here, see AR1, AR2 and CR5 in .agents/plans/specs/architecture.md:\n{}",
+        "See AR1, AR2 and CR5 in .agents/plans/specs/architecture.md:\n{}",
         problems.join("\n")
     );
+}
+
+/// Every folder in src is a module, except the core.
+fn module_names() -> Vec<String> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir("src").unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        if entry.path().is_dir() && name != "core" {
+            names.push(name);
+        }
+    }
+    names
 }
 
 fn add_rust_files(folder: &Path, files: &mut Vec<PathBuf>) {
@@ -43,28 +59,49 @@ fn add_rust_files(folder: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// The pieces of code that may not appear in this file.
-fn forbidden_in(file: &Path) -> Vec<String> {
-    let mut forbidden = vec!["macro_rules!".to_string()];
-
-    if !file.starts_with("src/core/shopify") {
-        for name in SHOPIFY_CRATES {
-            forbidden.push(format!("{name}::"));
-            forbidden.push(format!("use {name}"));
+fn problem_in(line: &str, file: &Path, modules: &[String]) -> Option<String> {
+    if !file.starts_with("src/core/shopify") && names_shopify_crate(line) {
+        return Some("only src/core/shopify may name Shopify's crates".to_string());
+    }
+    if file.starts_with("tests") {
+        return None;
+    }
+    if line.contains("macro_rules!") {
+        return Some("no macros of our own".to_string());
+    }
+    // main.rs starts the modules, so it may name them all.
+    if file == Path::new("src/main.rs") {
+        return None;
+    }
+    if hides_what_it_imports(line, file) {
+        return Some("import one full path, such as `use crate::core::report;`".to_string());
+    }
+    for module in modules {
+        let names_it = line.contains(&format!("crate::{module}"))
+            || line.contains(&format!("super::{module}::"));
+        if names_it && !file.starts_with(Path::new("src").join(module)) {
+            return Some(format!("only main.rs may use the module `{module}`"));
         }
     }
+    None
+}
 
-    // Only main.rs may use every module.
-    if file != Path::new("src/main.rs") {
-        // Grouped imports would hide a module's name from this search.
-        forbidden.push("crate::{".to_string());
-        forbidden.push("super::{".to_string());
-        for module in MODULES {
-            if !file.starts_with(Path::new("src").join(module)) {
-                forbidden.push(format!("crate::{module}"));
-                forbidden.push(format!("super::{module}"));
-            }
-        }
-    }
-    forbidden
+fn names_shopify_crate(line: &str) -> bool {
+    SHOPIFY_CRATES.iter().any(|name| {
+        line.contains(&format!("{name}::"))
+            || line.contains(&format!("use {name}"))
+            || line.contains(&format!("use ::{name}"))
+    })
+}
+
+/// Imports that reach outside the file's folder without naming what they take.
+/// The search for module names would miss a module that came in this way.
+fn hides_what_it_imports(line: &str, file: &Path) -> bool {
+    // At the top of a mod.rs, `super` is the folder above. Indented, as in
+    // `mod tests`, it's the file itself.
+    let leaves_folder = file.ends_with("mod.rs") && line.starts_with("use super::");
+    leaves_folder
+        || line.contains("super::super")
+        || line.contains("crate::*")
+        || line.contains("crate::{")
 }

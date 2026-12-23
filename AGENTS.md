@@ -26,7 +26,7 @@ The person who maintains this is new to Rust and works alone, so code a newcomer
 - One error type, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe` (CR4).
 - The plain way first: no macros of our own, no trait or generic type before it has two real users, copy a value rather than add a lifetime (CR5).
 - A check is one file: a plain function from the model to findings, with its message and tests (CR6).
-- Modules never use each other, the core never uses a module, and only `src/core/shopify` names Shopify's crates (AR1, AR2). Import one path per `use crate::` line, so `tests/source_rules.rs` can see it.
+- Modules never use each other, the core never uses a module, and only `src/core/shopify` names Shopify's crates (AR1, AR2). To reach outside a folder, import one full path per line, such as `use crate::core::report;`, so `tests/source_rules.rs` can see it.
 
 The lints in `Cargo.toml` and `tests/source_rules.rs` enforce part of this. An exception carries its reason: `#[allow(..., reason = "...")]`.
 
