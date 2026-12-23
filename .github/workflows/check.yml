@@ -25,9 +25,9 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
       - run: python3 scripts/check.py
-      # Only to look at one real annotation. Take this step out before the merge.
+      # Only to look at one real annotation. To be reverted right after that.
       - name: Show an annotation
-        if: github.ref_name == 'feature/findings-output'
+        if: github.ref_name == 'main' && runner.os == 'Linux'
         run: |
           theme="annotation theme"
           mkdir -p "$theme/config" "$theme/layout" "$theme/templates"
