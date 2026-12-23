@@ -11,7 +11,10 @@ name = "gate"
 path = "src/main.rs"
 
 [dependencies]
+annotate-snippets = "0.12"
 clap = { version = "4", features = ["derive"] }
+# Pinned to one version and updated by hand, because an update can change what it finds.
+theme-check = "=0.2.0"
 
 [lints.rust]
 unsafe_code = "forbid"

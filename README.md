@@ -1,8 +1,8 @@
 # Themegate
 
-A command-line toolkit for people who build Shopify themes and apps. It will run Shopify's own theme checks quickly and add ones they miss, such as a setting that the Liquid reads but no schema defines.
+A command-line toolkit for people who build Shopify themes and apps. It runs Shopify's own theme checks quickly and will add ones they miss, such as a setting that the Liquid reads but no schema defines.
 
-Early days: the `gate` command only prints its version and help so far. The [roadmap](.agents/plans/roadmap.md) says what comes next.
+Early days: `gate check` in a theme's folder reports what `shopify theme check` does, and nothing more yet. The [roadmap](.agents/plans/roadmap.md) says what comes next.
 
 To build it, install [rustup](https://rustup.rs) and run `cargo build`. To check a change, also install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and run `python3 scripts/check.py`.
 
