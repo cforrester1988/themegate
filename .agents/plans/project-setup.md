@@ -1,6 +1,6 @@
 # Project setup (roadmap 1)
 
-Status: ready
+Status: in progress
 Repository: themegate (this folder, not a Git repository yet) · Branch: `chore/project-setup` from `main`
 Verified against: the folder as it was on 2026-12-23: `plan.md`, `research/` and `.agents/`, no Git, no Rust on the machine
 Specs: architecture.md
@@ -64,10 +64,32 @@ None.
 5. Create the private remote, push `main` and the branch, add CI and get it green (R7, R9, A6, A7).
 
 ## Progress
-Not started.
+Steps 1 to 4 are done; step 5 is next.
+
+- The check command is `python3 scripts/check.py`. The bans on macros and on forbidden paths are one test, `tests/source_rules.rs`.
+- `cargo-deny` is the project's own prebuilt release, checked against its published checksum, in `~/.cargo/bin`.
+- The word search reads the list from the main checkout, so it also works in a worktree. It covers names of files, branches and tags, and commit authors too.
+- Dependabot also proposes new Rust versions, since the toolchain is pinned.
+- The empty modules exist as one-line files, so the folders of the architecture spec are there from the start.
 
 ## Review
-Not reviewed.
+One round on e22b4e6, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. No blocker, and nothing private in the history. A1 to A5, A8 and A9 passed, and the Linux job of A6. For A9, the linter counts the lines inside the braces: 101 fail and 100 pass.
+
+Fixed, and read again by the same reviewer:
+- Boundary test: `use super::*` and `use crate::*` let one module reach another. It refuses ordinary imports in unit tests, matches the start of longer names, and doesn't search `tests/`. A new module folder isn't covered until it's listed.
+- Word search: a word list rewritten as bullets or with a sentence in it finds nothing and still passes. The script says it never prints a word, but a file's name can hold one.
+- The check command says everything passed when the word search was skipped.
+- Read twice, so they need a comment: why `build.rs` names itself, the unused parse in `src/main.rs`, the mark before each commit and the joined merge parts in `scripts/private_words.py`, and the condition in `check.yml`.
+
+That second reading found that the new boundary test let `pub use super::check;` through. The fix is a few lines, tried on 27 lines of code that should and shouldn't pass, and not read by the reviewer again.
+
+Left as they are:
+- An import that renames a crate gets past the boundary test, because it reads text.
+- The word list takes single words only, separated by commas or lines, with no comma at the end of a line. Anything else stops the search with an error.
+- `git log --format='%G?'` prints `N` for every commit on this machine, because Git has no file of allowed signers. A7 is shown with such a file given to that one command.
+- The word search misses a word that is staged but already gone from the file (it's found once committed), other spellings of accented letters (no word on the list has any), and compressed files.
+- The check command needs a Git checkout, and `gate` prints no message when its output can't be written.
+- `todo!` and `unreachable!` pass the linter, since CR4 names only `panic!`.
 
 ## References
 - `AGENTS.md` should cover: what the project is, where the plans are, the check command, `main` as the integration branch, branch names (`feature/`, `fix/`, `chore/`, `docs/`), plain commit subjects in sentence case without plan IDs or attribution, signed commits, no-ff merges, the code rules and the reading part of a review (CR1 to CR7), what needs the user's yes (D4), and that `.agents/local.md` is private.

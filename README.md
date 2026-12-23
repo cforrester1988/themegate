@@ -1,0 +1,19 @@
+# Themegate
+
+A command-line toolkit for people who build Shopify themes and apps. It will run Shopify's own theme checks quickly and add ones they miss, such as a setting that the Liquid reads but no schema defines.
+
+Early days: the `gate` command only prints its version and help so far. The [roadmap](.agents/plans/roadmap.md) says what comes next.
+
+To build it, install [rustup](https://rustup.rs) and run `cargo build`. To check a change, also install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and run `python3 scripts/check.py`.
+
+Themegate is an independent project. It isn't affiliated with, or endorsed by, Shopify.
+
+## Licences
+
+Copyright (C) 2026 Christopher Forrester
+
+The code is under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Whoever passes on a changed version, or lets people use one over a network, has to offer them its source under the same licence.
+
+The documentation, which is every Markdown file here, is under [Creative Commons Attribution-ShareAlike 4.0](LICENSE-docs) (`CC-BY-SA-4.0`).
+
+Code that comes from other projects keeps its own licence, listed in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

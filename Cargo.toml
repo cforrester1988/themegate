@@ -1,0 +1,27 @@
+[package]
+name = "themegate"
+version = "0.1.0"
+edition = "2024"
+description = "Checks and tools for Shopify themes and apps"
+license = "AGPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "gate"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# The code rules CR2 and CR4 of .agents/plans/specs/architecture.md.
+# clippy.toml lets tests use unwrap, expect and panic.
+[lints.clippy]
+too_many_lines = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+# An exception to any lint has to say why.
+allow_attributes_without_reason = "deny"
