@@ -73,7 +73,19 @@ Steps 1 to 4 are done; step 5 is next.
 - The empty modules exist as one-line files, so the folders of the architecture spec are there from the start.
 
 ## Review
-Not reviewed.
+One round on e22b4e6, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. No blocker, and nothing private in the history. A1 to A5, A8 and A9 passed, and the Linux job of A6. For A9, the linter counts the lines inside the braces: 101 fail and 100 pass.
+
+To fix before the merge:
+- Boundary test: `use super::*` and `use crate::*` let one module reach another. It refuses ordinary imports in unit tests, matches the start of longer names, and doesn't search `tests/`. A new module folder isn't covered until it's listed.
+- Word search: a word list rewritten as bullets or with a sentence in it finds nothing and still passes. The script says it never prints a word, but a file's name can hold one.
+- The check command says everything passed when the word search was skipped.
+- Read twice, so they need a comment: why `build.rs` names itself, the unused parse in `src/main.rs`, the mark before each commit and the joined merge parts in `scripts/private_words.py`, and the condition in `check.yml`.
+
+Left as they are:
+- An import that renames a crate gets past the boundary test, because it reads text.
+- The word search misses a word that is staged but already gone from the file (it's found once committed), other spellings of accented letters (no word on the list has any), and compressed files.
+- The check command needs a Git checkout, and `gate` prints no message when its output can't be written.
+- `todo!` and `unreachable!` pass the linter, since CR4 names only `panic!`.
 
 ## References
 - `AGENTS.md` should cover: what the project is, where the plans are, the check command, `main` as the integration branch, branch names (`feature/`, `fix/`, `chore/`, `docs/`), plain commit subjects in sentence case without plan IDs or attribution, signed commits, no-ff merges, the code rules and the reading part of a review (CR1 to CR7), what needs the user's yes (D4), and that `.agents/local.md` is private.
