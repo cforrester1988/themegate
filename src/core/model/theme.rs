@@ -8,6 +8,12 @@ use crate::core::model::meanings::find_meanings;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
 use crate::core::model::settings::Settings;
+use crate::core::model::typing::context::Context;
+#[cfg(test)]
+use crate::core::model::typing::test_themes::reference_objects;
+use crate::core::model::typing::theme_types::ThemeTypes;
+use crate::core::model::typing::theme_types::find_placed_reads;
+use crate::core::objects::list::ObjectList;
 #[cfg(test)]
 use crate::core::project::files::liquid_path;
 use crate::core::project::files::list_liquid_files;
@@ -27,10 +33,12 @@ const SETTINGS_SCHEMA: &str = "config/settings_schema.json";
 pub struct ThemeModel {
     pub settings: Settings,
     pub setting_reads: Vec<SettingRead>,
+    /// Nothing when no check that uses types is on, or Shopify's object list is missing.
+    pub types: Option<ThemeTypes>,
     /// By path, where the comments in a file silence a check.
     silenced: HashMap<String, Vec<SilencedRange>>,
     pub broken_schemas: Vec<BrokenSchema>,
-    /// Code that Shopify's parser can't read, so it can leave settings reads unchecked,
+    /// Code that Shopify's parser can't read, so it can leave reads unchecked,
     /// and that no finding mentions.
     pub unread_code: Vec<Place>,
 }
@@ -53,14 +61,16 @@ impl ThemeModel {
 /// Fails when a Liquid file can't be read, because any file can change what the
 /// others mean: it can render them and pass its own values.
 ///
-/// `reported_files` are those whose syntax error is among the findings already.
+/// `reported_files` are those whose syntax error is among the findings already. Types are
+/// only worked out when there are `objects`, because it takes time.
 pub fn read_theme(
     theme_root: &Path,
     reported_files: &HashSet<String>,
+    objects: Option<ObjectList>,
 ) -> Result<ThemeModel, Problem> {
     let files = read_liquid_files(theme_root)?;
     let theme_settings = read_settings_schema(theme_root);
-    Ok(build_model(files, theme_settings, reported_files))
+    Ok(build_model(files, theme_settings, reported_files, objects))
 }
 
 pub fn read_liquid_files(theme_root: &Path) -> Result<Vec<LiquidFile>, Problem> {
@@ -78,6 +88,7 @@ fn build_model(
     files: Vec<LiquidFile>,
     theme_settings: Result<Vec<Setting>, String>,
     reported_files: &HashSet<String>,
+    objects: Option<ObjectList>,
 ) -> ThemeModel {
     let mut broken_schemas = Vec::new();
     if let Err(reason) = &theme_settings {
@@ -90,9 +101,21 @@ fn build_model(
 
     let settings = Settings::new(theme_settings.ok(), &files);
     let mut setting_reads = Vec::new();
+    let mut types = objects.map(|objects| ThemeTypes {
+        objects,
+        reads: Vec::new(),
+    });
     let mut unread_code = Vec::new();
     for (file, meanings) in files.iter().zip(find_meanings(&files)) {
         setting_reads.extend(find_setting_reads(file, &meanings, &settings));
+        if let Some(types) = &mut types {
+            types.reads.extend(find_placed_reads(&Context {
+                file,
+                meanings: &meanings,
+                settings: &settings,
+                objects: &types.objects,
+            }));
+        }
         // Such a finding already says that the file needs a look.
         let error_is_reported =
             file.syntax_error.is_some() && reported_files.contains(&file.source.path);
@@ -112,6 +135,7 @@ fn build_model(
     ThemeModel {
         settings,
         setting_reads,
+        types,
         silenced: silenced.collect(),
         broken_schemas,
         unread_code,
@@ -138,7 +162,19 @@ fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
 #[cfg(test)]
 pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
     let (files, theme_settings) = files_of(texts);
-    build_model(files, theme_settings, &HashSet::new())
+    build_model(files, theme_settings, &HashSet::new(), None)
+}
+
+/// The same with the types of all names.
+#[cfg(test)]
+pub fn typed_theme_of(texts: &[(&str, &str)]) -> ThemeModel {
+    let (files, theme_settings) = files_of(texts);
+    build_model(
+        files,
+        theme_settings,
+        &HashSet::new(),
+        Some(reference_objects()),
+    )
 }
 
 /// The same files before the model is made from them.

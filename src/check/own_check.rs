@@ -11,6 +11,10 @@ pub struct OwnCheck {
     pub name: &'static str,
     /// Unless the config says otherwise.
     pub severity: Severity,
+    /// Whether it runs without a block of its own in the config.
+    pub is_on_by_default: bool,
+    /// Whether it needs `types` in the model, which takes time to work out.
+    pub uses_types: bool,
     /// What it looks at, in the plural, for the summary.
     pub looks_at: &'static str,
     /// Returns every place it looked at. Ignored files, silencing comments and

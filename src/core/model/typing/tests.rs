@@ -3,7 +3,11 @@
 use std::thread;
 
 use crate::core::model::setting_reads::Undecided;
+use crate::core::model::theme::read_liquid_files;
+use crate::core::model::theme::read_settings_schema;
 use crate::core::model::typing::test_themes::reads_in;
+use crate::core::model::typing::test_themes::reads_of_files;
+use crate::core::model::typing::test_themes::reference_folder;
 use crate::core::model::typing::test_themes::reference_objects;
 use crate::core::model::typing::test_themes::types_in;
 use crate::core::objects::list::Property;
@@ -441,4 +445,27 @@ fn too_many_loops_in_each_other_make_names_unknown() {
             (&many, vec![Type::Unknown(Reason::TooManyRounds)]),
         ],
     );
+}
+
+/// Far below this, something is broken. It counts settings too.
+#[test]
+fn most_reads_in_the_reference_themes_are_decided() {
+    let objects = reference_objects();
+    for theme in ["horizon", "dawn"] {
+        let folder = reference_folder().join(theme);
+        let files = read_liquid_files(&folder).ok().unwrap();
+        let settings = read_settings_schema(&folder);
+        let (mut decided, mut total) = (0, 0);
+        for read in reads_of_files(&files, settings, &objects).concat() {
+            let is_unknown = matches!(read.property, Property::Unknown(_));
+            // An item of a list isn't a property, and nothing has none to read.
+            let is_property = !read.key.is_number && read.owner != Type::Nothing;
+            if is_property && (is_unknown || read.key.name.is_some()) {
+                total += 1;
+                decided += usize::from(!is_unknown);
+            }
+        }
+        let percent = decided * 100 / total;
+        assert!(percent >= 60, "{theme}: {percent}% of {total} reads");
+    }
 }

@@ -14,6 +14,8 @@ use crate::core::report::Severity;
 pub const CHECK: OwnCheck = OwnCheck {
     name: "UndefinedSetting",
     severity: Severity::Error,
+    is_on_by_default: true,
+    uses_types: false,
     looks_at: "settings reads",
     run,
 };

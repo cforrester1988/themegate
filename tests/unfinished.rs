@@ -184,6 +184,44 @@ fn a_damaged_list_counts_as_none() {
     }
 }
 
+/// Without the list, or with one in another form, nothing is known about any property.
+#[test]
+fn a_check_that_needs_the_list_does_not_run_without_it() {
+    let files = [
+        (".theme-check.yml", "UnknownProperty:\n  enabled: true\n"),
+        (
+            "templates/page.liquid",
+            "{{ product.titel }}{{ settings.missing }}",
+        ),
+    ];
+    let theme = theme("needs-list", &files);
+    let other_form = r#"[{ "name": "product", "properties": "title" }]"#;
+    let changed = folder("needs-list-changed", &[]);
+    copy_list(&downloaded_list(), &changed);
+    fs::write(changed.join("data/objects.json"), other_form).unwrap();
+
+    for list in [changed.join("missing"), changed] {
+        let home = folder("needs-list-home", &[]);
+        let run = check_with_list(&home, &list, &theme);
+        let (problem, checks) = problem_and_checks(&run);
+        assert_eq!(problem["code"], "no-object-list");
+        assert!(checks.contains(&"UndefinedSetting".to_string()));
+        assert!(!run.stdout.contains("UnknownProperty"), "{}", run.stdout);
+    }
+}
+
+fn copy_list(from: &Path, to: &Path) {
+    for part in ["data", "schemas"] {
+        fs::create_dir_all(to.join(part)).unwrap();
+        for entry in fs::read_dir(from.join(part)).unwrap() {
+            let file = entry.unwrap().path();
+            if file.is_file() {
+                fs::copy(&file, to.join(part).join(file.file_name().unwrap())).unwrap();
+            }
+        }
+    }
+}
+
 /// Permissions exist only on these systems, and root may read everything.
 #[cfg(unix)]
 mod unreadable {

@@ -6,16 +6,16 @@
 //! before a place, while this follows the file from top to bottom.
 
 pub mod context;
-pub mod coverage;
 mod expression;
 mod first_type;
 pub mod follow;
 mod known_names;
 mod property;
+pub mod theme_types;
 
 #[cfg(test)]
 mod ported_tests;
 #[cfg(test)]
-mod test_themes;
+pub mod test_themes;
 #[cfg(test)]
 mod tests;

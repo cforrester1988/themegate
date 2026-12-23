@@ -5,6 +5,7 @@ mod common;
 
 use common::gate_check;
 use common::small_themes::{folder, theme};
+use serde_json::Value;
 
 /// Two mistakes in one line: one for our check and one for a rule of Shopify's.
 const BOTH: &str = "{{ settings.missing | no_such_filter }}";
@@ -42,7 +43,7 @@ snippets/a.liquid:1:16: error[UndefinedSetting]: The theme setting `title` isn't
   = help: Did you mean `title_size`?
 ";
     assert!(run.stdout.contains(finding), "{}", run.stdout);
-    let summary = "\nUndefinedSetting, settings reads: 1 checked, 1 not checked\n";
+    let summary = "\nUndefinedSetting, settings reads: 1 checked, 1 not checked (50% checked)\n";
     assert!(run.stdout.ends_with(summary), "{}", run.stdout);
     assert_eq!(run.code, Some(1));
 }
@@ -380,5 +381,62 @@ fn a_tag_that_shopify_reports_nothing_about_is_named_beside_the_count() {
         let run = gate_check("own-noticed", &theme("own-noticed", &files), &[]);
         assert!(run.stdout.contains("0 checked"), "{}", run.stdout);
         assert!(!run.stdout.contains(naming), "{}", run.stdout);
+    }
+}
+
+/// `UndefinedSetting` and Shopify's rules say the rest.
+#[test]
+fn a_property_that_does_not_exist_is_reported_once() {
+    let page = "\
+{{ product.titel }}
+{{ prodct.title }}{{ settings.missing }}
+{{ product.title | no_such_filter }}
+{% # theme-check-disable-next-line UnknownProperty %}
+{{ product.titel }}
+";
+    let files = [
+        (".theme-check.yml", "UnknownProperty:\n  enabled: true\n"),
+        ("templates/page.liquid", page),
+    ];
+    let folder = theme("own-property", &files);
+    let run = gate_check("own-property", &folder, &[]);
+    let finding = "\
+templates/page.liquid:1:12: warning[UnknownProperty]: The property `titel` doesn't exist on the object `product`.
+  |
+1 | {{ product.titel }}
+  |            ^^^^^
+  |
+  = help: Did you mean `title`?
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    assert_eq!(places(&run.stdout, "UnknownProperty").len(), 1);
+    assert_eq!(places(&run.stdout, "UndefinedObject").len(), 1);
+    assert_eq!(places(&run.stdout, "UndefinedSetting").len(), 1);
+    assert_eq!(places(&run.stdout, "UnknownFilter").len(), 1);
+}
+
+#[test]
+fn how_much_was_checked_is_shown_only_when_the_check_is_on() {
+    let page = "{{ product.title }}{{ product.titel }}{{ card.title }}";
+    for (setting, is_on) in [("enabled: true", true), ("enabled: false", false)] {
+        let config = format!("UnknownProperty:\n  {setting}\n");
+        let files = [
+            (".theme-check.yml", config.as_str()),
+            ("templates/page.liquid", page),
+            ("snippets/a.liquid", "{{ card.title }}"),
+        ];
+        let folder = theme("own-share", &files);
+
+        let text = gate_check("own-share", &folder, &[]).stdout;
+        let share = "\nUnknownProperty, property reads: 2 checked, 2 not checked (50% checked)\n";
+        assert_eq!(text.contains(share), is_on, "{text}");
+        assert_eq!(text.contains("UnknownProperty"), is_on, "{text}");
+
+        let json = gate_check("own-share", &folder, &["--format", "json"]).stdout;
+        let json: Value = serde_json::from_str(&json).unwrap();
+        let coverage = &json["unchecked"]["UnknownProperty"];
+        let expected = is_on.then_some(2);
+        assert_eq!(coverage["checked"].as_u64(), expected, "{json}");
+        assert_eq!(coverage["count"].as_u64(), expected, "{json}");
     }
 }

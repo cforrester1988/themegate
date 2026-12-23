@@ -31,7 +31,7 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `shopifyChecksVerified` | Always `false`, see [below](#what-finished-doesnt-promise) |
 | `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. It's also `false` when the run stopped before it read the config, as with `wrong-options` and `no-theme`. |
 | `findings` | See below |
-| `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
+| `unchecked` | For each check of gate's own: how many places it could decide (`checked`), how many it couldn't (`count`), how many of those for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
 | `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when that isn't known, because the run isn't finished or a file can't be parsed and hides them. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
@@ -67,6 +67,7 @@ A clean theme. One setting is read through a name in a variable, so it's counted
   "findings": [],
   "unchecked": {
     "UndefinedSetting": {
+      "checked": 0,
       "count": 1,
       "reasons": {
         "the setting's name is only known when the page is built": 1
@@ -136,6 +137,7 @@ A clean theme. One setting is read through a name in a variable, so it's counted
   ],
   "unchecked": {
     "UndefinedSetting": {
+      "checked": 1,
       "count": 0,
       "reasons": {},
       "unreadCode": []
@@ -193,6 +195,7 @@ A section with a mistake in its schema.
   ],
   "unchecked": {
     "UndefinedSetting": {
+      "checked": 0,
       "count": 0,
       "reasons": {},
       "unreadCode": []

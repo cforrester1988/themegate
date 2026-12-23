@@ -9,11 +9,13 @@ use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
 use crate::check::undefined_setting;
+use crate::check::unknown_property;
 use crate::core::crash::catch_crash;
 use crate::core::error::Error;
 use crate::core::model::theme::BrokenSchema;
 use crate::core::model::theme::ThemeModel;
 use crate::core::model::theme::read_theme;
+use crate::core::objects::list::ObjectList;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
 use crate::core::report::Source;
@@ -24,7 +26,7 @@ use crate::core::shopify::config::CheckSettings;
 use crate::core::shopify::config::ThemeConfig;
 
 /// Every check of our own. A new one also goes in the list in `scripts/parity.py`.
-const OWN_CHECKS: [OwnCheck; 1] = [undefined_setting::CHECK];
+const OWN_CHECKS: [OwnCheck; 2] = [undefined_setting::CHECK, unknown_property::CHECK];
 
 /// What our checks found together.
 #[derive(Default)]
@@ -36,28 +38,42 @@ pub struct OwnResults {
 }
 
 /// An error means that the config can't be used. `reported_files` are those whose
-/// syntax error is among the findings already.
+/// syntax error is among the findings already. `object_list` is the folder with Shopify's
+/// list. Without one, the checks that need it don't run.
 pub fn run(
     theme_root: &Path,
     config: &ThemeConfig,
     reported_files: &HashSet<String>,
+    object_list: Option<&Path>,
 ) -> Result<OwnResults, Error> {
-    let checks = enabled_checks(&OWN_CHECKS, config)?;
-    if checks.is_empty() {
-        return Ok(OwnResults::default());
+    let mut checks = enabled_checks(&OWN_CHECKS, config)?;
+    let mut problems = Vec::new();
+    let mut objects = None;
+    if let Some(folder) = object_list
+        && checks.iter().any(|(check, _)| check.uses_types)
+    {
+        match ObjectList::read(folder) {
+            Ok(list) => objects = Some(list),
+            Err(reason) => problems.push(Problem::new(ProblemCode::NoObjectList, reason)),
+        }
     }
-    let problem = match catch_crash(|| read_theme(theme_root, reported_files)) {
-        Ok(Ok(theme)) => return Ok(run_on(&theme, &checks)),
-        Ok(Err(problem)) => problem,
-        Err(message) => Problem::new(
-            ProblemCode::Crashed,
-            format!("gate crashed while reading the theme. Its message: {message}"),
-        ),
-    };
-    Ok(OwnResults {
-        problems: vec![problem],
-        ..OwnResults::default()
-    })
+    if objects.is_none() {
+        checks.retain(|(check, _)| !check.uses_types);
+    }
+
+    let mut results = OwnResults::default();
+    if !checks.is_empty() {
+        match catch_crash(|| read_theme(theme_root, reported_files, objects)) {
+            Ok(Ok(theme)) => results = run_on(&theme, &checks),
+            Ok(Err(problem)) => problems.push(problem),
+            Err(message) => problems.push(Problem::new(
+                ProblemCode::Crashed,
+                format!("gate crashed while reading the theme. Its message: {message}"),
+            )),
+        }
+    }
+    results.problems.extend(problems);
+    Ok(results)
 }
 
 fn enabled_checks(
@@ -66,7 +82,7 @@ fn enabled_checks(
 ) -> Result<Vec<(OwnCheck, CheckSettings)>, Error> {
     let mut enabled = Vec::new();
     for check in checks {
-        let settings = config.check_settings(check.name)?;
+        let settings = config.check_settings(check.name, check.is_on_by_default)?;
         if settings.enabled {
             enabled.push((*check, settings));
         }

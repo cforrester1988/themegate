@@ -1,6 +1,6 @@
 //! Finds the name that someone probably meant.
 
-use strsim::levenshtein;
+use strsim::osa_distance;
 
 /// The closest of `names`, if it can be a typing mistake or if one of the two
 /// names begins with the other, as after `size` was split into `size_mobile`
@@ -11,8 +11,8 @@ pub fn similar_name(name: &str, names: &[&str]) -> Option<String> {
     let allowed_mistakes = (name.chars().count() / 4).min(2);
     let mut candidates = Vec::new();
     for other in names {
-        // How many letters have to be added, removed or replaced.
-        let distance = levenshtein(name, other);
+        // How many letters have to be added, removed, replaced or swapped with the next.
+        let distance = osa_distance(name, other);
         if distance <= allowed_mistakes || other.starts_with(name) || name.starts_with(other) {
             candidates.push((distance, *other));
         }
@@ -38,7 +38,7 @@ mod tests {
             ("button_text_case", Some("button_text_case_primary")),
             ("heading_size", Some("heading")),
             ("heding", Some("heading")),
-            ("haeding", None),
+            ("haeding", Some("heading")),
             ("map", None),
             ("social_link", None),
         ] {

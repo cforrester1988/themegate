@@ -70,6 +70,13 @@ impl ObjectList {
         self.objects.contains_key(object)
     }
 
+    pub fn property_names(&self, object: &str) -> Vec<&str> {
+        match self.objects.get(object) {
+            Some(object) => object.properties.keys().map(String::as_str).collect(),
+            None => Vec::new(),
+        }
+    }
+
     pub fn property(&self, object: &str, property: &str) -> Property {
         let known = self.objects.get(object);
         if let Some(known) = known

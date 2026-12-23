@@ -104,6 +104,9 @@ fn format_coverage(coverage: &Coverage) -> String {
     } = coverage;
     let unchecked: usize = unchecked.values().sum();
     let mut text = format!("{check}, {looks_at}: {checked} checked, {unchecked} not checked");
+    if let Some(percent) = (checked * 100).checked_div(checked + unchecked) {
+        text.push_str(&format!(" ({percent}% checked)"));
+    }
     if let Some(first) = unread_code.first() {
         text.push_str(&format!(
             "\nShopify's parser can't read this, which can leave {looks_at} unchecked: {}",
