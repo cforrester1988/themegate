@@ -25,7 +25,7 @@ Find out whether the tool earns its place in daily theme work, before anyone els
 
 ## Out of scope
 - Adding the tool to the private theme's own checks, hooks or CI. If the user wants that, it's a plan in that repository.
-- Checks from stage 2, unless the user turns them on. Their findings are logged separately.
+- Checks from later stages, unless the user turns them on. Their findings are logged separately.
 
 ## Decisions
 D5, D20 from the decisions log.

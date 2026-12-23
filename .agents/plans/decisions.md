@@ -41,5 +41,6 @@ None.
 | D29 Gate never fetches definitions | It only reads files that Shopify's own CLI has saved, or that an app wrote. The user runs the CLI. | Gate never handles access to a store. The price is an extra command when definitions change. | User |
 | D30 One committed file | Definitions are kept in our own versioned format, which imports Shopify's. | Shopify's file leaves out metaobjects, choices and reference targets, and Git ignores it. | Planning |
 | D31 Shopify's Ruby engine renders | Rendering uses Shopify's own `liquid` gem, on Ruby in WebAssembly. No engine kept by a single author, such as `lsf-liquid`. | A project with one maintainer may be a hobby and can stop. The gem is the engine Shopify wrote, and scored 98.9% on its published tests. The price is about a second to start and a 36 MB file. | User, the engine; planning, WebAssembly |
+| D32 Rendering comes early | Local rendering is built right after the check for object properties, before the first public release. | It's for catching small mistakes while a theme is being developed. The price is a later release. | User |
 
 D19's count came from a rough text search, not from this project's parser.

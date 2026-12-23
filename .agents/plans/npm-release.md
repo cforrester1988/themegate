@@ -32,7 +32,7 @@ A theme developer runs `npm install --save-dev themegate` and has a working `gat
 
 ## Out of scope
 - Windows, crates.io, Homebrew, signed downloads for macOS and Windows, a website, and an editor extension.
-- Announcing it. After the release, the user shows it to about five theme developers, which is the gate before stage 6.
+- Announcing it. After the release, the user shows it to about five theme developers.
 
 ## Decisions
 D2, D4, D7, D16, D17, D18 from the decisions log.

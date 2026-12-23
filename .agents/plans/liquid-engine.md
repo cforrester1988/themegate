@@ -39,7 +39,6 @@ D31 from the decisions log.
 None.
 
 ## Boundaries
-- Starts only after the gate before stage 6, or earlier if the user moves it.
 - If it's run by starting Node, the source rule against starting programs gets one exception, for one file, with its reason.
 - `gate check` must not load the engine or get slower because of it.
 

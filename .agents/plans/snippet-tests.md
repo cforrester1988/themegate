@@ -45,7 +45,7 @@ A developer writes down what a snippet gets and approves what it prints, and `ga
 None.
 
 ## Boundaries
-Starts only after the gate before stage 6, or earlier if the user moves it, and once the engine runs. Horizon's cases stay in the ignored folder because of its licence; committed cases use the small themes of this project.
+Starts once the engine runs. Horizon's cases stay in the ignored folder because of its licence; committed cases use the small themes of this project.
 
 ## Checks
 - The project's check command, the engine's scoring job and the reference-theme test pass.
