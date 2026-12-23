@@ -29,7 +29,7 @@ pub fn format(report: &Report, colour: bool) -> String {
         text.push_str(&format_coverage(coverage));
         text.push('\n');
     }
-    if !report.problems.is_empty() {
+    if !report.is_finished() {
         text.push_str("This run isn't finished, so there can be more to find.\n");
     }
     text
@@ -82,9 +82,7 @@ fn format_coverage(coverage: &Coverage) -> String {
     } = coverage;
     let unchecked: usize = unchecked.values().sum();
     let mut text = format!("{check}, {looks_at}: {checked} checked, {unchecked} not checked");
-    if unchecked > 0
-        && let Some(first) = unnoticed_code.first()
-    {
+    if let Some(first) = unnoticed_code.first() {
         text.push_str(&format!(
             "\nShopify's parser can't read this, which can leave {looks_at} unchecked: {}",
             format_code(first)

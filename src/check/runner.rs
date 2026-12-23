@@ -15,6 +15,10 @@ use crate::core::model::theme::ThemeModel;
 use crate::core::model::theme::read_theme;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
+use crate::core::report::Source;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
+use crate::core::report::problem::add_problem;
 use crate::core::shopify::config::CheckSettings;
 use crate::core::shopify::config::ThemeConfig;
 
@@ -27,7 +31,7 @@ pub struct OwnResults {
     pub findings: Vec<Finding>,
     pub coverage: Vec<Coverage>,
     /// Why some of the checking couldn't be done.
-    pub problems: Vec<String>,
+    pub problems: Vec<Problem>,
 }
 
 /// An error means that the config can't be used.
@@ -38,8 +42,11 @@ pub fn run(theme_root: &Path, config: &ThemeConfig) -> Result<OwnResults, Error>
     }
     let problem = match catch_crash(|| read_theme(theme_root)) {
         Ok(Ok(theme)) => return Ok(run_on(&theme, &checks)),
-        Ok(Err(error)) => format!("gate's own checks didn't run: {error}"),
-        Err(message) => format!("gate crashed while reading the theme. Its message: {message}"),
+        Ok(Err(problem)) => problem,
+        Err(message) => Problem::new(
+            ProblemCode::Crashed,
+            format!("gate crashed while reading the theme. Its message: {message}"),
+        ),
     };
     Ok(OwnResults {
         problems: vec![problem],
@@ -66,9 +73,9 @@ fn run_on(theme: &ThemeModel, checks: &[(OwnCheck, CheckSettings)]) -> OwnResult
     for (check, settings) in checks {
         match catch_crash(|| (check.run)(theme)) {
             Ok(looked) => results.add(check, settings, looked, theme),
-            Err(message) => results.problems.push(format!(
-                "The check {} crashed. Its message: {message}",
-                check.name
+            Err(message) => results.problems.push(Problem::new(
+                ProblemCode::Crashed,
+                format!("The check {} crashed. Its message: {message}", check.name),
             )),
         }
     }
@@ -99,6 +106,7 @@ impl OwnResults {
                     if !theme.is_silenced(check.name, &place) {
                         self.findings.push(Finding {
                             check: check.name.to_string(),
+                            source: Source::Gate,
                             severity: settings.severity.unwrap_or(check.severity),
                             message,
                             hint,
@@ -108,27 +116,36 @@ impl OwnResults {
                 }
             }
         }
+        let unnoticed_code = if unchecked.is_empty() {
+            Vec::new()
+        } else {
+            theme.unnoticed_code.clone()
+        };
         self.coverage.push(Coverage {
             check: check.name.to_string(),
             looks_at: check.looks_at.to_string(),
             checked,
             unchecked,
-            unnoticed_code: theme.unnoticed_code.clone(),
+            unnoticed_code,
         });
 
         for schema in &theme.broken_schemas {
             let is_needed = !schema.is_for_one_file || !settings.ignored.contains(&schema.path);
-            let problem = describe(schema);
-            if is_needed && !self.problems.contains(&problem) {
-                self.problems.push(problem);
+            if is_needed {
+                add_problem(&mut self.problems, describe(schema));
             }
         }
     }
 }
 
-fn describe(schema: &BrokenSchema) -> String {
+fn describe(schema: &BrokenSchema) -> Problem {
     let BrokenSchema { path, reason, .. } = schema;
-    format!("The settings in {path} can't be read, so what uses them wasn't checked: {reason}")
+    let message =
+        format!("The settings in {path} can't be read, so what uses them wasn't checked: {reason}");
+    Problem {
+        path: Some(path.clone()),
+        ..Problem::new(ProblemCode::UnreadableSchema, message)
+    }
 }
 
 #[cfg(test)]
@@ -142,10 +159,15 @@ mod tests {
     use super::run_on;
     use crate::check::undefined_setting;
     use crate::core::model::theme::theme_of;
+    use crate::core::report::Format;
+    use crate::core::report::Report;
+    use crate::core::report::Severity;
+    use crate::core::report::problem::Problem;
+    use crate::core::report::problem::ProblemCode;
     use crate::core::shopify::config::ThemeConfig;
 
     #[test]
-    fn a_check_that_crashes_is_a_problem_and_the_others_go_on() {
+    fn a_check_that_crashes_is_named_and_the_others_go_on() {
         let crashing = OwnCheck {
             name: "Crashing",
             run: |_| panic!("forced"),
@@ -164,10 +186,20 @@ mod tests {
         let checks = [crashing, undefined_setting::CHECK];
         let results = run_on(&theme, &enabled_checks(&checks, &config).unwrap());
 
+        let message = "The check Crashing crashed. Its message: forced";
         assert_eq!(
             results.problems,
-            ["The check Crashing crashed. Its message: forced"]
+            [Problem::new(ProblemCode::Crashed, message)]
         );
-        assert_eq!(results.findings.len(), 1);
+        let report = Report {
+            findings: results.findings,
+            problems: results.problems,
+            ..Report::default()
+        };
+        assert_eq!(report.exit_code(Severity::Error), 2);
+        let output: Value = serde_json::from_str(&report.format(Format::Json)).unwrap();
+        assert_eq!(output["finished"], false);
+        assert_eq!(output["problems"][0]["message"], message);
+        assert_eq!(output["findings"][0]["check"], "UndefinedSetting");
     }
 }

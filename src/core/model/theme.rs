@@ -1,11 +1,8 @@
 //! What our checks know about a theme, put together from all of its files.
 
 use std::collections::HashMap;
-use std::fs;
-use std::io;
 use std::path::Path;
 
-use crate::core::error::Error;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
@@ -13,7 +10,9 @@ use crate::core::model::settings::Settings;
 #[cfg(test)]
 use crate::core::project::files::liquid_path;
 use crate::core::project::files::list_liquid_files;
+use crate::core::project::files::read_text;
 use crate::core::report::Place;
+use crate::core::report::problem::Problem;
 use crate::core::shopify::liquid_file::LiquidFile;
 use crate::core::shopify::liquid_file::read_liquid_file;
 use crate::core::shopify::schema::Schema;
@@ -51,11 +50,11 @@ impl ThemeModel {
 
 /// Fails when a Liquid file can't be read, because any file can change what the
 /// others mean: it can render them and pass its own values.
-pub fn read_theme(theme_root: &Path) -> Result<ThemeModel, Error> {
+pub fn read_theme(theme_root: &Path) -> Result<ThemeModel, Problem> {
     let mut files = Vec::new();
     for file in list_liquid_files(theme_root)? {
         let text = read_text(theme_root, &file.path)
-            .map_err(|reason| Error::new(format!("{} can't be read: {reason}", file.path)))?;
+            .map_err(|reason| Problem::unreadable(&file.path, &reason))?;
         files.push(read_liquid_file(file, text));
     }
 
@@ -97,15 +96,6 @@ fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, Stri
 fn read_settings_schema(theme_root: &Path) -> Result<Vec<Setting>, String> {
     let text = read_text(theme_root, SETTINGS_SCHEMA)?;
     read_theme_settings(&SourceText::new(SETTINGS_SCHEMA, text))
-}
-
-/// Replaces broken characters, as Shopify's library does.
-fn read_text(theme_root: &Path, path: &str) -> Result<String, String> {
-    let bytes = fs::read(theme_root.join(path)).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => "the file is missing".to_string(),
-        _ => error.to_string(),
-    })?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
