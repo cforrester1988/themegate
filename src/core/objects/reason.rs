@@ -1,11 +1,12 @@
 //! Why the type of something isn't known.
 
-use crate::core::model::setting_reads::Undecided;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     /// Nothing gives the name a value, as far as gate can see.
     Undeclared,
+    /// Shopify gives the name to other files, or inside a tag, such as `forloop`. A snippet
+    /// may still see it.
+    NotInThisFile,
     /// The file gets the value from one that renders it, and its `{% doc %}` doesn't
     /// say what it is.
     FromOtherFile,
@@ -30,14 +31,17 @@ pub enum Reason {
     NotAList,
     /// Shopify doesn't say what a setting of this type holds.
     SettingType,
-    /// It isn't known which setting is read.
-    Setting(Undecided),
+    /// It isn't known which setting is read, for the reason in this text.
+    Setting(&'static str),
+    /// Loops in loops that would take too long to follow.
+    TooManyRounds,
 }
 
 impl Reason {
     pub fn text(self) -> &'static str {
         match self {
             Reason::Undeclared => "nothing gives the name a value",
+            Reason::NotInThisFile => "Shopify gives the name only to some files and tags",
             Reason::FromOtherFile => "the value comes from the file that renders this one",
             Reason::ParameterType => "the `{% doc %}` doesn't say what the parameter holds",
             Reason::UnreadCode => "code that can't be read may set the name",
@@ -50,7 +54,8 @@ impl Reason {
             Reason::AfterMissingProperty => "the property before it doesn't exist",
             Reason::NotAList => "it comes from a loop over something that isn't a list",
             Reason::SettingType => "Shopify doesn't say what this type of setting holds",
-            Reason::Setting(reason) => reason.text(),
+            Reason::Setting(text) => text,
+            Reason::TooManyRounds => "the file has too many loops inside each other",
         }
     }
 }

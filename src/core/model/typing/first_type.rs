@@ -4,8 +4,8 @@
 //! `themeBlockVariableTypes` and `inferLiquidDocParamType`.
 
 use crate::core::model::typing::context::Context;
-use crate::core::model::typing::property::type_of_setting;
-use crate::core::objects::list::written_type;
+use crate::core::model::typing::property::property_of_settings;
+use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::SettingsOf;
 use crate::core::objects::types::Type;
@@ -30,6 +30,9 @@ const CHECKOUT_VARIABLES: [&str; 13] = [
     "tracking_code",
 ];
 
+const SECTION_VARIABLES: [&str; 4] = ["section", "predictive_search", "recommendations", "comment"];
+const BLOCK_VARIABLES: [&str; 4] = ["app", "section", "recommendations", "block"];
+
 pub fn first_type(name: &str, context: &Context) -> Type {
     if context.file.kind == FileKind::Block
         && let Some(block_variable) = block_variable(name, context)
@@ -51,7 +54,25 @@ pub fn first_type(name: &str, context: &Context) -> Type {
     } else {
         context.objects.variable_in_every_file(name)
     };
-    from_shopify.unwrap_or(Type::Unknown(Reason::Undeclared))
+    let without_value = if is_known_elsewhere(name) {
+        Reason::NotInThisFile
+    } else {
+        Reason::Undeclared
+    };
+    from_shopify.unwrap_or(Type::Unknown(without_value))
+}
+
+/// Whether Shopify gives the name to other files, or to the content of a tag.
+fn is_known_elsewhere(name: &str) -> bool {
+    let in_a_tag = ["form", "forloop", "paginate", "tablerowloop"];
+    [
+        &SECTION_VARIABLES[..],
+        &BLOCK_VARIABLES,
+        &CHECKOUT_VARIABLES,
+        &in_a_tag,
+    ]
+    .iter()
+    .any(|names| names.contains(&name))
 }
 
 /// A theme block's settings are also variables in its file, and so is `content`, the
@@ -60,10 +81,11 @@ fn block_variable(name: &str, context: &Context) -> Option<Type> {
     if name == "content" {
         return Some(Type::Text);
     }
-    match type_of_setting(name, SettingsOf::Block, context) {
-        Ok(setting) => setting,
+    match property_of_settings(SettingsOf::Block, name, context) {
+        Property::Exists(setting) => Some(setting),
+        Property::Missing => None,
         // Any name can be a setting when the schema can't be read.
-        Err(reason) => Some(Type::Unknown(Reason::Setting(reason))),
+        Property::Unknown(reason) => Some(Type::Unknown(reason)),
     }
 }
 
@@ -77,15 +99,24 @@ fn parameter_type(written: Option<&TypeName>, context: &Context) -> Type {
         if !is_basic && !context.objects.has(name) {
             return Type::Unknown(Reason::ParameterType);
         }
+        // It's one from another file, not the section or block of this one, so nothing is
+        // known about its settings.
+        if matches!(name.as_str(), "section" | "block") {
+            let from_other_file = Type::Unknown(Reason::FromOtherFile);
+            return match written {
+                TypeName::ListOf(_) => Type::list_of(from_other_file),
+                _ => from_other_file,
+            };
+        }
     }
-    written_type(written)
+    Type::from_written(written)
 }
 
 /// The variables that only some kinds of files have.
 fn variables_of(context: &Context) -> &'static [&'static str] {
     match context.file.kind {
-        FileKind::Section => &["section", "predictive_search", "recommendations", "comment"],
-        FileKind::Block => &["app", "section", "recommendations", "block"],
+        FileKind::Section => &SECTION_VARIABLES,
+        FileKind::Block => &BLOCK_VARIABLES,
         // Shopify's code leaves out the last two, but a snippet can read those of the
         // section or block that renders it.
         FileKind::Snippet => &["app", "section", "block"],

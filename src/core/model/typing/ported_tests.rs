@@ -2,7 +2,8 @@
 //! each test stands the title that it has there. 38 of the 44 are here.
 //!
 //! These have another result on purpose, and say why: "for %s settings", "uses the
-//! widened fallback type for %s" and "does not treat an enum as an array". The tests of
+//! widened fallback type for %s", "does not treat an enum as an array" and "should support
+//! path-contextual variable types", but only for `locale`. The tests of
 //! texts that are written out in a `{% doc %}` expect a text: no check needs to know
 //! which texts are allowed.
 //!
@@ -449,7 +450,7 @@ fn some_variables_exist_only_in_some_files() {
         };
         assert_eq!(types(path, &code), [expected], "{name} in {path}");
         let elsewhere = types("layout/theme.liquid", &code);
-        assert_eq!(elsewhere, [unknown(Reason::Undeclared)], "{name}");
+        assert_eq!(elsewhere, [unknown(Reason::NotInThisFile)], "{name}");
     }
 }
 

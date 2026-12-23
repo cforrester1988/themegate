@@ -9,7 +9,6 @@ use crate::core::model::settings::Defined;
 use crate::core::model::settings::Scope;
 use crate::core::model::typing::context::Context;
 use crate::core::objects::list::Property;
-use crate::core::objects::list::written_type;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::SettingsOf;
 use crate::core::objects::types::Type;
@@ -73,11 +72,7 @@ fn named_property(owner: &Type, name: &str, context: &Context) -> Property {
         },
         Type::Number if name == "size" => Property::Exists(Type::Number),
         Type::Object(object) => property_of_object(object, name, context),
-        Type::Settings(settings_of) => match type_of_setting(name, *settings_of, context) {
-            Ok(Some(setting)) => Property::Exists(setting),
-            Ok(None) => Property::Missing,
-            Err(reason) => Property::Unknown(Reason::Setting(reason)),
-        },
+        Type::Settings(settings_of) => property_of_settings(*settings_of, name, context),
         _ => Property::Missing,
     }
 }
@@ -90,7 +85,7 @@ fn property_of_object(object: &str, name: &str, context: &Context) -> Property {
         // These are the blocks of a section in another file, not the one that `block`
         // stands for here.
         ("section", "blocks") if kind != FileKind::Section => {
-            let block = Type::Unknown(Reason::Setting(Undecided::OtherFile));
+            let block = Type::Unknown(Reason::Setting(Undecided::OtherFile.text()));
             Property::Exists(Type::list_of(block))
         }
         // What stands between `{% block %}` and `{% endblock %}`.
@@ -99,13 +94,8 @@ fn property_of_object(object: &str, name: &str, context: &Context) -> Property {
     }
 }
 
-/// The type of the setting with this ID, or nothing when it isn't defined. Fails when
-/// it can't be known which setting that is.
-pub fn type_of_setting(
-    id: &str,
-    settings_of: SettingsOf,
-    context: &Context,
-) -> Result<Option<Type>, Undecided> {
+/// What the setting with this ID holds.
+pub fn property_of_settings(settings_of: SettingsOf, id: &str, context: &Context) -> Property {
     let path = context.file.source.path.clone();
     let scope = match settings_of {
         SettingsOf::Theme => Scope::Theme,
@@ -113,24 +103,28 @@ pub fn type_of_setting(
         SettingsOf::Block if context.file.kind == FileKind::Section => Scope::BlocksOfSection(path),
         SettingsOf::Block => Scope::ThemeBlock(path),
     };
-    let found = context.settings.find(&scope, id)?;
+    let found = match context.settings.find(&scope, id) {
+        Ok(found) => found,
+        Err(reason) => return Property::Unknown(Reason::Setting(reason.text())),
+    };
     if found.is_empty() {
-        return Ok(None);
+        return Property::Missing;
     }
+    // In a section with a static block, that block isn't among those found. It can have a
+    // setting with the same ID and another type.
     if let Some(Defined::InPart(_, reason)) = context.settings.defined_in(&scope) {
-        // Another block can have a setting with the same ID and another type.
-        return Ok(Some(Type::Unknown(Reason::Setting(*reason))));
+        return Property::Exists(Type::Unknown(Reason::Setting(reason.text())));
     }
     let types = found
         .iter()
         .map(|setting| value_of_setting(&setting.type_name));
-    Ok(Some(Type::one_of(types.collect())))
+    Property::Exists(Type::one_of(types.collect()))
 }
 
 /// Shopify's `settingReturnType`.
 fn value_of_setting(setting_type: &str) -> Type {
     match type_name_of_setting(setting_type) {
-        Some(name) => written_type(&name),
+        Some(name) => Type::from_written(&name),
         None => Type::Unknown(Reason::SettingType),
     }
 }

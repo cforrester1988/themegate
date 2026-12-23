@@ -1,20 +1,14 @@
 //! Shopify's list of objects and filters, with our corrections, ready to look things up in.
-//!
-//! From Shopify's TypeSystem.ts at 2c67a54 (packages/theme-language-server-common/src of
-//! Shopify/theme-tools): `docsetEntryReturnType` and `globalVariables`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::Deserialize;
-use serde_json::Value;
-
 use crate::core::objects::corrections::Corrections;
+use crate::core::objects::entries::to_entries;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
 use crate::core::shopify::docset::Docset;
 use crate::core::shopify::docset::read_docset;
-use crate::core::shopify::type_names::TypeName;
 
 /// What these hold is defined in each store, so only a store's definitions can tell
 /// what's missing from them.
@@ -42,39 +36,12 @@ pub struct ObjectList {
     pub(super) filters: BTreeMap<String, Type>,
 }
 
-pub(super) struct Object {
+pub struct Object {
     pub(super) properties: BTreeMap<String, Type>,
     /// What a variable with the object's name holds. For `collections` that's a list.
-    variable: Type,
+    pub(super) variable: Type,
     /// Whether every file has that variable, though it can be empty on some pages.
-    is_in_every_file: bool,
-}
-
-/// An object, a property or a filter, as Shopify's files describe it.
-#[derive(Deserialize)]
-struct Entry {
-    name: String,
-    #[serde(default)]
-    properties: Vec<Entry>,
-    #[serde(default)]
-    return_type: Vec<ReturnType>,
-    access: Option<Access>,
-}
-
-#[derive(Deserialize)]
-struct ReturnType {
-    #[serde(rename = "type")]
-    name: String,
-    /// For a list, what its items are, such as `product` or `article | page`.
-    #[serde(default)]
-    array_value: String,
-}
-
-#[derive(Deserialize)]
-struct Access {
-    global: bool,
-    /// The templates on whose pages the variable has a value.
-    template: Vec<String>,
+    pub(super) is_in_every_file: bool,
 }
 
 impl ObjectList {
@@ -88,13 +55,13 @@ impl ObjectList {
     pub fn without_corrections(docset: Docset) -> Result<ObjectList, String> {
         let mut objects = BTreeMap::new();
         for entry in to_entries(docset.objects)? {
-            objects.insert(entry.name.clone(), to_object(entry));
+            objects.insert(entry.name.clone(), entry.into_object());
         }
         let filters = to_entries(docset.filters)?.into_iter();
         Ok(ObjectList {
             objects,
             filters: filters
-                .map(|filter| (filter.name, to_type(&filter.return_type)))
+                .map(|filter| (filter.name.clone(), filter.result()))
                 .collect(),
         })
     }
@@ -144,73 +111,6 @@ impl ObjectList {
         let result = self.filters.get(filter).cloned();
         result.unwrap_or(Type::Unknown(Reason::NoTypeInList))
     }
-}
-
-/// The type with this name in Shopify's list.
-pub fn named_type(name: &str) -> Type {
-    match name {
-        "string" => Type::Text,
-        "number" => Type::Number,
-        "boolean" => Type::Boolean,
-        "" | "untyped" => Type::Unknown(Reason::NoTypeInList),
-        _ => Type::object(name),
-    }
-}
-
-pub fn written_type(written: &TypeName) -> Type {
-    match written {
-        TypeName::FixedTexts => Type::Text,
-        TypeName::Single(name) => named_type(name),
-        TypeName::ListOf(name) => Type::list_of(named_type(name)),
-    }
-}
-
-fn to_entries(values: Vec<Value>) -> Result<Vec<Entry>, String> {
-    let entries: Result<Vec<Entry>, _> = values.into_iter().map(serde_json::from_value).collect();
-    entries.map_err(|error| format!("Shopify's object list isn't as gate expects: {error}"))
-}
-
-fn to_object(entry: Entry) -> Object {
-    let is_global = entry.access.as_ref().is_none_or(|access| access.global);
-    let has_template = entry
-        .access
-        .as_ref()
-        .is_some_and(|access| !access.template.is_empty());
-    let variable = if entry.return_type.is_empty() {
-        Type::Object(entry.name)
-    } else {
-        to_type(&entry.return_type)
-    };
-    let properties = entry.properties.into_iter();
-    Object {
-        properties: properties
-            .map(|property| (property.name, to_type(&property.return_type)))
-            .collect(),
-        variable: match variable {
-            // Such as `collections`, which holds all collections of the store.
-            Type::List(item) if is_global => Type::ListByHandle(item),
-            other => other,
-        },
-        is_in_every_file: is_global || has_template,
-    }
-}
-
-/// Shopify gives several types where the value can be any of them. For a text that's
-/// one entry for each text it can be.
-fn to_type(returned: &[ReturnType]) -> Type {
-    if returned.is_empty() {
-        return Type::Unknown(Reason::NoTypeInList);
-    }
-    let types = returned.iter().map(|one| {
-        if one.name == "array" {
-            let items = one.array_value.split('|');
-            let items = items.map(|item| named_type(item.trim()));
-            Type::list_of(Type::one_of(items.collect()))
-        } else {
-            named_type(&one.name)
-        }
-    });
-    Type::one_of(types.collect())
 }
 
 #[cfg(test)]

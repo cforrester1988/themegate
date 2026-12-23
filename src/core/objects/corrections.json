@@ -29,24 +29,28 @@
     {
       "object": "form_errors",
       "property": "messages",
+      "instead_of": "string[]",
       "type": "untyped",
       "proof": "https://shopify.dev/docs/api/liquid/objects/form_errors#form_errors-messages"
     },
     {
       "object": "form_errors",
       "property": "translated_fields",
+      "instead_of": "string[]",
       "type": "untyped",
       "proof": "https://shopify.dev/docs/api/liquid/objects/form_errors#form_errors-translated_fields"
     },
     {
       "object": "image",
       "property": "src",
+      "instead_of": "string",
       "type": "untyped",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/article-card.liquid#L55"
     },
     {
       "object": "product_option",
       "property": "selected_value",
+      "instead_of": "string",
       "type": "product_option_value",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/product-variant-picker.liquid#L70"
     }
@@ -54,32 +58,14 @@
   "wrong_filter_results": [
     {
       "filter": "color_darken",
+      "instead_of": "string",
       "type": "color",
-      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
-    },
-    {
-      "filter": "color_desaturate",
-      "type": "untyped",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_lighten",
+      "instead_of": "string",
       "type": "color",
-      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
-    },
-    {
-      "filter": "color_mix",
-      "type": "untyped",
-      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
-    },
-    {
-      "filter": "color_modify",
-      "type": "untyped",
-      "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
-    },
-    {
-      "filter": "color_saturate",
-      "type": "untyped",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     }
   ],

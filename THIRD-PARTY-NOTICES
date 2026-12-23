@@ -11,7 +11,7 @@ Ported in src/core/shopify/silencing.rs and src/core/shopify/ignored_files.rs
 theme-language-server-common, by Shopify
 https://github.com/Shopify/theme-tools at commit 2c67a54,
 packages/theme-language-server-common/src/TypeSystem.ts and TypeSystem.spec.ts
-Ported in src/core/model/typing and src/core/objects/list.rs
+Ported in src/core/model/typing and src/core/objects/entries.rs
 
 Both have this licence:
 

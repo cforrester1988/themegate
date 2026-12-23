@@ -1,6 +1,7 @@
 //! What kind of value something in Liquid is: a text, a product, a list of images.
 
 use crate::core::objects::reason::Reason;
+use crate::core::shopify::type_names::TypeName;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Type {
@@ -37,27 +38,61 @@ impl Type {
         Type::List(Box::new(item))
     }
 
-    /// The type of something that can be any of these.
+    /// The type with this name in Shopify's list.
+    pub fn from_name(name: &str) -> Type {
+        match name {
+            "string" => Type::Text,
+            "number" => Type::Number,
+            "boolean" => Type::Boolean,
+            "" | "untyped" => Type::Unknown(Reason::NoTypeInList),
+            _ => Type::object(name),
+        }
+    }
+
+    /// The type as it's written in a `{% doc %}`, such as `product[]`.
+    pub fn from_written(written: &TypeName) -> Type {
+        match written {
+            TypeName::FixedTexts => Type::Text,
+            TypeName::Single(name) => Type::from_name(name),
+            TypeName::ListOf(name) => Type::list_of(Type::from_name(name)),
+        }
+    }
+
+    /// The type of something that can be any of these. If one of them is unknown, so is
+    /// the result.
     ///
-    /// If one of them is unknown, so is the result. Nothing is left out, because any
-    /// value in Liquid can be missing: `product` is nothing on a page without a product.
+    /// Types without a value are left out, because any value in Liquid can be missing:
+    /// `product` is nothing on a page without a product.
     pub fn one_of(types: Vec<Type>) -> Type {
-        let mut possible = Vec::new();
-        let mut without_value = Type::Nothing;
+        let first = types.first().cloned().unwrap_or(Type::Nothing);
+        let mut with_value = Vec::new();
         for one_type in types {
             match one_type {
-                Type::Nothing => {}
-                Type::Unknown(Reason::Undeclared) => without_value = one_type,
-                Type::Unknown(_) => return one_type,
-                Type::OneOf(more) => add_new(&mut possible, more),
-                _ => add_new(&mut possible, vec![one_type]),
+                Type::OneOf(more) => with_value.extend(more),
+                _ if one_type.has_no_value() => {}
+                _ => with_value.push(one_type),
             }
         }
-        match possible.len() {
-            0 => without_value,
-            1 => possible.remove(0),
-            _ => Type::OneOf(possible),
+
+        let mut different: Vec<Type> = Vec::new();
+        for one_type in with_value {
+            if matches!(one_type, Type::Unknown(_)) {
+                return one_type;
+            }
+            if !different.contains(&one_type) {
+                different.push(one_type);
+            }
         }
+        match different.len() {
+            0 => first,
+            1 => different.remove(0),
+            _ => Type::OneOf(different),
+        }
+    }
+
+    /// `nil`, or a name that nothing sets, which is `nil` in Liquid too.
+    fn has_no_value(&self) -> bool {
+        matches!(self, Type::Nothing | Type::Unknown(Reason::Undeclared))
     }
 
     /// What a loop over this gives, one at a time.
@@ -70,14 +105,6 @@ impl Type {
             Type::OneOf(types) => Type::one_of(types.iter().map(Type::item).collect()),
             Type::Object(_) | Type::Settings(_) => Type::Unknown(Reason::NotAList),
             Type::Unknown(reason) => Type::Unknown(*reason),
-        }
-    }
-}
-
-fn add_new(types: &mut Vec<Type>, more: Vec<Type>) {
-    for one_type in more {
-        if !types.contains(&one_type) {
-            types.push(one_type);
         }
     }
 }

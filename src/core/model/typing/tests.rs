@@ -94,6 +94,7 @@ fn an_assignment_counts_from_where_it_stands() {
 #[test]
 fn a_variable_of_a_tag_ends_with_the_tag() {
     let undeclared = Type::Unknown(Reason::Undeclared);
+    let not_here = Type::Unknown(Reason::NotInThisFile);
     compare(
         "layout/theme.liquid",
         vec![
@@ -103,8 +104,8 @@ fn a_variable_of_a_tag_ends_with_the_tag() {
                 vec![
                     Type::object("line_item"),
                     Type::object("forloop"),
-                    undeclared.clone(),
-                    undeclared.clone(),
+                    undeclared,
+                    not_here.clone(),
                 ],
             ),
             (
@@ -123,11 +124,7 @@ fn a_variable_of_a_tag_ends_with_the_tag() {
             (
                 "{% paginate collection.products by 5 %}{{ paginate.probe }}{% endpaginate %}\
                  {% form 'contact' %}{{ form.probe }}{% endform %}{{ form.probe }}",
-                vec![
-                    Type::object("paginate"),
-                    Type::object("form"),
-                    undeclared.clone(),
-                ],
+                vec![Type::object("paginate"), Type::object("form"), not_here],
             ),
         ],
     );
@@ -330,7 +327,7 @@ fn block_settings_belong_to_the_block_of_the_file() {
     let in_loop = "{% for block in section.blocks %}{{ block.settings.item.probe }}{% endfor %}";
     let code = format!("{in_loop}{schema}");
     let either = Type::OneOf(vec![Type::object("product"), Type::Text]);
-    let other_file = Type::Unknown(Reason::Setting(Undecided::OtherFile));
+    let other_file = Type::Unknown(Reason::Setting(Undecided::OtherFile.text()));
     compare("sections/main.liquid", vec![(&code, vec![either])]);
     // There, the blocks are those of a section in another file.
     compare(
@@ -349,7 +346,7 @@ fn a_static_block_can_have_another_type_for_the_same_setting() {
         {% schema %}{ "blocks": [
             { "type": "a", "name": "A", "settings": [{ "id": "item", "type": "product" }] }
         ] }{% endschema %}"#;
-    let unknown = Type::Unknown(Reason::Setting(Undecided::StaticBlocks));
+    let unknown = Type::Unknown(Reason::Setting(Undecided::StaticBlocks.text()));
     compare("sections/main.liquid", vec![(code, vec![unknown])]);
 }
 
@@ -386,4 +383,39 @@ fn follow_deep_code() {
             (&loops, cart),
         ],
     );
+}
+
+#[test]
+fn an_object_that_only_other_files_have_stays_unknown() {
+    let not_here = Type::Unknown(Reason::NotInThisFile);
+    compare(
+        "snippets/results.liquid",
+        vec![
+            (
+                "{% if a %}{% assign r = predictive_search.resources.articles %}\
+                 {% else %}{% assign r = collection.products %}{% endif %}\
+                 {% for x in r %}{{ x.probe }}{% endfor %}",
+                vec![not_here.clone()],
+            ),
+            // `{% render 'results' for products as item %}` gives it one.
+            (
+                "{% assign x = cart %}{% if a %}{% assign x = forloop %}{% endif %}{{ x.probe }}",
+                vec![not_here],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_block_as_a_parameter_is_not_the_block_of_the_file() {
+    let schema = r#"{% schema %}{ "settings": [{ "id": "item", "type": "text" }] }{% endschema %}"#;
+    let other = Type::Unknown(Reason::FromOtherFile);
+    for name in ["block", "section"] {
+        let code = format!(
+            "{{% doc %}}\n  @param {{{name}}} parent\n  @param {{{name}[]}} all\n{{% enddoc %}}\
+             {{{{ parent.settings.gap.probe }}}}{{{{ all.first.settings.gap.probe }}}}{schema}"
+        );
+        let expected = vec![other.clone(), other.clone()];
+        compare("blocks/main.liquid", vec![(&code, expected)]);
+    }
 }
