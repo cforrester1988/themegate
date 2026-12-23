@@ -48,15 +48,13 @@ pub fn run(
 ) -> Result<OwnResults, Error> {
     let mut checks = enabled_checks(&OWN_CHECKS, config)?;
     let mut problems = Vec::new();
-    let mut objects = None;
-    if let Some(folder) = object_list
-        && checks.iter().any(|(check, _)| check.uses_types)
-    {
-        match ObjectList::read(folder) {
-            Ok(list) => objects = Some(list),
-            Err(reason) => problems.push(Problem::new(ProblemCode::NoObjectList, reason)),
+    let objects = match read_objects(&checks, object_list) {
+        Ok(objects) => objects,
+        Err(problem) => {
+            problems.push(problem);
+            None
         }
-    }
+    };
     if objects.is_none() {
         checks.retain(|(check, _)| !check.uses_types);
     }
@@ -74,6 +72,22 @@ pub fn run(
     }
     results.problems.extend(problems);
     Ok(results)
+}
+
+/// Nothing when no check needs the objects, or there's no list. That's a problem already.
+fn read_objects(
+    checks: &[(OwnCheck, CheckSettings)],
+    object_list: Option<&Path>,
+) -> Result<Option<ObjectList>, Problem> {
+    match object_list {
+        Some(folder) if checks.iter().any(|(check, _)| check.uses_types) => {
+            let objects = ObjectList::read(folder);
+            objects
+                .map(Some)
+                .map_err(|reason| Problem::new(ProblemCode::NoObjectList, reason))
+        }
+        _ => Ok(None),
+    }
 }
 
 fn enabled_checks(
