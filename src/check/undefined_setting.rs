@@ -1,11 +1,12 @@
 //! `UndefinedSetting` reports a read of a setting that no schema defines. Liquid
-//! prints nothing for it, so the page loses a value without anyone noticing.
+//! gives no error for it, so the page can lose a value without anyone noticing.
 
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
 use crate::check::similar_name::similar_name;
 use crate::core::model::setting_reads::ReadSetting;
+use crate::core::model::settings::Defined;
 use crate::core::model::settings::Scope;
 use crate::core::model::theme::ThemeModel;
 use crate::core::report::Severity;
@@ -24,7 +25,7 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
             place: read.place.clone(),
             verdict: match &read.setting {
                 ReadSetting::Decided { name, scope } => look_up(name, scope, theme),
-                ReadSetting::Undecided(reason) => Verdict::Unchecked(reason.text()),
+                ReadSetting::Undecided { reason, .. } => Verdict::Unchecked(reason.text()),
             },
         });
     }
@@ -32,7 +33,11 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
 }
 
 fn look_up(name: &str, scope: &Scope, theme: &ThemeModel) -> Verdict {
-    let defined = theme.settings.names_in(scope);
+    let settings = theme
+        .settings
+        .defined_in(scope)
+        .map_or(&[][..], Defined::settings);
+    let defined: Vec<&str> = settings.iter().map(|setting| setting.id.as_str()).collect();
     if defined.contains(&name) {
         return Verdict::Fine;
     }
@@ -66,7 +71,6 @@ mod tests {
     use super::run;
     use crate::check::own_check::Verdict;
     use crate::core::model::setting_reads::ReadSetting;
-    use crate::core::model::settings::Defined;
     use crate::core::model::settings::Scope;
     use crate::core::model::theme::theme_of;
 
@@ -87,6 +91,7 @@ mod tests {
     const OTHER_FILE: &str = "the section or block is in another file";
     const UNCLEAR: &str = "it isn't clear whose settings they are";
     const SHARED: &str = "the section accepts blocks from the blocks folder";
+    const STATIC: &str = "a static block can be among the section's blocks";
     const CHECKOUT: &str = "Shopify can add checkout settings by itself";
     const BROKEN: &str = "the schema can't be read";
     const SYNTAX: &str = "the code has a syntax error";
@@ -95,12 +100,18 @@ mod tests {
     fn verdicts(files: &[(&str, &str)]) -> Vec<String> {
         let mut looked = run(&theme_of(files));
         looked.sort_by_key(|looked| (looked.place.path.clone(), looked.place.start));
-        let verdicts = looked.into_iter().map(|looked| match looked.verdict {
+        looked
+            .into_iter()
+            .map(|looked| text_of(looked.verdict))
+            .collect()
+    }
+
+    fn text_of(verdict: Verdict) -> String {
+        match verdict {
             Verdict::Fine => FINE.to_string(),
             Verdict::Mistake { .. } => MISTAKE.to_string(),
             Verdict::Unchecked(reason) => reason.to_string(),
-        });
-        verdicts.collect()
+        }
     }
 
     /// The same for one file in a theme that has only the theme settings.
@@ -203,6 +214,38 @@ mod tests {
             ("{% assign settings = 1 %}{% include 'c' %}", UNCLEAR),
             // A file that can't be read, with the word in it.
             ("{% render 'a', settings: product %}{% if %", UNCLEAR),
+            // Tags that Shopify's parser leaves as text, or doesn't know.
+            ("{% render 'a', settings: product | default: 1 %}", UNCLEAR),
+            ("{%render'a',settings:product%}", UNCLEAR),
+            ("{% future 'a', settings: product %}", UNCLEAR),
+            (
+                "{% liquid\n if a\n render 'a', settings: product\n%}",
+                UNCLEAR,
+            ),
+            (
+                "{% liquid\n for a in b\n assign settings = a\n include 'a'\n%}",
+                UNCLEAR,
+            ),
+            (
+                "{% assign settings = 1 %}{% include 'a', x: y | default: 1 %}",
+                UNCLEAR,
+            ),
+            (
+                "{% assign settings = 1 %}{% include 'a', a: x == 1 %}",
+                UNCLEAR,
+            ),
+            ("{% assign settings = 1 %}{% include 'a', a=1 %}", UNCLEAR),
+            (
+                "{% assign settings = 1 %}{% include 'a', class: 'a' 'b' %}",
+                UNCLEAR,
+            ),
+            (
+                "{% assign settings = 1 %}{% include 'a' with a: 1 %}",
+                UNCLEAR,
+            ),
+            ("---\n{% render 'a', settings: product %}\n---", UNCLEAR),
+            ("{% if settings.color = 1 %}{% endif %}", MISTAKE),
+            ("{% render 'b', settings: product | default: 1 %}", MISTAKE),
             ("{% render 'a', color: settings.color %}", MISTAKE),
             ("{% render 'b', settings: product %}", MISTAKE),
             // `render` shares no names.
@@ -214,7 +257,12 @@ mod tests {
                 ("snippets/c.liquid", "{% include 'a' %}"),
                 ("templates/page.liquid", call),
             ];
-            assert_eq!(verdicts(&files)[0], expected, "{call}");
+            let first = run(&theme_of(&files)).into_iter();
+            let in_the_snippet = first.filter(|looked| looked.place.path == "snippets/a.liquid");
+            let verdicts: Vec<String> = in_the_snippet
+                .map(|looked| text_of(looked.verdict))
+                .collect();
+            assert_eq!(verdicts, [expected], "{call}");
         }
     }
 
@@ -258,7 +306,16 @@ mod tests {
             ),
             (
                 "{% assign s = block.settings | default: product %}{{ s.missing }}",
-                vec![],
+                vec![UNCLEAR],
+            ),
+            (
+                "{% assign s = product | default: block.settings %}{{ s.missing }}",
+                vec![UNCLEAR],
+            ),
+            // The tag is broken, so `s` can be anything after it.
+            (
+                "{% assign s = block.settings %}{% liquid\n if a\n assign s = b\n%}{{ s.missing }}",
+                vec![UNCLEAR],
             ),
             // Not the setting, but what it's set to.
             (
@@ -284,6 +341,8 @@ mod tests {
             ("{{ settings['missing'] }}", MISTAKE),
             ("{{ settings['color'] }}", FINE),
             ("{{ settings[name] }}", COMPUTED),
+            ("{{ ['settings'].missing }}", MISTAKE),
+            ("{{ [name].settings.missing }}", UNCLEAR),
             ("{{ settings.palette.anything }}", FINE),
             ("{{ settings.palette.settings.anything }}", FINE),
             ("{{ settings.missing.width }}", MISTAKE),
@@ -343,6 +402,17 @@ mod tests {
                 "{% for block in list %}{{ block.settings.x }}{% endfor %}",
                 UNCLEAR,
             ),
+            // Shopify doesn't say whether these include the static block.
+            (
+                "sections/a.liquid",
+                "{% content_for 'block', type: 'b', id: 'b' %}{{ section.blocks.first.settings.x }}",
+                STATIC,
+            ),
+            (
+                "sections/a.liquid",
+                "{% render 'static' %}{{ block.settings.x }}",
+                STATIC,
+            ),
             // The blocks inside this one, which have their own schemas.
             (
                 "blocks/a.liquid",
@@ -356,7 +426,69 @@ mod tests {
             ),
         ] {
             let code = format!("{code}{schema}");
-            assert_eq!(verdicts_in(path, &code), [expected], "{code}");
+            let files = [
+                THEME_SETTINGS,
+                (path, code.as_str()),
+                (
+                    "snippets/static.liquid",
+                    "{% content_for 'block', type: 'b', id: 'b' %}",
+                ),
+            ];
+            assert_eq!(verdicts(&files), [expected], "{code}");
+        }
+    }
+
+    #[test]
+    fn a_static_block_leaves_the_sections_own_blocks_known() {
+        let code = r#"{% content_for "block", type: "b", id: "b" %}{{ block.settings.x }}
+            {% schema %}{ "blocks": [{ "type": "a", "name": "A",
+                "settings": [{ "type": "text", "id": "x" }] }] }{% endschema %}"#;
+        assert_eq!(verdicts_in("sections/a.liquid", code), [FINE]);
+    }
+
+    #[test]
+    fn an_inline_snippet_gets_settings_from_its_own_file() {
+        let code = "\
+            {% snippet n %}{{ settings.missing }}{% endsnippet %}\
+            {% render n, settings: section.settings %}";
+        assert_eq!(verdicts_in("sections/a.liquid", code), [UNCLEAR]);
+    }
+
+    #[test]
+    fn settings_that_are_passed_on_are_counted() {
+        for call in [
+            "{% render 'b', s: block.settings %}",
+            "{% render 'b' with block.settings as s %}",
+            "{% assign x = block.settings %}{% render 'b', s: x %}",
+            // Through another snippet.
+            "{% render 'c', t: block.settings %}",
+            "{% assign s = block.settings %}{% include 'b' %}",
+        ] {
+            let files = [
+                THEME_SETTINGS,
+                ("blocks/a.liquid", call),
+                ("snippets/b.liquid", "{{ s.missing }}{{ product.title }}"),
+                ("snippets/c.liquid", "{% render 'b', s: t %}"),
+            ];
+            assert_eq!(verdicts(&files), [UNCLEAR], "{call}");
+        }
+    }
+
+    #[test]
+    fn an_undecided_read_keeps_its_name_and_place() {
+        for (code, name, shown) in [
+            ("{{ section.settings['old'] }}", Some("old"), "old"),
+            ("{{ section.settings.old }}", Some("old"), "old"),
+            ("{{ settings[old] }}", None, "old"),
+        ] {
+            let theme = theme_of(&[THEME_SETTINGS, ("snippets/a.liquid", code)]);
+            let read = &theme.setting_reads[0];
+            let ReadSetting::Undecided { name: found, .. } = &read.setting else {
+                panic!("{code} is decided");
+            };
+            assert_eq!(found.as_deref(), name, "{code}");
+            let line = &read.place.code;
+            assert_eq!(&line.text[line.marked.clone()], shown, "{code}");
         }
     }
 
@@ -432,9 +564,9 @@ mod tests {
             ("snippets/a.liquid", snippet),
         ]);
 
-        let decided = |reads: &ReadSetting| matches!(reads, ReadSetting::Decided { .. });
         let reads = theme.setting_reads.iter();
-        let (decided, undecided): (Vec<_>, Vec<_>) = reads.partition(|r| decided(&r.setting));
+        let (decided, undecided): (Vec<_>, Vec<_>) =
+            reads.partition(|read| matches!(read.setting, ReadSetting::Decided { .. }));
         assert_eq!((decided.len(), undecided.len()), (4, 2));
 
         let own = "sections/a.liquid".to_string();
@@ -443,10 +575,7 @@ mod tests {
             (Scope::Section(own.clone()), "own", "text", None, 7),
             (Scope::BlocksOfSection(own), "link", "url", Some("a"), 9),
         ] {
-            let Defined::Known(settings) = theme.settings.defined_in(&scope) else {
-                panic!("{scope:?} is unknown");
-            };
-            let setting = &settings[0];
+            let setting = &theme.settings.defined_in(&scope).unwrap().settings()[0];
             assert_eq!(
                 (setting.id.as_str(), setting.type_name.as_str()),
                 (id, type_name)

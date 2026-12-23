@@ -11,7 +11,7 @@ use theme_check::yaml;
 
 use crate::core::error::Error;
 use crate::core::report::Severity;
-use crate::core::shopify::crash::catch_crash;
+use crate::core::shopify::catch_library_crash;
 use crate::core::shopify::ignored_files::IgnoredFiles;
 
 const FILE_NAME: &str = ".theme-check.yml";
@@ -35,7 +35,7 @@ pub fn read_or_refuse(folder: &Path) -> Result<Value, Error> {
     }
     let text = String::from_utf8_lossy(&bytes);
     // A file with broken YAML says nothing here. The library says what's wrong with it.
-    Ok(catch_crash(|| yaml::parse(&text))?.unwrap_or_default())
+    Ok(catch_library_crash(|| yaml::parse(&text))?.unwrap_or_default())
 }
 
 /// Whether the config loads custom checks with `require`.

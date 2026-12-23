@@ -15,6 +15,7 @@ use theme_check::ast::RenderMarkup;
 use theme_check::ast::Span;
 use theme_check::ast::VariableLookup;
 use theme_check::ast::visit_liquid;
+use theme_check::visitor::walk;
 
 use crate::core::project::files::FileKind;
 use crate::core::project::files::LiquidPath;
@@ -23,6 +24,10 @@ use crate::core::shopify::schema::read_schema;
 use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::silencing::find_silenced_ranges;
 use crate::core::shopify::source_text::SourceText;
+use crate::core::shopify::unread_code::Effects;
+use crate::core::shopify::unread_code::effects_of_code;
+use crate::core::shopify::unread_code::effects_of_tag;
+use crate::core::shopify::unread_code::mentions_settings;
 
 /// The filters that only leave items out of a list, so what's left is the same kind of thing.
 const FILTERS_THAT_KEEP_ITEMS: [&str; 2] = ["where", "reject"];
@@ -35,45 +40,61 @@ pub struct LiquidFile {
     pub has_syntax_error: bool,
     /// Every use of a variable with something behind it, such as `product.title`.
     pub lookups: Vec<Lookup>,
-    /// Tags and outputs that couldn't be read and mention `settings`.
+    /// Code that mentions `settings` and that Shopify's parser left as text.
     pub unread_settings: Vec<Span>,
-    pub assignments: Vec<Assignment>,
+    /// Every name that the file gives a value.
+    pub setters: Vec<Setter>,
     /// The parameters that its `{% doc %}` declares.
     pub parameters: Vec<String>,
     pub calls: Vec<Call>,
+    /// Only sections and blocks have one.
     pub schema: Schema,
     pub silenced: Vec<SilencedRange>,
 }
 
 /// A variable and what's read from it: `block.settings['size']` has the
 /// variable `block` and the keys `settings` and `size`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Lookup {
+    /// Empty when it isn't written out, as in `[name].title`.
     pub variable: String,
     pub keys: Vec<Key>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Key {
     /// Nothing for a key that isn't written out, such as `[name]` or `[0]`.
     pub name: Option<String>,
+    /// Without the quotes, if it has any.
     pub span: Span,
 }
 
-/// A name that the file gives a value, with `assign`, `capture`, a loop or a counter.
-#[derive(Debug)]
-pub struct Assignment {
+/// A name that gets a value: with `assign`, `capture`, a loop or a counter, or as
+/// an argument for another file.
+#[derive(Clone, Debug)]
+pub struct Setter {
     pub name: String,
     pub value: Value,
 }
 
-#[derive(Debug, PartialEq)]
+impl Setter {
+    /// For a name that gets a value we know nothing about.
+    pub fn to_anything(name: String) -> Setter {
+        Setter {
+            name,
+            value: Value::MadeFrom(Vec::new()),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub enum Value {
     /// The same thing as this one: `assign s = block.settings`.
     SameAs(Lookup),
     /// Each item in turn: `for block in section.blocks`.
     ItemOf(Lookup),
-    Other,
+    /// One of these, or something else: `assign s = settings | default: product`.
+    MadeFrom(Vec<Lookup>),
 }
 
 /// A place where the file renders another one of the theme's files.
@@ -82,8 +103,8 @@ pub struct Call {
     pub kind: FileKind,
     /// Nothing when it can be any file of this kind.
     pub name: Option<String>,
-    /// The names that the other file gets a value for.
-    pub arguments: Vec<String>,
+    /// What the other file gets.
+    pub arguments: Vec<Setter>,
     /// `{% include %}` runs the other file as if its code stood here, so all
     /// names are shared, in both directions.
     pub shares_names: bool,
@@ -102,11 +123,15 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
     let mut silenced = Vec::new();
     match &document {
         Ok(document) => {
-            let schema_tags = found.look_at_all(document);
+            let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
         }
-        Err(_) => found.assume_every_word(&source.text),
+        Err(_) => found.add_unread_code(&source.text, Span::new(0, source.text.len())),
+    }
+    if !matches!(file.kind, FileKind::Section | FileKind::Block) {
+        // Shopify doesn't use it there.
+        schema = Schema::Missing;
     }
     LiquidFile {
         name: file.name,
@@ -114,7 +139,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         has_syntax_error,
         lookups: found.lookups,
         unread_settings: found.unread_settings,
-        assignments: found.assignments,
+        setters: found.setters,
         parameters: found.parameters,
         calls: found.calls,
         schema,
@@ -128,53 +153,57 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
 struct Found {
     lookups: Vec<Lookup>,
     unread_settings: Vec<Span>,
-    assignments: Vec<Assignment>,
+    setters: Vec<Setter>,
     parameters: Vec<String>,
     calls: Vec<Call>,
 }
 
 impl Found {
     /// Returns the schema tags, which are read separately.
-    fn look_at_all<'a>(&mut self, document: &'a Document<'a>) -> Vec<&'a LiquidRawTag<'a>> {
+    fn look_at_all<'a>(
+        &mut self,
+        document: &'a Document<'a>,
+        text: &str,
+    ) -> Vec<&'a LiquidRawTag<'a>> {
         let mut schema_tags = Vec::new();
         visit_liquid(NodeRef::Document(document), |node, parents, is_exit| {
-            if is_exit || parents.iter().any(|parent| is_plain_text(*parent)) {
+            if is_exit || parents.iter().any(|parent| does_not_run(*parent)) {
                 return;
             }
             match node {
                 NodeRef::LiquidRawTag(tag) if tag.name == "schema" => schema_tags.push(tag),
-                _ => self.look_at(node),
+                NodeRef::LiquidRawTag(tag) if tag.name == "doc" => {
+                    self.parameters.extend(parameters_of(tag));
+                }
+                _ => self.look_at(node, text),
             }
         });
         schema_tags
     }
 
-    fn look_at(&mut self, node: NodeRef) {
+    fn look_at(&mut self, node: NodeRef, text: &str) {
         match node {
             NodeRef::VariableLookup(lookup) if !lookup.lookups.is_empty() => {
-                self.lookups.extend(to_lookup(lookup));
+                self.lookups.push(to_lookup(lookup));
             }
-            NodeRef::AssignMarkup(assign) => {
-                self.assign(&assign.name, to_value(&assign.value));
-            }
+            NodeRef::AssignMarkup(assign) => self.set(&assign.name, assigned_value(&assign.value)),
             NodeRef::ForMarkup(for_loop) => {
-                let value = match for_loop.collection.as_ref() {
-                    Node::VariableLookup(list) => {
-                        to_lookup(list).map_or(Value::Other, Value::ItemOf)
-                    }
-                    _ => Value::Other,
-                };
-                self.assign(&for_loop.variable_name, value);
-            }
-            NodeRef::LiquidDocParamNode(parameter) => {
-                self.parameters.push(parameter.param_name.value.to_string());
+                self.set(&for_loop.variable_name, item_of(&for_loop.collection));
             }
             NodeRef::LiquidTag(tag) => self.look_at_tag(tag),
             NodeRef::LiquidBranch(branch) => {
-                self.note_if_unread(&branch.markup, branch.markup_span)
+                self.note_unread_settings(&branch.markup, branch.markup_span);
             }
             NodeRef::LiquidVariableOutput(output) => {
-                self.note_if_unread(&output.markup, output.markup_span);
+                self.note_unread_settings(&output.markup, output.markup_span);
+            }
+            // The parser doesn't look for tags in these three.
+            NodeRef::TextNode(_) | NodeRef::HtmlDoctype(_) | NodeRef::YAMLFrontmatter(_) => {
+                let span = node.span();
+                let text = text.get(span.start..span.end).unwrap_or("");
+                if text.contains("{%") || text.contains("{{") {
+                    self.add_unread_code(text, span);
+                }
             }
             _ => {}
         }
@@ -182,21 +211,27 @@ impl Found {
 
     fn look_at_tag(&mut self, tag: &LiquidTag) {
         match &tag.markup {
-            // An inline comment, such as `{% # settings.x %}`.
-            _ if tag.name == "#" => {}
             Markup::Str(text) => {
                 // The parser doesn't know the quotes in `{% capture 'name' %}`, but they're allowed.
-                if !sets_its_markup(&tag.name) {
-                    self.note_if_unread(&tag.markup, tag.markup_span);
+                if tag.name != "#" && tag.name != "capture" {
+                    self.note_unread_settings(&tag.markup, tag.markup_span);
                 }
-                self.assume_every_word_from(&tag.name, text);
+                self.add(effects_of_tag(&tag.name, text));
             }
             Markup::Node(markup) => match markup.as_ref() {
-                Node::VariableLookup(lookup) if sets_its_markup(&tag.name) => {
-                    self.assign(lookup.name.as_deref().unwrap_or_default(), Value::Other);
+                Node::VariableLookup(lookup)
+                    if matches!(tag.name.as_ref(), "capture" | "increment" | "decrement") =>
+                {
+                    let name = to_lookup(lookup).variable;
+                    self.setters.push(Setter::to_anything(name));
                 }
                 Node::RenderMarkup(render) => {
-                    self.calls.push(render_call(render, tag.name == "include"));
+                    let call = render_call(render, tag.name == "include");
+                    if call.name.is_none() {
+                        // It can be a `{% snippet %}` in this file, which reads names like these.
+                        self.setters.extend(call.arguments.iter().cloned());
+                    }
+                    self.calls.push(call);
                 }
                 Node::ContentForMarkup(content_for) => self.calls.push(block_call(content_for)),
                 Node::BlockMarkup(block) => self.calls.push(named_call(FileKind::Block, block)),
@@ -205,103 +240,116 @@ impl Found {
                 }
                 _ => {}
             },
-            _ => {}
+            Markup::Nodes(_) | Markup::None => {}
         }
     }
 
-    fn assign(&mut self, name: &str, value: Value) {
-        self.assignments.push(Assignment {
+    fn set(&mut self, name: &str, value: Value) {
+        self.setters.push(Setter {
             name: name.to_string(),
             value,
         });
     }
 
-    /// Notes a tag or output whose content Shopify's parser left as text.
-    fn note_if_unread(&mut self, markup: &Markup, span: Span) {
+    fn add(&mut self, effects: Effects) {
+        let names = effects.names_set.into_iter();
+        self.setters.extend(names.map(Setter::to_anything));
+        self.calls.extend(effects.calls);
+    }
+
+    fn add_unread_code(&mut self, code: &str, span: Span) {
+        if mentions_settings(code) {
+            self.unread_settings.push(span);
+        }
+        self.add(effects_of_code(code));
+    }
+
+    /// Notes a tag or output when its content was left as text.
+    fn note_unread_settings(&mut self, markup: &Markup, span: Span) {
         if let Markup::Str(text) = markup
-            && words(text).any(|word| word == "settings")
+            && mentions_settings(text)
         {
             self.unread_settings.push(span);
         }
     }
+}
 
-    /// For a tag that couldn't be read: takes every word in it for a name that
-    /// it sets or passes on. That's too many, but it can't lead to a wrong report.
-    fn assume_every_word_from(&mut self, tag_name: &str, text: &str) {
-        let kind = match tag_name {
-            "render" | "include" => FileKind::Snippet,
-            "content_for" | "block" => FileKind::Block,
-            "section" => FileKind::Section,
-            _ => {
-                if matches!(tag_name, "assign" | "for" | "tablerow") || sets_its_markup(tag_name) {
-                    for word in words(text) {
-                        self.assign(word, Value::Other);
-                    }
-                }
-                return;
-            }
-        };
-        self.calls.push(Call {
-            kind,
-            name: None,
-            arguments: words(text).map(str::to_string).collect(),
-            shares_names: false,
-        });
-    }
+/// Whether what's inside is text for Shopify, even when it looks like Liquid.
+fn does_not_run(node: NodeRef) -> bool {
+    // `{% style %}` is the one raw tag with Liquid that runs.
+    matches!(node, NodeRef::LiquidRawTag(tag) if tag.name != "style")
+}
 
-    /// The same for a file that couldn't be read at all.
-    fn assume_every_word(&mut self, text: &str) {
-        self.note_if_unread(&Markup::Str(text.into()), Span::new(0, 0));
-        for tag_name in ["render", "block", "section", "assign"] {
-            self.assume_every_word_from(tag_name, text);
+fn parameters_of(doc_tag: &LiquidRawTag) -> Vec<String> {
+    let mut names = Vec::new();
+    for node in walk(NodeRef::LiquidRawTag(doc_tag)) {
+        if let NodeRef::LiquidDocParamNode(parameter) = node {
+            names.push(parameter.param_name.value.to_string());
         }
     }
+    names
 }
 
-/// Shopify serves the text in these two tags as it is, without running the Liquid in it.
-fn is_plain_text(node: NodeRef) -> bool {
-    match node {
-        NodeRef::LiquidRawTag(tag) => tag.name == "javascript" || tag.name == "stylesheet",
-        _ => false,
+fn to_lookup(lookup: &VariableLookup) -> Lookup {
+    let mut keys: Vec<Key> = lookup.lookups.iter().map(to_key).collect();
+    let variable = match &lookup.name {
+        Some(name) => name.to_string(),
+        // `['settings'].x` is the same as `settings.x`.
+        None if !keys.is_empty() => keys.remove(0).name.unwrap_or_default(),
+        None => String::new(),
+    };
+    Lookup { variable, keys }
+}
+
+fn to_key(key: &Node) -> Key {
+    let Node::String(text) = key else {
+        return Key {
+            name: None,
+            span: key.span(),
+        };
+    };
+    // A name after a dot has no quotes.
+    let quotes = if text.single.is_some() { 1 } else { 0 };
+    Key {
+        name: Some(text.value.to_string()),
+        span: Span::new(text.span.start + quotes, text.span.end - quotes),
     }
 }
 
-/// Whether the tag gives a value to the name written in it.
-fn sets_its_markup(tag_name: &str) -> bool {
-    matches!(tag_name, "capture" | "increment" | "decrement")
-}
-
-fn words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !c.is_alphanumeric() && c != '_')
-        .filter(|word| !word.is_empty())
-}
-
-/// Nothing for a lookup without a variable, such as `['product'].title`.
-fn to_lookup(lookup: &VariableLookup) -> Option<Lookup> {
-    let keys = lookup.lookups.iter().map(|key| Key {
-        name: match key {
-            Node::String(text) => Some(text.value.to_string()),
-            _ => None,
-        },
-        span: key.span(),
-    });
-    Some(Lookup {
-        variable: lookup.name.as_ref()?.to_string(),
-        keys: keys.collect(),
-    })
-}
-
-fn to_value(value: &LiquidVariable) -> Value {
-    let keeps_items = value
+fn assigned_value(assigned: &LiquidVariable) -> Value {
+    let keeps_items = assigned
         .filters
         .iter()
         .all(|filter| FILTERS_THAT_KEEP_ITEMS.contains(&filter.name.as_ref()));
-    match value.expression.as_ref() {
-        Node::VariableLookup(lookup) if keeps_items => {
-            to_lookup(lookup).map_or(Value::Other, Value::SameAs)
-        }
-        _ => Value::Other,
+    if keeps_items {
+        to_value(&assigned.expression)
+    } else {
+        made_from(NodeRef::LiquidVariable(assigned))
     }
+}
+
+fn to_value(expression: &Node) -> Value {
+    match expression {
+        Node::VariableLookup(lookup) => Value::SameAs(to_lookup(lookup)),
+        _ => made_from(expression.to_ref()),
+    }
+}
+
+fn item_of(list: &Node) -> Value {
+    match list {
+        Node::VariableLookup(list) => Value::ItemOf(to_lookup(list)),
+        _ => made_from(list.to_ref()),
+    }
+}
+
+fn made_from(node: NodeRef) -> Value {
+    let mut lookups = Vec::new();
+    for part in walk(node) {
+        if let NodeRef::VariableLookup(lookup) = part {
+            lookups.push(to_lookup(lookup));
+        }
+    }
+    Value::MadeFrom(lookups)
 }
 
 fn render_call(render: &RenderMarkup, shares_names: bool) -> Call {
@@ -309,11 +357,17 @@ fn render_call(render: &RenderMarkup, shares_names: bool) -> Call {
         Node::String(name) => Some(name.value.to_string()),
         _ => None,
     };
-    let mut arguments = argument_names(&render.args);
-    if render.variable.is_some() {
+    let mut arguments = to_setters(&render.args);
+    if let Some(variable) = &render.variable {
         // `render 'card' with product as item` sets `item`, and without `as` it sets `card`.
         let alias = render.alias.as_ref().map(|alias| alias.value.to_string());
-        arguments.extend(alias.or_else(|| name.clone()));
+        arguments.push(Setter {
+            name: alias.or_else(|| name.clone()).unwrap_or_default(),
+            value: match variable.kind {
+                "for" => item_of(&variable.name),
+                _ => to_value(&variable.name),
+            },
+        });
     }
     Call {
         kind: FileKind::Snippet,
@@ -333,7 +387,7 @@ fn block_call(content_for: &ContentForMarkup) -> Call {
             Some(Node::String(name)) => Some(name.value.to_string()),
             _ => None,
         },
-        arguments: argument_names(&content_for.args),
+        arguments: to_setters(&content_for.args),
         shares_names: false,
     }
 }
@@ -342,11 +396,15 @@ fn named_call(kind: FileKind, markup: &BlockMarkup) -> Call {
     Call {
         kind,
         name: Some(markup.name.value.to_string()),
-        arguments: argument_names(&markup.args),
+        arguments: to_setters(&markup.args),
         shares_names: false,
     }
 }
 
-fn argument_names(arguments: &[NamedArgument]) -> Vec<String> {
-    arguments.iter().map(|arg| arg.name.to_string()).collect()
+fn to_setters(arguments: &[NamedArgument]) -> Vec<Setter> {
+    let setters = arguments.iter().map(|argument| Setter {
+        name: argument.name.to_string(),
+        value: to_value(&argument.value),
+    });
+    setters.collect()
 }

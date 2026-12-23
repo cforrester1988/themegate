@@ -4,7 +4,7 @@
 mod common;
 
 use common::gate_check;
-use common::small_themes::theme;
+use common::small_themes::{folder, theme};
 
 /// Two mistakes in one line: one for our check and one for a rule of Shopify's.
 const BOTH: &str = "{{ settings.missing | no_such_filter }}";
@@ -215,28 +215,69 @@ fn an_ignored_file_still_counts_as_a_caller() {
 
 #[test]
 fn a_schema_that_cannot_be_read_ends_with_2() {
-    let section = "{{ section.settings.a }}{% schema %}{ \"settings\": [ }{% endschema %}";
-    for (path, text, reason) in [
-        ("config/settings_schema.json", "[{]", "line 1: "),
-        ("sections/a.liquid", section, "line 1: "),
+    const THEME: &str = "config/settings_schema.json";
+    const SECTION: &str = "sections/a.liquid";
+    let page = "{{ settings.a }}{{ settings.b }}{{ settings.c }}";
+    // The page's three reads depend on the first file only.
+    let nothing_checked = (0, "0 checked, 3 not checked");
+    let page_checked = (3, "3 checked, 1 not checked");
+    for (path, text, reason, (count, summary)) in [
+        (THEME, "[{]", "line 1: ", nothing_checked),
+        (THEME, "", "it's empty", nothing_checked),
+        (THEME, "\u{feff}[]", "byte order mark", nothing_checked),
+        (
+            THEME,
+            "[\n<<<<<<< HEAD\n]",
+            "line 2: a merge conflict",
+            nothing_checked,
+        ),
+        (
+            SECTION,
+            "{{ section.settings.a }}{% schema %}{ \"settings\": [ }{% endschema %}",
+            "line 1: ",
+            page_checked,
+        ),
+        (
+            SECTION,
+            "{{ section.settings.a }}{% schema %} {% endschema %}",
+            "it's empty",
+            page_checked,
+        ),
     ] {
-        let files = [
-            (path, text),
-            (
-                "templates/page.liquid",
-                "{{ settings.a }}{{ settings.b }}{{ settings.c }}",
-            ),
-        ];
+        let files = [(path, text), ("templates/page.liquid", page)];
         let run = gate_check("own-broken", &theme("own-broken", &files), &[]);
 
-        assert_eq!(run.stderr.matches("Not finished: ").count(), 1);
+        assert_eq!(run.stderr.matches("Not finished: ").count(), 1, "{text}");
         assert!(run.stderr.contains(path), "{}", run.stderr);
         assert!(run.stderr.contains(reason), "{}", run.stderr);
-        assert!(run.stdout.contains("This run isn't finished"));
-        let findings = places(&run.stdout, "UndefinedSetting");
-        assert!(findings.iter().all(|place| !place.starts_with(path)));
-        assert_eq!(run.code, Some(2));
+        assert!(run.stdout.contains("This run isn't finished"), "{text}");
+        assert_eq!(places(&run.stdout, "UndefinedSetting").len(), count);
+        assert!(run.stdout.contains(summary), "{}", run.stdout);
+        assert_eq!(run.code, Some(2), "{text}");
     }
+}
+
+#[test]
+fn a_missing_settings_schema_ends_with_2() {
+    let files = [
+        ("config/settings_data.json", "{}"),
+        ("layout/theme.liquid", "{{ settings.a }}"),
+        ("templates/index.json", "{}"),
+    ];
+    let run = gate_check("own-missing", &folder("own-missing", &files), &[]);
+    assert!(run.stderr.contains("the file is missing"), "{}", run.stderr);
+    assert!(run.stdout.contains("0 checked, 1 not checked"));
+    assert_eq!(run.code, Some(2));
+}
+
+#[test]
+fn a_broken_schema_where_shopify_uses_none_does_not_matter() {
+    let schema = "{{ settings.a }}{% schema %}{{% endschema %}";
+    let files = [("snippets/a.liquid", schema)];
+    let run = gate_check("own-unused", &theme("own-unused", &files), &[]);
+    assert!(!run.stderr.contains("Not finished"), "{}", run.stderr);
+    assert!(run.stdout.contains("1 checked, 0 not checked"));
+    assert_eq!(run.code, Some(1), "{}", run.stdout);
 }
 
 #[test]

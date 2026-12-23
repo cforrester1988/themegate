@@ -2,10 +2,11 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use crate::core::error::Error;
-use crate::core::model::given_names::find_given_names;
+use crate::core::model::meanings::find_meanings;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
 use crate::core::model::settings::Settings;
@@ -72,8 +73,8 @@ fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, Stri
 
     let settings = Settings::new(theme_settings.ok(), &files);
     let mut setting_reads = Vec::new();
-    for (file, given) in files.iter().zip(find_given_names(&files)) {
-        setting_reads.extend(find_setting_reads(file, &given, &settings));
+    for (file, meanings) in files.iter().zip(find_meanings(&files)) {
+        setting_reads.extend(find_setting_reads(file, &meanings, &settings));
     }
     let silenced = files
         .into_iter()
@@ -93,7 +94,10 @@ fn read_settings_schema(theme_root: &Path) -> Result<Vec<Setting>, String> {
 
 /// Replaces broken characters, as Shopify's library does.
 fn read_text(theme_root: &Path, path: &str) -> Result<String, String> {
-    let bytes = fs::read(theme_root.join(path)).map_err(|error| error.to_string())?;
+    let bytes = fs::read(theme_root.join(path)).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => "the file is missing".to_string(),
+        _ => error.to_string(),
+    })?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -114,7 +118,7 @@ fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
 #[cfg(test)]
 pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
     let mut files = Vec::new();
-    let mut theme_settings = Err("there's no such file".to_string());
+    let mut theme_settings = Err("the file is missing".to_string());
     for (path, text) in texts {
         if *path == SETTINGS_SCHEMA {
             theme_settings = read_theme_settings(&SourceText::new(path, text.to_string()));

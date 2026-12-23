@@ -96,12 +96,26 @@ struct JsonText<'a> {
 impl JsonText<'_> {
     fn parse(&self) -> Result<JsonNode<'_>, String> {
         let text = self.source.text.get(self.start..self.end).unwrap_or("");
-        to_json_node(text).map_err(|failed| match failed.errors.first() {
-            Some(first) => {
-                let line = self.source.position(self.start + first.offset).line;
-                format!("line {line}: {}", first.error.message())
+        to_json_node(text).map_err(|failed| {
+            // These say more than what the reader stumbled over because of them.
+            if text.trim().is_empty() {
+                return "it's empty".to_string();
             }
-            None => "it's empty".to_string(),
+            if text.starts_with('\u{feff}') {
+                return "it starts with a byte order mark. Save it as UTF-8 without one"
+                    .to_string();
+            }
+            let conflict = format!("\n{text}").find("\n<<<<<<< ");
+            let line_of = |offset| self.source.position(self.start + offset).line;
+            match (conflict, failed.errors.first()) {
+                (Some(offset), _) => {
+                    format!("line {}: a merge conflict isn't resolved", line_of(offset))
+                }
+                (None, Some(first)) => {
+                    format!("line {}: {}", line_of(first.offset), first.error.message())
+                }
+                (None, None) => "it isn't valid JSON".to_string(),
+            }
         })
     }
 
