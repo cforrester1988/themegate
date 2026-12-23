@@ -58,4 +58,4 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 
 ## Current state
 
-The repository, the check command and CI are in place, and `gate` prints its version and help. Item 2 comes next and needs nothing from the user.
+The repository, the check command and CI are in place, and `gate` prints its version and help. Items 2 and 18 are being built. The checks on metafield and metaobject definitions, items 18 to 22, were planned after the rest.
