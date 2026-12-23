@@ -63,13 +63,13 @@ All steps are built. No check uses the types yet, so a run of `gate` doesn't wor
 
 | Theme | Property reads | Decided | Most frequent reasons for the rest |
 | --- | --- | --- | --- |
-| Horizon | 5,696 | 72% | `{% doc %}` without a useful type 1,258, no type in Shopify's list 153, settings in another file 64, given by another file 48 |
-| Dawn | 6,340 | 83% | `{% doc %}` without a useful type 498, setting without a documented type 246, no type in Shopify's list 174, metafields 105 |
+| Horizon | 5,707 | 71% | `{% doc %}` without a useful type 1,263, no type in Shopify's list 158, given by another file 132, settings in another file 32 |
+| Dawn | 6,347 | 82% | `{% doc %}` without a useful type 498, setting without a documented type 247, no type in Shopify's list 180, metafields 105 |
 
-- A1: `ported_tests.rs` has the title of each of Shopify's 44 tests. 38 are ported. 6 are left out: 3 on metafield definitions, which are the next-but-one item's, and 3 that list names for an editor. Of the 38, three have another result on purpose (below), and those on texts written out in a `{% doc %}` expect a text.
+- A1: `ported_tests.rs` has the title of each of Shopify's 44 tests. 38 are ported. 6 are left out: 3 on metafield definitions, which are the next-but-one item's, and 3 that list names for an editor. Of the 38, four have another result on purpose (below; the fourth is `locale`: Shopify's test makes up an object of that name, and the real list has a text), and those on texts written out in a `{% doc %}` expect a text.
 - A2, A3, A4: `typing/tests.rs`. A5: `corrections.rs`; `product.title` added as a correction made `every_correction_is_still_needed` fail. A6: the test in `coverage.rs` prints the figures above. A9: the ported tests of settings; the ported files name their source.
 - A7: the recorded findings are unchanged.
-- A8: ten runs in turns with the build from before the branch, on a machine that also built something else. With every file typed, which took a change that isn't committed: Horizon 0.81 s at best and 0.93 s median, 86 MB; Dawn 0.46 and 0.54 s, 76 MB; the private theme 0.91 and 0.99 s, 93 MB. As committed there's no clear difference from before (Horizon 0.74 and 0.86 s before, 0.78 and 0.87 s now). Those runs were just before the last small edits to the code. Repeated on the final code, the machine was too busy to judge the limits: all three builds, the old one too, had medians from 1 to 3 s, with typing within 0.2 s of the old build.
+- A8: ten runs in turns with the build from before the branch, best and median, on the final code. With every file typed, which took a change that isn't committed: Horizon 0.78 and 0.83 s, 86 MB; Dawn 0.47 and 0.52 s, 75 MB; the private theme 0.99 and 1.14 s, 92 MB. Before the branch: 0.68 and 0.76 s, 0.40 and 0.45 s, 0.80 and 0.86 s. As committed it's 0.01 to 0.04 s slower than before. Other work ran on the machine during the last theme.
 
 Confirmed in step 1: filters such as `sort_natural` give a list of unknown items, in Shopify's code and here. Keeping the items is for [following-values](following-values.md) (R6). What's below `metaobjects` is unknown, because it's defined in the store. A parameter can have any type in Shopify's list here, so `cart` too.
 
@@ -89,9 +89,14 @@ Calls made by the implementer:
 - The adapter gives the model a list of steps (`steps.rs`), so the syntax tree stays inside it.
 - The corrections file also corrects wrong types, which the plan didn't foresee. They were found by looking at every missing property on the reference themes.
 - `media` has the properties of images, videos, external videos and models, because Shopify's documentation says it stands for any of them.
-- An index such as `images[0]` isn't counted as a property read. A name that isn't written out, such as `product[name]`, is.
+- An index such as `images[0]` isn't counted as a property read. A name that isn't written out, such as `product[name]`, is, unless it's read from a list. Reads from nothing (`nil`) aren't counted, because there's nothing to decide.
+- A name that Shopify gives only to other files or inside a tag, such as `predictive_search` in a snippet, has a reason of its own. Unlike a name that nothing sets, it makes the result of an `if` unknown.
+- A parameter declared as `{block}` or `{section}` is unknown as a whole, because the settings aren't those of the file. That also gives up its few fixed properties, such as `id`.
+- After 1,000 rounds of loops in one file, all its names are unknown. A file in Horizon or Dawn needs 25 at most.
+- The adapter reads the steps on the main thread. The deepest code that Shopify's parser accepts (1,000 levels, with 1,000 more in the innermost tag) took at most 1.6 MB of stack in a release build, with the types worked out too, and a main thread has 8 MB. A future caller on another thread has to give it a stack of 8 MB.
 
 Known limits:
+- `color_mix`, `color_modify`, `color_saturate` and `color_desaturate` give a text, as Shopify's list and documentation say. Dawn shows that `color_lighten` and `color_darken` really give a color, so these four may too, but there's no proof.
 - Reads inside code that Shopify's parser left as text aren't counted.
 - A declared type wins over what callers pass. Horizon declares colors as `{string}` and reads `.rgb` from them, so 14 reads there look missing.
 - Conditions aren't looked at: after `if x == blank`, `x` keeps its type.
@@ -100,7 +105,7 @@ Known limits:
 For [object-properties](object-properties.md): these look missing on the reference themes, and most are probably gaps in Shopify's list: `recommendations.performed`, `predictive_search.resources.queries`, `section.shopify_attributes`, `shop.features`, `cart.checkout_fees_enabled`, `block.blocks`, `search.all_products_count`, `form.send_on`, and `collection.results_count` and `.terms`.
 
 ## Review
-Not reviewed.
+The first review, of 2e249b5, wasn't ready: it found four wrong or risky answers, four smaller points, and places that had to be read twice. They're fixed, except that the stack had room enough. A second reading is needed for A10.
 
 ## References
 - The TypeScript code changes the shared object list while it runs, and warns about that itself. Don't copy that part.

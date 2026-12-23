@@ -3,9 +3,9 @@
 //!
 //! These have another result on purpose, and say why: "for %s settings", "uses the
 //! widened fallback type for %s", "does not treat an enum as an array" and "should support
-//! path-contextual variable types", but only for `locale`. The tests of
-//! texts that are written out in a `{% doc %}` expect a text: no check needs to know
-//! which texts are allowed.
+//! path-contextual variable types", but only for `locale`. The tests of texts that are
+//! written out in a `{% doc %}` expect a text: no check needs to know which texts are
+//! allowed.
 //!
 //! Left out, 6:
 //! - "makes each setting ID available once, and never the setting type value" and

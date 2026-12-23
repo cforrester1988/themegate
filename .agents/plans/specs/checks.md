@@ -44,7 +44,7 @@ Added by [type-tracking](../type-tracking.md), and used by every check below.
 
 - **CK12 Types** are: text, number, boolean, nothing, a named Shopify object, the settings of the theme, a section or a block, a list of a type (some can also be read by handle), one of several types, or unknown with a reason.
 - **CK13 Three different answers** to "what is `a.b`?": the property exists and has a type; the object is known and has no such property; the object isn't known. Shopify's TypeScript code gives the same answer for the last two, so the port has to separate them.
-- **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. It also has some wrong types: a `color_lighten` gives a color, not a text. Both go in one data file here, `src/core/objects/corrections.json`, each with a link to proof. An entry that Shopify has since added or changed fails a test, so the file shrinks by itself.
+- **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. It also has some wrong types: a `color_lighten` gives a color, not a text. Both go in one data file here, `src/core/objects/corrections.json`, each with a link to proof. An entry for a wrong type also says what Shopify's list has, and counts only while that's still there, so a newer list at run time wins over it. A test looks at the pinned reference list and fails on every entry that no longer fits, so it speaks up when that list is updated.
 - **CK15 Coverage.** When a check that uses types is on, every run prints the share of property reads that could be checked.
 
 ## Definitions
