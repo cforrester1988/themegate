@@ -31,6 +31,11 @@ pub fn run(command: &mut Command) -> CheckRun {
 
 /// `gate check` ready to start, for a test that needs more than its output.
 pub fn command(name: &str, theme: &Path) -> Command {
+    command_for(name, &["check"], theme)
+}
+
+/// The same for another command that checks the theme.
+pub fn command_for(name: &str, words: &[&str], theme: &Path) -> Command {
     let object_list = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes");
     let object_list = object_list.join("theme-liquid-docs");
     assert!(
@@ -44,7 +49,7 @@ pub fn command(name: &str, theme: &Path) -> Command {
 
     let mut command = Command::new(env!("CARGO_BIN_EXE_gate"));
     command
-        .arg("check")
+        .args(words)
         .arg(theme)
         .env("SHOPIFY_TLD_ROOT", object_list)
         // macOS keeps the list under HOME and ignores the second one.

@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use crate::core::report::AMBIGUOUS;
 use crate::core::report::Finding;
 use crate::core::report::Report;
 use crate::core::report::Severity;
@@ -41,6 +42,9 @@ fn format_finding(finding: &Finding, theme_root: &Path) -> String {
     let mut message = finding.message.clone();
     if let Some(hint) = &finding.hint {
         message.push_str(&format!("\n{hint}"));
+    }
+    if finding.ambiguous {
+        message.push_str(&format!("\n{AMBIGUOUS}"));
     }
     let message = escape_message(&message);
     format!("::{level} file={file},{place},title={title}::{message}\n")
@@ -104,6 +108,8 @@ mod tests {
                     marked: 0..0,
                 },
             },
+            hides_others: false,
+            ambiguous: false,
         };
         format_finding(&finding, Path::new("/repository/theme"))
     }

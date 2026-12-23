@@ -5,6 +5,7 @@
 
 use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
 
+use crate::core::report::AMBIGUOUS;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
 use crate::core::report::Place;
@@ -25,6 +26,7 @@ pub fn format(report: &Report, colour: bool) -> String {
     }
     text.push_str(&format_summary(report));
     text.push('\n');
+    text.push_str(&format_baseline(report));
     for coverage in &report.coverage {
         text.push_str(&format_coverage(coverage));
         text.push('\n');
@@ -55,6 +57,9 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
     if let Some(hint) = &finding.hint {
         parts = parts.element(Level::HELP.message(hint.as_str()));
     }
+    if finding.ambiguous {
+        parts = parts.element(Level::NOTE.message(AMBIGUOUS));
+    }
 
     // The place is written here and not by the renderer, which counts columns in
     // characters where VS Code counts UTF-16 units.
@@ -70,6 +75,23 @@ fn format_summary(report: &Report) -> String {
         count(report.count(Severity::Warning), "warning"),
         count(report.count(Severity::Info), "info"),
     )
+}
+
+/// Empty when the baseline changed nothing.
+fn format_baseline(report: &Report) -> String {
+    let mut text = String::new();
+    if report.baselined > 0 {
+        let left_out = count(report.baselined, "accepted finding");
+        text.push_str(&format!("Baseline: {left_out} left out\n"));
+    }
+    let stale = report.known_stale().unwrap_or(0);
+    if stale > 0 {
+        let stale = count(stale, "accepted finding");
+        text.push_str(&format!(
+            "Baseline: {stale} not found any more. `gate baseline write` takes such findings out\n"
+        ));
+    }
+    text
 }
 
 fn format_coverage(coverage: &Coverage) -> String {

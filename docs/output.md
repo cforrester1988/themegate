@@ -12,11 +12,11 @@ Standard output holds the result and nothing else. Messages about the run go to 
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Finished, and nothing at or above the fail level |
-| 1 | Finished, and at least one finding at or above the fail level |
-| 2 | Not finished: something couldn't be read, or the options or the config are wrong |
+| 0 | Finished, and nothing new at or above the fail level |
+| 1 | Finished, and at least one new finding at or above the fail level |
+| 2 | Not finished: something couldn't be read, or the options, the config or the baseline are wrong |
 
-The fail level is `error`, unless `--fail-level warning` or `--fail-level info` lowers it. Code 2 wins over 1, whatever was found.
+The fail level is `error`, unless `--fail-level warning` or `--fail-level info` lowers it. Code 2 wins over 1, whatever was found. Every finding is new, except those that a [baseline](baseline.md) accepts.
 
 **Only 0 and 1 are results.** With any other code there can be more to find than what was printed. That includes codes that aren't in the table, which a system gives to a program that was stopped. Standard output can be empty then.
 
@@ -32,9 +32,11 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. It's also `false` when the run stopped before it read the config, as with `wrong-options` and `no-theme`. |
 | `findings` | See below |
 | `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
-| `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`) |
+| `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when the run isn't finished, because they can be in what wasn't looked at. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
+
+Its `fingerprint` stays the same when the code moves up or down in the file. Two findings with the same one are alike in everything but their place. `ambiguous` is `true` when the baseline accepts some findings with this fingerprint, but fewer than there are now. All of them are listed then, because nothing tells which are new.
 
 The `code` of a problem is one of these. The texts of messages and reasons are for reading and can change.
 
@@ -43,6 +45,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `wrong-options` | The command line has a mistake |
 | `no-theme` | The folder isn't there, or isn't a theme |
 | `bad-config` | `.theme-check.yml` can't be used |
+| `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
 | `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. |
 | `unreadable-file` | A theme file or folder can't be read. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
@@ -75,7 +78,9 @@ A clean theme. One setting is read through a name in a variable, so it's counted
     "errors": 0,
     "warnings": 0,
     "infos": 0,
-    "filesChecked": 3
+    "filesChecked": 3,
+    "baselined": 0,
+    "staleBaseline": 0
   }
 }
 ```
@@ -106,7 +111,9 @@ A clean theme. One setting is read through a name in a variable, so it's counted
       "end": {
         "line": 1,
         "column": 14
-      }
+      },
+      "fingerprint": "4b4ef36eff75fc5f",
+      "ambiguous": false
     },
     {
       "check": "UndefinedSetting",
@@ -122,7 +129,9 @@ A clean theme. One setting is read through a name in a variable, so it's counted
       "end": {
         "line": 2,
         "column": 25
-      }
+      },
+      "fingerprint": "a235c41738ec177c",
+      "ambiguous": false
     }
   ],
   "unchecked": {
@@ -136,7 +145,9 @@ A clean theme. One setting is read through a name in a variable, so it's counted
     "errors": 1,
     "warnings": 1,
     "infos": 0,
-    "filesChecked": 4
+    "filesChecked": 4,
+    "baselined": 0,
+    "staleBaseline": 0
   }
 }
 ```
@@ -175,7 +186,9 @@ A section with a mistake in its schema.
       "end": {
         "line": 1,
         "column": 34
-      }
+      },
+      "fingerprint": "4c1fbd062a43991f",
+      "ambiguous": false
     }
   ],
   "unchecked": {
@@ -189,7 +202,9 @@ A section with a mistake in its schema.
     "errors": 1,
     "warnings": 0,
     "infos": 0,
-    "filesChecked": 4
+    "filesChecked": 4,
+    "baselined": 0,
+    "staleBaseline": null
   }
 }
 ```
@@ -233,7 +248,7 @@ jobs:
 
 The exit code decides whether the step fails. A new machine doesn't have Shopify's list of filters, objects and tags, so the first run needs a network connection and `curl`. The cache step keeps the list for the next runs, which then also work when the download fails. The list is saved under another key each time because GitHub never changes a saved cache. It only saves one when the job passes, so while gate finds errors, the list is downloaded each time. On macOS the folder is `~/Library/Caches/theme-liquid-docs-nodejs`.
 
-- A clean run prints nothing.
+- A clean run prints nothing. Findings that a [baseline](baseline.md) accepts are left out, so they take none of the places below.
 - GitHub shows [at most 10 errors, 10 warnings and 10 notices](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations) of a step, and 50 annotations of a job. It drops the rest without saying so. The step's log has every message, but not the file it's about. `--format json` and `--format text` have it all.
 
 ## What finished doesn't promise

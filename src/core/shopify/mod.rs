@@ -5,6 +5,7 @@
 mod code_line;
 pub mod config;
 mod effects;
+mod hiding;
 mod ignored_files;
 pub mod liquid_file;
 mod object_list;
@@ -34,6 +35,7 @@ use crate::core::report::Source;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::config::ThemeConfig;
+use crate::core::shopify::hiding::hides_others;
 use crate::core::shopify::ignored_files::IgnoredFiles;
 
 /// The rules that report a file which Shopify's parser can't read.
@@ -160,6 +162,8 @@ fn to_finding(offense: &Offense, source: &str, theme_root: &Path) -> Finding {
             end: to_position(offense.end),
             code: code_line::code_line(source, offense.start_byte, offense.end_byte),
         },
+        hides_others: hides_others(offense, source),
+        ambiguous: false,
     }
 }
 

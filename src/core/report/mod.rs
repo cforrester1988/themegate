@@ -1,5 +1,6 @@
 //! What a run found, in the one form that every module reports in.
 
+pub mod fingerprint;
 mod github;
 mod json;
 pub mod problem;
@@ -73,6 +74,11 @@ pub struct Finding {
     pub message: String,
     pub hint: Option<String>,
     pub place: Place,
+    /// Whether it's about code that can't be read, so other mistakes in the same
+    /// file can go unseen. The baseline never accepts such a finding.
+    pub hides_others: bool,
+    /// Whether the baseline accepts some findings like it, but not this many.
+    pub ambiguous: bool,
 }
 
 /// How much one of our checks could decide.
@@ -89,6 +95,10 @@ pub struct Coverage {
     pub unread_code: Vec<Place>,
 }
 
+/// Printed with every finding that is ambiguous.
+const AMBIGUOUS: &str = "The baseline accepts some findings like this one, but there are more \
+                         now. gate can't tell which are new, so it shows all of them.";
+
 #[derive(Default)]
 pub struct Report {
     /// Where the theme's files are. The paths in the findings start there.
@@ -98,6 +108,10 @@ pub struct Report {
     pub coverage: Vec<Coverage>,
     /// Whether the config loads checks written in JavaScript, which gate can't run.
     pub custom_checks_skipped: bool,
+    /// How many findings were left out because the baseline accepts them.
+    pub baselined: usize,
+    /// How many findings the baseline accepts that weren't found any more.
+    pub stale_baseline: usize,
     /// Why the run isn't finished. A finished run has none.
     pub problems: Vec<Problem>,
 }
@@ -116,6 +130,12 @@ impl Report {
 
     pub fn is_finished(&self) -> bool {
         self.problems.is_empty()
+    }
+
+    /// Nothing when the run isn't finished, because what it didn't find can be in
+    /// what it didn't look at.
+    pub fn known_stale(&self) -> Option<usize> {
+        self.is_finished().then_some(self.stale_baseline)
     }
 
     /// A run that isn't finished ends with 2, whatever it found.
