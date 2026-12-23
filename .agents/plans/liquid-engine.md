@@ -47,7 +47,7 @@ None.
 - The project's check command and the scoring job pass.
 
 ## Steps
-1. Look for a renderer from Shopify (P1). Then get the gem to run both ways and fill in A2's table. If neither comes near the targets, stop and ask.
+1. Look for a renderer from Shopify (P1). Then get the gem to run both ways and fill in A2's table (R1, R2, A2). If neither comes near the targets, stop and ask.
 2. The engine's own module in the core, with its errors and its limits (R3, R5, R6, A3, A5, A6).
 3. Strict names (R4, A4).
 4. The scoring job and the record (A1, A7).
