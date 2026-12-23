@@ -58,15 +58,19 @@ pub fn read_theme(
     theme_root: &Path,
     reported_files: &HashSet<String>,
 ) -> Result<ThemeModel, Problem> {
+    let files = read_liquid_files(theme_root)?;
+    let theme_settings = read_settings_schema(theme_root);
+    Ok(build_model(files, theme_settings, reported_files))
+}
+
+pub fn read_liquid_files(theme_root: &Path) -> Result<Vec<LiquidFile>, Problem> {
     let mut files = Vec::new();
     for file in list_liquid_files(theme_root)? {
         let text = read_text(theme_root, &file.path)
             .map_err(|reason| Problem::unreadable(&file.path, &reason))?;
         files.push(read_liquid_file(file, text));
     }
-
-    let theme_settings = read_settings_schema(theme_root);
-    Ok(build_model(files, theme_settings, reported_files))
+    Ok(files)
 }
 
 /// `theme_settings` holds the reason when they can't be read.
@@ -114,7 +118,7 @@ fn build_model(
     }
 }
 
-fn read_settings_schema(theme_root: &Path) -> Result<Vec<Setting>, String> {
+pub fn read_settings_schema(theme_root: &Path) -> Result<Vec<Setting>, String> {
     let text = read_text(theme_root, SETTINGS_SCHEMA)?;
     read_theme_settings(&SourceText::new(SETTINGS_SCHEMA, text))
 }
@@ -133,6 +137,13 @@ fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
 /// A theme for the tests of our checks, from pairs of a path and a text.
 #[cfg(test)]
 pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
+    let (files, theme_settings) = files_of(texts);
+    build_model(files, theme_settings, &HashSet::new())
+}
+
+/// The same files before the model is made from them.
+#[cfg(test)]
+pub fn files_of(texts: &[(&str, &str)]) -> (Vec<LiquidFile>, Result<Vec<Setting>, String>) {
     let mut files = Vec::new();
     let mut theme_settings = Err("the file is missing".to_string());
     for (path, text) in texts {
@@ -145,5 +156,5 @@ pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
             ));
         }
     }
-    build_model(files, theme_settings, &HashSet::new())
+    (files, theme_settings)
 }

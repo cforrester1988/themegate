@@ -3,7 +3,6 @@
 
 use crate::core::model::meanings::Meaning;
 use crate::core::model::meanings::Meanings;
-use crate::core::model::settings::Defined;
 use crate::core::model::settings::Scope;
 use crate::core::model::settings::Settings;
 use crate::core::project::files::FileKind;
@@ -131,17 +130,8 @@ fn decide(
         _ => return Err(Undecided::UnclearOwner),
     };
     // Only section files have the scope `Section`, and so on.
-    let defined = settings.defined_in(&scope).ok_or(Undecided::OtherFile)?;
+    settings.defined_in(&scope).ok_or(Undecided::OtherFile)?;
     let name = name.ok_or(Undecided::ComputedName)?;
-    if !defined.has(name) {
-        match defined {
-            Defined::Unknown(reason) | Defined::InPart(_, reason) => return Err(*reason),
-            // The editor has a page of checkout settings that isn't in the theme's schema.
-            Defined::Known(_) if scope == Scope::Theme && name.starts_with("checkout_") => {
-                return Err(Undecided::CheckoutSetting);
-            }
-            Defined::Known(_) => {}
-        }
-    }
+    settings.find(&scope, name)?;
     Ok((name.clone(), scope))
 }

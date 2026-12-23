@@ -10,6 +10,11 @@ pub mod engine;
 pub mod error;
 pub mod message;
 pub mod model;
+#[allow(
+    dead_code,
+    reason = "type tracking uses it, and no check uses that yet"
+)]
+pub mod objects;
 pub mod project;
 pub mod report;
 pub mod shopify;

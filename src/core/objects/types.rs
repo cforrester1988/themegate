@@ -1,0 +1,111 @@
+//! What kind of value something in Liquid is: a text, a product, a list of images.
+
+use crate::core::objects::reason::Reason;
+use crate::core::shopify::type_names::TypeName;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Type {
+    Text,
+    Number,
+    Boolean,
+    /// `nil`, or a name that got no value.
+    Nothing,
+    /// One of Shopify's objects, by its name in Shopify's list, such as `product`.
+    Object(String),
+    Settings(SettingsOf),
+    List(Box<Type>),
+    /// A list whose items can also be read by their handle, as in `collections['sale']`.
+    ListByHandle(Box<Type>),
+    /// It depends on what happens while the page is built.
+    OneOf(Vec<Type>),
+    Unknown(Reason),
+}
+
+/// Whose settings they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsOf {
+    Theme,
+    Section,
+    Block,
+}
+
+impl Type {
+    pub fn object(name: &str) -> Type {
+        Type::Object(name.to_string())
+    }
+
+    pub fn list_of(item: Type) -> Type {
+        Type::List(Box::new(item))
+    }
+
+    /// The type with this name in Shopify's list.
+    pub fn from_name(name: &str) -> Type {
+        match name {
+            "string" => Type::Text,
+            "number" => Type::Number,
+            "boolean" => Type::Boolean,
+            "" | "untyped" => Type::Unknown(Reason::NoTypeInList),
+            _ => Type::object(name),
+        }
+    }
+
+    /// The type as it's written in a `{% doc %}`, such as `product[]`.
+    pub fn from_written(written: &TypeName) -> Type {
+        match written {
+            TypeName::FixedTexts => Type::Text,
+            TypeName::Single(name) => Type::from_name(name),
+            TypeName::ListOf(name) => Type::list_of(Type::from_name(name)),
+        }
+    }
+
+    /// The type of something that can be any of these. If one of them is unknown, so is
+    /// the result.
+    ///
+    /// Types without a value are left out, because any value in Liquid can be missing:
+    /// `product` is nothing on a page without a product.
+    pub fn one_of(types: Vec<Type>) -> Type {
+        // The answer when none has a value. It keeps the reason, such as a misspelled name.
+        let first = types.first().cloned().unwrap_or(Type::Nothing);
+        let mut with_value = Vec::new();
+        for one_type in types {
+            match one_type {
+                Type::OneOf(more) => with_value.extend(more),
+                _ if one_type.has_no_value() => {}
+                _ => with_value.push(one_type),
+            }
+        }
+
+        let mut different: Vec<Type> = Vec::new();
+        for one_type in with_value {
+            if matches!(one_type, Type::Unknown(_)) {
+                return one_type;
+            }
+            if !different.contains(&one_type) {
+                different.push(one_type);
+            }
+        }
+        match different.len() {
+            0 => first,
+            1 => different.remove(0),
+            _ => Type::OneOf(different),
+        }
+    }
+
+    /// `nil`, or a name that nothing sets, which is `nil` in Liquid too.
+    fn has_no_value(&self) -> bool {
+        matches!(self, Type::Nothing | Type::Unknown(Reason::Undeclared))
+    }
+
+    /// What a loop over this gives, one at a time.
+    pub fn item(&self) -> Type {
+        match self {
+            Type::List(item) | Type::ListByHandle(item) => *item.clone(),
+            // Liquid takes a text for a list with one item, and a number for an empty one.
+            Type::Text => Type::Text,
+            Type::Number | Type::Boolean | Type::Nothing => Type::Nothing,
+            Type::OneOf(types) => Type::one_of(types.iter().map(Type::item).collect()),
+            Type::Object(_) | Type::Settings(_) => Type::Unknown(Reason::NotAList),
+            Type::Unknown(reason) => Type::Unknown(*reason),
+        }
+    }
+}

@@ -65,4 +65,4 @@ Not reviewed.
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for the counts, `research/corpus/engine.md` and `kit.rb` for typed data in the prototype.
 - Without its strict mode the engine hands an unknown filter's input on unchanged, which RN2 forbids. The place to change that is the filter call in its `strainer_template.rb`.
-- [Type tracking](type-tracking.md) reads the same object list from Shopify. Whichever comes first writes the reader and the corrections file.
+- [Type tracking](type-tracking.done.md) reads the same object list from Shopify. Whichever comes first writes the reader and the corrections file.

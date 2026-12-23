@@ -8,6 +8,13 @@ theme-check 0.2.0, by Shopify
 https://github.com/Shopify/theme-tools, crates/theme-check/src/runner.rs
 Ported in src/core/shopify/silencing.rs and src/core/shopify/ignored_files.rs
 
+theme-language-server-common, by Shopify
+https://github.com/Shopify/theme-tools at commit 2c67a54,
+packages/theme-language-server-common/src/TypeSystem.ts and TypeSystem.spec.ts
+Ported in src/core/model/typing and src/core/objects/entries.rs
+
+Both have this licence:
+
 Copyright 2022-present, Shopify Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:

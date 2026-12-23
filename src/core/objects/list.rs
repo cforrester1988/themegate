@@ -1,0 +1,193 @@
+//! Shopify's list of objects and filters, with our corrections, ready to look things up in.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::core::objects::corrections::Corrections;
+use crate::core::objects::entries::to_entries;
+use crate::core::objects::reason::Reason;
+use crate::core::objects::types::Type;
+use crate::core::shopify::docset::Docset;
+use crate::core::shopify::docset::read_docset;
+
+/// What these hold is defined in each store, so only a store's definitions can tell
+/// what's missing from them.
+const DEFINED_IN_STORE: [&str; 5] = [
+    "metafield",
+    "metafield_namespace",
+    "metafields",
+    "metaobject",
+    "metaobjects",
+];
+
+/// The answer to "what is `product.title`?"
+#[derive(Clone, Debug, PartialEq)]
+pub enum Property {
+    /// It exists. Its type can still be unknown.
+    Exists(Type),
+    /// It's known what the owner is, and that has no such property.
+    Missing,
+    /// It isn't known what the owner is, or which properties that has.
+    Unknown(Reason),
+}
+
+pub struct ObjectList {
+    pub(super) objects: BTreeMap<String, Object>,
+    pub(super) filters: BTreeMap<String, Type>,
+}
+
+pub struct Object {
+    pub(super) properties: BTreeMap<String, Type>,
+    /// What a variable with the object's name holds. For `collections` that's a list.
+    pub(super) variable: Type,
+    /// Whether every file has that variable, though it can be empty on some pages.
+    pub(super) is_in_every_file: bool,
+}
+
+impl ObjectList {
+    /// `folder` is the one with Shopify's `objects.json` and `filters.json`.
+    pub fn read(folder: &Path) -> Result<ObjectList, String> {
+        let mut list = ObjectList::without_corrections(read_docset(folder)?)?;
+        Corrections::read()?.apply(&mut list);
+        Ok(list)
+    }
+
+    pub fn without_corrections(docset: Docset) -> Result<ObjectList, String> {
+        let mut objects = BTreeMap::new();
+        for entry in to_entries(docset.objects)? {
+            objects.insert(entry.name.clone(), entry.into_object());
+        }
+        let filters = to_entries(docset.filters)?.into_iter();
+        Ok(ObjectList {
+            objects,
+            filters: filters
+                .map(|filter| (filter.name.clone(), filter.result()))
+                .collect(),
+        })
+    }
+
+    pub fn has(&self, object: &str) -> bool {
+        self.objects.contains_key(object)
+    }
+
+    pub fn property(&self, object: &str, property: &str) -> Property {
+        let known = self.objects.get(object);
+        if let Some(known) = known
+            && let Some(property) = known.properties.get(property)
+        {
+            return Property::Exists(property.clone());
+        }
+        if DEFINED_IN_STORE.contains(&object) {
+            return Property::Unknown(Reason::StoreDefinition);
+        }
+        match known {
+            Some(known) if known.properties.is_empty() => {
+                Property::Unknown(Reason::NoPropertiesInList)
+            }
+            // `form_errors` is an object and a list of texts at once.
+            Some(known)
+                if matches!(known.variable, Type::List(_))
+                    && matches!(property, "first" | "last" | "size") =>
+            {
+                Property::Unknown(Reason::NoTypeInList)
+            }
+            Some(_) => Property::Missing,
+            None => Property::Unknown(Reason::NoPropertiesInList),
+        }
+    }
+
+    /// What a variable holds that Shopify gives to every file.
+    pub fn variable_in_every_file(&self, name: &str) -> Option<Type> {
+        let object = self.objects.get(name)?;
+        object.is_in_every_file.then(|| object.variable.clone())
+    }
+
+    /// What a variable holds that Shopify gives only to some files, such as `section`.
+    pub fn variable_in_some_files(&self, name: &str) -> Option<Type> {
+        self.objects.get(name).map(|object| object.variable.clone())
+    }
+
+    pub fn result_of_filter(&self, filter: &str) -> Type {
+        let result = self.filters.get(filter).cloned();
+        result.unwrap_or(Type::Unknown(Reason::NoTypeInList))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::ObjectList;
+    use super::Property;
+    use crate::core::objects::reason::Reason;
+    use crate::core::objects::types::Type;
+
+    fn reference_list() -> ObjectList {
+        let folder =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes/theme-liquid-docs/data");
+        ObjectList::read(&folder).unwrap()
+    }
+
+    #[test]
+    fn a_property_exists_is_missing_or_is_not_known() {
+        let list = reference_list();
+        for (object, property, expected) in [
+            ("product", "title", Property::Exists(Type::Text)),
+            ("product", "titel", Property::Missing),
+            // The entry is there, without a type.
+            (
+                "product",
+                "options_by_name",
+                Property::Exists(Type::Unknown(Reason::NoTypeInList)),
+            ),
+            (
+                "content_for_header",
+                "x",
+                Property::Unknown(Reason::NoPropertiesInList),
+            ),
+            ("wrong", "x", Property::Unknown(Reason::NoPropertiesInList)),
+            (
+                "metaobject",
+                "price",
+                Property::Unknown(Reason::StoreDefinition),
+            ),
+            (
+                "form_errors",
+                "size",
+                Property::Unknown(Reason::NoTypeInList),
+            ),
+        ] {
+            let found = list.property(object, property);
+            assert_eq!(found, expected, "{object}.{property}");
+        }
+    }
+
+    #[test]
+    fn several_types_in_the_list_stay_apart_only_when_they_differ() {
+        let list = reference_list();
+        // One text for each kind of media.
+        let one = list.property("media", "media_type");
+        assert_eq!(one, Property::Exists(Type::Text));
+        // Shopify's list has "untyped" beside the real types.
+        let unclear = list.property("link", "object");
+        let unknown = Type::Unknown(Reason::NoTypeInList);
+        assert_eq!(unclear, Property::Exists(unknown));
+        // `media` stands for an image, a model or a video, each with other properties.
+        let sources = Property::Exists(Type::OneOf(vec![
+            Type::list_of(Type::object("model_source")),
+            Type::list_of(Type::object("video_source")),
+        ]));
+        assert_eq!(list.property("media", "sources"), sources);
+    }
+
+    #[test]
+    fn filters_have_their_other_names_too() {
+        let list = reference_list();
+        assert_eq!(list.result_of_filter("t"), Type::Text);
+        assert_eq!(list.result_of_filter("times"), Type::Number);
+        for without_type in ["first", "weight", "wrong"] {
+            let unknown = Type::Unknown(Reason::NoTypeInList);
+            assert_eq!(list.result_of_filter(without_type), unknown);
+        }
+    }
+}
