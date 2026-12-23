@@ -419,3 +419,26 @@ fn a_block_as_a_parameter_is_not_the_block_of_the_file() {
         compare("blocks/main.liquid", vec![(&code, expected)]);
     }
 }
+
+/// Every loop resets a name for the one inside it, so each level doubles the rounds.
+#[test]
+fn too_many_loops_in_each_other_make_names_unknown() {
+    let nested = |depth: usize| {
+        let mut code = "{{ cart.probe }}".to_string();
+        for level in 0..depth {
+            code = format!(
+                "{{% assign x{level} = '' %}}{{% for item in cart.items %}}{code}\
+                 {{% assign x{level} = item %}}{{% endfor %}}"
+            );
+        }
+        code
+    };
+    let (few, many) = (nested(5), nested(40));
+    compare(
+        "layout/theme.liquid",
+        vec![
+            (&few, vec![Type::object("cart")]),
+            (&many, vec![Type::Unknown(Reason::TooManyRounds)]),
+        ],
+    );
+}

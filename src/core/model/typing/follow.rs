@@ -19,6 +19,10 @@ use crate::core::shopify::liquid_file::Lookup;
 use crate::core::shopify::steps::Loop;
 use crate::core::shopify::steps::Step;
 
+/// Each loop in a loop can double the rounds. The most that a file in Horizon or Dawn needs
+/// is 25.
+const MAX_ROUNDS: usize = 1_000;
+
 /// One property that is read: `product.featured_image.width` has two.
 #[derive(Clone, Debug)]
 pub struct PropertyRead {
@@ -33,17 +37,30 @@ pub fn find_property_reads(context: &Context) -> Vec<PropertyRead> {
     let mut follower = Follower {
         context,
         reads: Vec::new(),
-        left_loop_with: Vec::new(),
+        names_at_exits: Vec::new(),
+        rounds: 0,
+        gave_up: false,
     };
     follower.follow(&context.file.steps, KnownNames::new());
+    if follower.has_too_many_rounds() {
+        // Some loops weren't repeated enough. Once more, with every name unknown.
+        follower.gave_up = true;
+        follower.reads.clear();
+        follower.follow(&context.file.steps, KnownNames::new());
+    }
     follower.reads
 }
 
 struct Follower<'a> {
     context: &'a Context<'a>,
     reads: Vec<PropertyRead>,
-    /// The names at each `break` and `continue` in the innermost loop.
-    left_loop_with: Vec<KnownNames>,
+    /// For each loop around the current step, the names at every `break` and `continue`
+    /// so far. The last one is the innermost.
+    names_at_exits: Vec<Vec<KnownNames>>,
+    /// How often any loop in the file was followed.
+    rounds: usize,
+    /// Whether that was too often, so every name is unknown.
+    gave_up: bool,
 }
 
 impl Follower<'_> {
@@ -65,7 +82,11 @@ impl Follower<'_> {
                     names.assign(name, its_type);
                 }
                 Step::Count(name) => names.count(name),
-                Step::LeaveLoop => self.left_loop_with.push(names.clone()),
+                Step::LeaveLoop => {
+                    if let Some(at_exits) = self.names_at_exits.last_mut() {
+                        at_exits.push(names.clone());
+                    }
+                }
                 Step::Loop(a_loop) => names = self.follow_loop(a_loop, names),
                 Step::Branches {
                     branches,
@@ -102,33 +123,45 @@ impl Follower<'_> {
     /// What a loop sets at its end can be read at its start the next time round. So
     /// this repeats the loop until its start has every type that the end can give.
     fn follow_loop(&mut self, a_loop: &Loop, before: KnownNames) -> KnownNames {
-        let count = before.count_temporary();
         let item = self.type_of(&a_loop.list, &before).item();
         let reads_before = self.reads.len();
         let mut at_start = before.clone();
         loop {
-            let mut names = at_start.clone();
-            names.add_temporary(a_loop.loop_object, Type::object(a_loop.loop_object));
-            names.add_temporary(&a_loop.variable, item.clone());
-            let of_outer_loop = mem::take(&mut self.left_loop_with);
-            let at_end = self.follow(&a_loop.body, names);
-            let mut ways_to_end = mem::replace(&mut self.left_loop_with, of_outer_loop);
-            ways_to_end.push(at_end);
-
-            let mut next_start = at_start.clone();
-            for mut names in ways_to_end {
-                names.end_temporary(count);
-                next_start = self.either(&next_start, &names);
-            }
-            if next_start == at_start {
+            let next_start = self.follow_round(a_loop, &item, &at_start);
+            if next_start == at_start || self.has_too_many_rounds() {
                 break;
             }
             at_start = next_start;
-            // The next round finds these again, with better types.
+            // The next round finds these again, with every type.
             self.reads.truncate(reads_before);
         }
         let when_empty = self.follow(&a_loop.when_empty, before);
         self.either(&at_start, &when_empty)
+    }
+
+    /// Follows a loop once. Returns what the names can be after it, whichever way the
+    /// round ends, or when there's no round.
+    fn follow_round(&mut self, a_loop: &Loop, item: &Type, at_start: &KnownNames) -> KnownNames {
+        self.rounds += 1;
+        let mut names = at_start.clone();
+        let count = names.count_temporary();
+        names.add_temporary(a_loop.loop_object, Type::object(a_loop.loop_object));
+        names.add_temporary(&a_loop.variable, item.clone());
+
+        self.names_at_exits.push(Vec::new());
+        let at_end = self.follow(&a_loop.body, names);
+        let at_exits = self.names_at_exits.pop().unwrap_or_default();
+
+        let mut after = at_start.clone();
+        for mut names in at_exits.into_iter().chain([at_end]) {
+            names.end_temporary(count);
+            after = self.either(&after, &names);
+        }
+        after
+    }
+
+    fn has_too_many_rounds(&self) -> bool {
+        self.rounds > MAX_ROUNDS
     }
 
     fn either(&self, one: &KnownNames, other: &KnownNames) -> KnownNames {
@@ -148,6 +181,9 @@ impl Follower<'_> {
 
     fn type_of_name(&self, name: &str, names: &KnownNames) -> Type {
         let file = self.context.file;
+        if self.gave_up {
+            return Type::Unknown(Reason::TooManyRounds);
+        }
         if file.syntax_error.is_some() {
             return Type::Unknown(Reason::SyntaxError);
         }

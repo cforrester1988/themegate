@@ -107,7 +107,13 @@ impl StepReader {
             "snippet" => self.in_inline_snippet = true,
             "endsnippet" => self.in_inline_snippet = false,
             "break" | "continue" => return vec![Step::LeaveLoop],
-            "if" | "unless" | "case" | "ifchanged" => return self.branches(tag),
+            "if" | "unless" | "case" => return self.branches(tag),
+            "ifchanged" => {
+                return vec![Step::Branches {
+                    branches: vec![self.steps_in(NodeRef::LiquidTag(tag))],
+                    one_always_runs: false,
+                }];
+            }
             "for" => return self.loop_over(tag, "forloop"),
             "tablerow" => return self.loop_over(tag, "tablerowloop"),
             "form" => return self.with_object(tag, "form"),
@@ -145,21 +151,14 @@ impl StepReader {
         let mut branches = Vec::new();
         let mut one_always_runs = false;
         for branch in branches_of(tag) {
+            if tag.name == "case" && branch.name.is_none() {
+                // Liquid never runs what stands before the first `{% when %}`.
+                continue;
+            }
             let mut in_branch = self.steps_of_markup(&branch.markup);
             in_branch.extend(self.steps_of_nodes(&branch.children));
-            match branch.name.as_deref() {
-                // What stands before the first `{% when %}` belongs to no branch.
-                None if tag.name == "case" => steps.extend(in_branch),
-                Some("else") => {
-                    one_always_runs = true;
-                    branches.push(in_branch);
-                }
-                _ => branches.push(in_branch),
-            }
-        }
-        if branches.is_empty() {
-            // `{% ifchanged %}` has its content directly in it.
-            branches.push(self.steps_of_nodes(tag.children.as_deref().unwrap_or(&[])));
+            branches.push(in_branch);
+            one_always_runs |= branch.name.as_deref() == Some("else");
         }
         steps.push(Step::Branches {
             branches,
