@@ -25,15 +25,3 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
       - run: python3 scripts/check.py
-      # Only to look at one real annotation. To be reverted right after that.
-      - name: Show an annotation
-        if: github.ref_name == 'main' && runner.os == 'Linux'
-        run: |
-          theme="annotation theme"
-          mkdir -p "$theme/config" "$theme/layout" "$theme/templates"
-          echo '[]' > "$theme/config/settings_schema.json"
-          printf '{{ content_for_header }}\n{{ content_for_layout }}\n' > "$theme/layout/theme.liquid"
-          printf "<p>\n{{ settings['50%% off: a, b\nsecond line'] }}\n</p>\n" > "$theme/templates/page, 100%.liquid"
-          # A warning, so the job stays green.
-          printf 'UndefinedSetting:\n  severity: warning\n' > "$theme/.theme-check.yml"
-          target/debug/gate check "$theme" --format github
