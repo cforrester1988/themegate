@@ -21,7 +21,7 @@ Baseline: 52 accepted findings left out
 A finding is accepted by its file, its check, its message and the lines of code it marks, not by its line number. So:
 
 - Code can move up or down in its file, and be indented differently.
-- Changing any of the marked lines brings the finding back, and so does renaming the file. A tag that's spread over several lines counts as a whole, so another class on an accepted `<img>` is enough. Look at it again, then fix or accept it.
+- Changing any of the marked lines brings the finding back, and so does renaming the file. A tag that's spread over several lines counts as a whole, so another class on an accepted `<img>` is enough. A mistake in an `{% if %}` or `{% for %}` can mark everything up to its end tag. Look at it again, then fix or accept it.
 - When only a bracket is marked, as for a mistake in a schema's object, the next two lines with something in them count too.
 - A few rules mark code that isn't the mistake: a missing translation marks the key closest to where it should be. For those only the message counts.
 - Some messages hold a measurement, such as the number of settings in a schema or the size of a file. When that changes, the finding comes back too.
@@ -45,7 +45,7 @@ It ends with code 2 and changes nothing when the check couldn't finish, because 
 
 **A mistake that stops the parser is never accepted.** Shopify's rules don't look at the rest of such a file, so accepting the finding would hide whatever goes wrong there. `gate check` goes on showing it and ending with code 1, until you fix the file or put it under `ignore`.
 
-As long as there's such a file, `gate baseline write` takes nothing out. What was accepted in it, or in a file that uses it, can't be seen but may well be there. `gate check` then doesn't count findings as gone either.
+As long as there's such a file, `gate baseline write` takes nothing out. What was accepted in it, or in a file that uses it, can't be seen but may well be there. `gate check` then doesn't count findings as gone either. A broken file under `ignore` isn't looked at, though: what it hides in other files is taken out, and comes back as new when the file works again.
 
 ## With a coding agent
 

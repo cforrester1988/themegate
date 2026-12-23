@@ -88,13 +88,13 @@ Calls made by the implementer:
 Known limits, also in `docs/baseline.md`:
 - Deleting accepted code and adding an identical piece elsewhere in the file looks the same as moving it.
 - A finding comes back when a number in its message changes, such as a file's size or a section's complexity, also when the edit was somewhere else in the file.
-- It also comes back after an edit anywhere in what the rule marks. Some mark a lot: a whole `<script>` with its code (`ParserBlockingScript`), a whole `block_order` (`SchemaPresetsBlockOrder`), a preset's block (`SchemaPresetsStaticBlocks`), a `{% doc %}` in the wrong place (`UnsupportedDocTag`). Their messages can't tell two mistakes apart, so the code has to count. None of them occurs in the three themes, where the longest mark is two lines, of one `UnusedDocParam` each in Horizon and the private theme.
-- With a file that stays broken, entries are never taken out.
+- It also comes back after an edit anywhere in what the rule marks. Some mark a lot: a whole `{% if %}` or `{% for %}` up to its end tag (`LiquidSyntaxError`), a whole `<script>` with its code (`ParserBlockingScript`), a whole `block_order` (`SchemaPresetsBlockOrder`), a preset's block (`SchemaPresetsStaticBlocks`), a `{% doc %}` in the wrong place (`UnsupportedDocTag`). Their messages can't tell two mistakes apart, so the code has to count. None of them occurs in the three themes, where the longest mark is two lines, of one `UnusedDocParam` each in Horizon and the private theme.
+- With a file that stays broken, entries are never taken out. A broken file that the config ignores isn't looked at, so what it hides in other files counts as gone.
 - Two branches that add a line at the same spot in the file still conflict.
 - An accepted warning stays accepted when the config makes it an error.
 
 ## Review
-Reviewed on 6856703 by a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. Both found the same serious mistake: a new mistake hid behind a fixed one when the marked code had several lines. The fixes after it haven't been read again yet.
+Reviewed on 6856703 by a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. Both found the same serious mistake: a new mistake hid behind a fixed one when the marked code had several lines. The same reviewer read the fixes again on 3745328 and found no way left to hide a mistake or lose an entry. Two limits were written down after that, and two places made easier to read.
 
 Also fixed, each with a test:
 - An edit elsewhere brought back a missing translation or a missing layout object.

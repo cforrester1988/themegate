@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
+use crate::check::apply_baseline;
 use crate::check::check_theme;
-use crate::check::leave_out_accepted;
 use crate::check::print_messages;
 use crate::core::baseline::Baseline;
 use crate::core::message::print_message;
@@ -37,7 +37,7 @@ pub fn write_baseline(path: &Path, accept_new: bool) -> Result<(String, u8), Pro
     let old = old.unwrap_or_default();
     let found = Baseline::accepting(&report.findings);
     // From here on, the report holds only what isn't accepted yet.
-    leave_out_accepted(&old, &mut report);
+    apply_baseline(&old, &mut report);
     let has_new = report.findings.iter().any(|finding| !finding.hides_others);
     if has_new && !may_add {
         print_message(

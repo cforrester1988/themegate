@@ -38,7 +38,7 @@ pub fn run(
     let mut report = check_theme(&folder)?;
     if use_baseline {
         match Baseline::read(&folder) {
-            Ok(Some(baseline)) => leave_out_accepted(&baseline, &mut report),
+            Ok(Some(baseline)) => apply_baseline(&baseline, &mut report),
             Ok(None) => {}
             Err(error) => {
                 let problem = Problem::new(ProblemCode::BadBaseline, error);
@@ -89,7 +89,8 @@ fn check_theme(folder: &Path) -> Result<Report, Problem> {
     Ok(report)
 }
 
-fn leave_out_accepted(baseline: &Baseline, report: &mut Report) {
+/// Also tells what the user can't see from the findings that are left.
+fn apply_baseline(baseline: &Baseline, report: &mut Report) {
     let left_out = baseline.leave_out_accepted(report);
     for finding in left_out {
         if SYNTAX_RULES.contains(&finding.check.as_str()) {
