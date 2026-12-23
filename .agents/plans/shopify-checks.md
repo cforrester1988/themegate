@@ -74,7 +74,7 @@ Calls made by the implementer:
 - The check command runs the download script first, so CI needed no change of its own.
 
 Known limits:
-- Nesting many thousands deep (10,000 open brackets in a JSON file, more than 15,000 open HTML tags) overflows the stack inside Shopify's library. That isn't a panic, so it can't be caught, and the run ends with code 134.
+- A JSON file with about 10,000 brackets inside each other overflows the stack in Shopify's library (5,000 is fine). That isn't a panic, so it can't be caught, and the run ends with code 134. Shopify's CLI survives the same file.
 - `root` is read from the theme's own config. If only a file it extends sets `root`, `gate` looks for the theme in the wrong folder and says it found none.
 - With `require`, Shopify's library prints its own line about custom checks below ours.
 - With a new home folder, Shopify's CLI replaces its own global install by a newer version. The parity script prevents that with `CI=1`; a run by hand has to do the same.
