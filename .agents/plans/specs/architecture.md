@@ -61,7 +61,7 @@ A module needs a plan that says who asked for it or what real work needed it, wh
 
 ## Dependencies
 
-Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
+Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
 
 ## Scripts
 

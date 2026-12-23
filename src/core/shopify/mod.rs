@@ -1,9 +1,15 @@
 //! The adapter: the only code that names Shopify's crates. This file runs
-//! Shopify's rules and turns what they found into our findings.
+//! Shopify's rules and turns what they found into our findings. The others read
+//! files and settings for our own checks.
 
 mod code_line;
-mod config;
-mod crash;
+pub mod config;
+mod ignored_files;
+pub mod liquid_file;
+pub mod schema;
+pub mod silencing;
+pub mod source_text;
+mod unread_code;
 
 use std::collections::HashMap;
 use std::fs;
@@ -13,10 +19,13 @@ use theme_check::node;
 use theme_check::path::fs_path;
 use theme_check::source;
 
+use crate::core::crash::catch_crash;
 use crate::core::error::Error;
 use crate::core::report::Finding;
+use crate::core::report::Place;
 use crate::core::report::Position;
 use crate::core::report::Severity;
+use crate::core::shopify::config::ThemeConfig;
 
 /// What Shopify's rules did in one run.
 pub struct ShopifyRun {
@@ -27,18 +36,20 @@ pub struct ShopifyRun {
     pub findings: Vec<Finding>,
     /// Whether the config loads custom checks, which are JavaScript and weren't run.
     pub skipped_javascript: bool,
+    /// What the config says about our own checks.
+    pub config: ThemeConfig,
 }
 
 /// Runs Shopify's rules as the folder's `.theme-check.yml` sets them. `folder`
 /// has to be an absolute path.
 pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
     let config = config::read_or_refuse(folder)?;
-    let skipped_javascript = config::loads_javascript(&config)?;
+    let skipped_javascript = config::loads_javascript(&config);
 
     // The library's public `check` does the same, but doesn't tell which `root` it used.
     let root = folder.to_string_lossy();
     let no_log = Box::new(|_: &str| {});
-    let run = crash::catch_crash(|| node::theme_check_run(&root, None, no_log))?
+    let run = catch_library_crash(|| node::theme_check_run(&root, None, no_log))?
         .map_err(|error| config::refusal(folder, &error.message))?;
 
     let theme_root = PathBuf::from(fs_path(&run.config.root_uri));
@@ -56,9 +67,23 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
             .iter()
             .map(|uri| relative_path(uri, &theme_root))
             .collect(),
+        config: ThemeConfig {
+            file: config,
+            ignore: config::texts(&run.config.ignore),
+            theme_root: theme_root.clone(),
+        },
         theme_root,
         findings,
         skipped_javascript,
+    })
+}
+
+/// The result of a call to the library, or an error when it panicked.
+fn catch_library_crash<T>(call: impl FnOnce() -> T) -> Result<T, Error> {
+    catch_crash(call).map_err(|message| {
+        Error::new(format!(
+            "Shopify's checks crashed, so the theme wasn't checked. Their message: {message}"
+        ))
     })
 }
 
@@ -80,10 +105,12 @@ fn to_finding(offense: &theme_check::context::Offense, source: &str, theme_root:
         },
         message: offense.message.clone(),
         hint: None,
-        path: relative_path(&offense.uri, theme_root),
-        start: to_position(offense.start),
-        end: to_position(offense.end),
-        code: code_line::code_line(source, offense.start_byte, offense.end_byte),
+        place: Place {
+            path: relative_path(&offense.uri, theme_root),
+            start: to_position(offense.start),
+            end: to_position(offense.end),
+            code: code_line::code_line(source, offense.start_byte, offense.end_byte),
+        },
     }
 }
 
@@ -112,11 +139,38 @@ fn count_from_1(number: i64) -> usize {
 mod tests {
     use std::path::Path;
 
-    use theme_check::Severity;
     use theme_check::context::{Offense, SourceKind};
     use theme_check::source::to_source_code;
+    use theme_check::{Check, Checker, Create, Docs, MemoryFs, Severity};
 
-    use super::to_finding;
+    use super::{catch_library_crash, to_finding};
+
+    static CRASHING: Check = Check {
+        code: "Crashing",
+        name: "Crashes on every file",
+        aliases: &[],
+        severity: Severity::Error,
+        recommended: true,
+        deprecated: false,
+        schema: &[],
+        create: Create::Liquid(|_| panic!("forced")),
+    };
+
+    #[test]
+    fn a_crash_inside_the_library_becomes_an_error() {
+        let files: MemoryFs = [("/theme/snippets/a.liquid", "a")].into_iter().collect();
+        // With its own docs and schemas it leaves the shared object list alone.
+        let checker = Checker::new()
+            .docs(Docs::from_json("[]", "[]", "[]", "{}").unwrap())
+            .schemas(Vec::new())
+            .checks([&CRASHING]);
+
+        let result = catch_library_crash(|| checker.run(&files, "/theme"));
+
+        let message = result.err().unwrap().to_string();
+        assert!(message.contains("Shopify's checks crashed"), "{message}");
+        assert!(message.ends_with("forced"), "{message}");
+    }
 
     #[test]
     fn start_and_end_count_an_emoji_as_two_columns() {
@@ -141,7 +195,8 @@ mod tests {
 
         let finding = to_finding(&offense, source, Path::new("/theme"));
 
-        assert_eq!((finding.start.line, finding.start.column), (2, 4));
-        assert_eq!((finding.end.line, finding.end.column), (2, 14));
+        let (start, end) = (finding.place.start, finding.place.end);
+        assert_eq!((start.line, start.column), (2, 4));
+        assert_eq!((end.line, end.column), (2, 14));
     }
 }

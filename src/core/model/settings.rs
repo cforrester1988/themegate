@@ -1,0 +1,107 @@
+//! Every setting of the theme, by the scope it's defined in.
+
+use std::collections::BTreeMap;
+
+use crate::core::model::calls::renders_static_blocks;
+use crate::core::model::setting_reads::Undecided;
+use crate::core::project::files::FileKind;
+use crate::core::shopify::liquid_file::LiquidFile;
+use crate::core::shopify::schema::Schema;
+use crate::core::shopify::schema::SchemaBlocks;
+use crate::core::shopify::schema::Setting;
+
+/// Where a setting belongs. Two settings with the same ID in different scopes
+/// have nothing to do with each other. Section and block files are named by path.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Scope {
+    Theme,
+    Section(String),
+    /// The blocks that a section defines itself, all types together, because
+    /// `block` can be any of them.
+    BlocksOfSection(String),
+    ThemeBlock(String),
+}
+
+/// The settings of one scope.
+#[derive(Debug)]
+pub enum Defined {
+    Known(Vec<Setting>),
+    /// These, and possibly others for the reason given.
+    InPart(Vec<Setting>, Undecided),
+    Unknown(Undecided),
+}
+
+impl Defined {
+    /// The settings that are known.
+    pub fn settings(&self) -> &[Setting] {
+        match self {
+            Defined::Known(settings) | Defined::InPart(settings, _) => settings,
+            Defined::Unknown(_) => &[],
+        }
+    }
+
+    pub fn has(&self, id: &str) -> bool {
+        self.settings().iter().any(|setting| setting.id == id)
+    }
+}
+
+pub struct Settings {
+    scopes: BTreeMap<Scope, Defined>,
+}
+
+impl Settings {
+    /// `theme_settings` is nothing when `config/settings_schema.json` can't be read.
+    pub fn new(theme_settings: Option<Vec<Setting>>, files: &[LiquidFile]) -> Settings {
+        let theme = match theme_settings {
+            Some(settings) => Defined::Known(settings),
+            None => Defined::Unknown(Undecided::BrokenSchema),
+        };
+        let mut scopes = BTreeMap::from([(Scope::Theme, theme)]);
+        for file in files {
+            let path = file.source.path.clone();
+            match file.kind {
+                FileKind::Section => {
+                    scopes.insert(Scope::BlocksOfSection(path.clone()), blocks_of(file, files));
+                    scopes.insert(Scope::Section(path), settings_of(file));
+                }
+                FileKind::Block => {
+                    scopes.insert(Scope::ThemeBlock(path), settings_of(file));
+                }
+                FileKind::Layout | FileKind::Template | FileKind::Snippet => {}
+            }
+        }
+        Settings { scopes }
+    }
+
+    /// Nothing when the theme has no such section or block.
+    pub fn defined_in(&self, scope: &Scope) -> Option<&Defined> {
+        self.scopes.get(scope)
+    }
+}
+
+/// The section's or block's own settings.
+fn settings_of(file: &LiquidFile) -> Defined {
+    match &file.schema {
+        // Without a schema there are no settings.
+        Schema::Missing => Defined::Known(Vec::new()),
+        Schema::Unreadable(_) => Defined::Unknown(Undecided::BrokenSchema),
+        Schema::Read { settings, .. } => Defined::Known(settings.clone()),
+    }
+}
+
+/// The settings of the blocks that a section defines.
+fn blocks_of(section: &LiquidFile, files: &[LiquidFile]) -> Defined {
+    let settings = match &section.schema {
+        Schema::Missing => Vec::new(),
+        Schema::Unreadable(_) => return Defined::Unknown(Undecided::BrokenSchema),
+        Schema::Read { blocks, .. } => match blocks {
+            SchemaBlocks::Shared => return Defined::Unknown(Undecided::SharedBlocks),
+            SchemaBlocks::Own(settings) => settings.clone(),
+        },
+    };
+    if renders_static_blocks(section, files) {
+        Defined::InPart(settings, Undecided::StaticBlocks)
+    } else {
+        Defined::Known(settings)
+    }
+}
