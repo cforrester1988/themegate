@@ -106,6 +106,7 @@ fn requested_format(arguments: impl Iterator<Item = OsString>) -> Format {
         .collect();
     // One text, so `--format json` and `--format=json` look the same.
     let options = options.join(" ").replace("--format=", "--format ");
+    // The space after a name keeps `--format jsonl` from counting as JSON.
     for (name, format) in [("json", Format::Json), ("github", Format::Github)] {
         if format!("{options} ").contains(&format!("--format {name} ")) {
             return format;

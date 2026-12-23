@@ -94,8 +94,9 @@ fn build_model(
             file.syntax_error.is_some() && reported_files.contains(&file.source.path);
         if !error_is_reported {
             broken_schemas.extend(broken_schema_of(file));
-            let error = file.syntax_error.iter();
-            unread_code.extend(error.map(|span| file.source.place(span.start, span.end)));
+            if let Some(span) = &file.syntax_error {
+                unread_code.push(file.source.place(span.start, span.end));
+            }
         }
         for span in &file.unread_code {
             unread_code.push(file.source.place(span.start, span.end));

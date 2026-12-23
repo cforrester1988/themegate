@@ -116,10 +116,10 @@ pub fn refusal(folder: &Path, reason: &str) -> Error {
     if !folder.join(FILE_NAME).exists() {
         return Error::new(format!("Shopify's checks couldn't run: {reason}"));
     }
-    let advice = "look for a setting without a value or with one of the wrong kind, and for a \
-                  file with nothing but comments. The mistake can also be in a file that it \
-                  extends. Shopify's library says";
-    config_error(folder, &format!("{advice}: {reason}"))
+    let advice = "If that doesn't show the mistake, look for a setting without a value or with \
+                  one of the wrong kind, and for a file with nothing but comments. It can also \
+                  be in a file that this one extends.";
+    config_error(folder, &format!("{reason}\n{advice}"))
 }
 
 fn config_error(folder: &Path, reason: &str) -> Error {

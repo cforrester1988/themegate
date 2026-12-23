@@ -89,7 +89,7 @@ Known limits: those in `docs/output.md`. Also:
 - A syntax error that no finding mentions is named only when our check left something unchecked, as for the other tags.
 
 ## Review
-Reviewed on b19be93 by a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. The fixes after that are to be looked at again.
+Reviewed on b19be93 by a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. The same reviewer read the fixes again on d5f7b7d and found no wrong code or `finished` left, only small corrections to the documentation and three places to read more easily, made after that.
 
 Runs that looked clean and weren't, fixed:
 - A locked folder counted as ignored when a pattern matched its name but none of its files, such as `vendor`.

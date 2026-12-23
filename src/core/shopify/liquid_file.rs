@@ -125,11 +125,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
     let document = parsed.or_else(|_| liquid_parser::parse_liquid(&source.text));
 
     let mut found = Found::default();
-    let mut schema = if source.text.contains("schema") {
-        Schema::Unreadable("the file has a syntax error".to_string())
-    } else {
-        Schema::Missing
-    };
+    let mut schema = Schema::Missing;
     let mut silenced = Vec::new();
     match &document {
         Ok(document) => {
@@ -137,7 +133,13 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
         }
-        Err(_) => found.add_code_left_as_text(&source.text, Span::new(0, source.text.len())),
+        Err(_) => {
+            found.add_code_left_as_text(&source.text, Span::new(0, source.text.len()));
+            // Nothing tells where a schema starts and ends in it.
+            if source.text.contains("schema") {
+                schema = Schema::Unreadable("the file has a syntax error".to_string());
+            }
+        }
     }
     if !matches!(file.kind, FileKind::Section | FileKind::Block) {
         // Shopify doesn't use it there.

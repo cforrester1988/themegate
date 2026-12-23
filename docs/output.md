@@ -197,17 +197,17 @@ A section with a mistake in its schema.
 ## In a script
 
 ```sh
-result=$(gate check --format json)
-code=$?
+code=0
+result=$(gate check --format json) || code=$?
 case $code in
-  0) echo "Nothing to fix" ;;
+  0) echo "Nothing at the fail level" ;;
   1) printf '%s' "$result" | jq -r '.findings[] | "\(.path):\(.start.line): \(.message)"' ;;
   *) echo "gate didn't finish (code $code), so this says nothing about the theme" >&2 ;;
 esac
 exit $code
 ```
 
-Run it without `set -e`, which would end the script at the first line. Why a run didn't finish is on standard error already, and in `problems`.
+The first two lines also work where a failed command ends the script, as with `set -e` or in a step on GitHub. Why a run didn't finish is on standard error already, and in `problems`.
 
 When an option is wrong, the error is JSON too, as long as `--format json` itself is right. With a value that doesn't exist, such as `--format jsn`, it's text on standard error, with code 2.
 
@@ -231,7 +231,7 @@ jobs:
       - run: gate check --format github
 ```
 
-The exit code decides whether the step fails. A new machine doesn't have Shopify's list of filters, objects and tags, so the first run needs a network connection and `curl`. The cache step keeps the list for the next runs, which then also work when the download fails. The list is saved under another key each time because GitHub never changes a saved cache. On macOS the folder is `~/Library/Caches/theme-liquid-docs-nodejs`.
+The exit code decides whether the step fails. A new machine doesn't have Shopify's list of filters, objects and tags, so the first run needs a network connection and `curl`. The cache step keeps the list for the next runs, which then also work when the download fails. The list is saved under another key each time because GitHub never changes a saved cache. It only saves one when the job passes, so while gate finds errors, the list is downloaded each time. On macOS the folder is `~/Library/Caches/theme-liquid-docs-nodejs`.
 
 - A clean run prints nothing.
 - GitHub shows [at most 10 errors, 10 warnings and 10 notices](https://github.com/actions/toolkit/blob/main/docs/problem-matchers.md#limitations) of a step, and 50 annotations of a job. It drops the rest without saying so. The step's log has every message, but not the file it's about. `--format json` and `--format text` have it all.

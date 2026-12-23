@@ -12,7 +12,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 ## Finished or not
 
 - **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available and whole, every theme file we list was read, and every schema our checks need could be read.
-- **FN6 A file with a syntax error** counts as read. Our checks count what they'd look at in it as unchecked. Shopify's rules report the error, unless the theme's config turns them off. Without a finding about it, `unreadCode` and the text output name the place, and a schema in the file that can't be read is a problem as FN5 says. With one, the finding is enough.
+- **FN6 A file with a syntax error** counts as read. Our checks count what they'd look at in it as unchecked. Shopify's rules report the error, unless the theme's config turns them off. Without a finding about it, `unreadCode` and the text output name the place when something was left unchecked, and a schema in the file that can't be read is a problem as FN5 says. With one, the finding is enough.
 - **FN7 What can't be promised.** Shopify's library hides failures inside its own rules. The JSON says so in a field, and the documentation says so in one sentence. No output may claim that Shopify's rules all finished. One known case: the two rules for the size of remote files find nothing without a network.
 - **FN8 Unchecked** is a count per check of the places our check met and couldn't decide, with the reasons.
 
