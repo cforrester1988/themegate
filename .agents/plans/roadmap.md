@@ -15,7 +15,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 6 | [theme-trial](theme-trial.md) | A month of real use beside stage 2; not a branch | 5 | running until 2027-01-22 at the earliest |
 | | **Stage 2: types** | | | |
 | 7 | [type-tracking](type-tracking.done.md) | Port Shopify's type tracking and its tests to Rust | 5 | done, bf5f20a |
-| 8 | [object-properties](object-properties.md) | `product.titel`, behind an option until it's precise enough | 7 | ready |
+| 8 | [object-properties](object-properties.md) | `product.titel`, behind an option until it's precise enough | 7 | in review |
 | | **Stage 3: rendering** | | | |
 | 15 | [liquid-engine](liquid-engine.md) | Run Shopify's own Ruby engine inside `gate` | 5 | ready |
 | 24 | [rendering-base](rendering-base.md) | Shopify's filters and objects and a sample store, shared by pages and tests | 8, 15 | ready |
