@@ -1,0 +1,95 @@
+//! The type of a name at the start of a file, before the file itself sets anything.
+//!
+//! From Shopify's TypeSystem.ts at 2c67a54: `seedSymbolsTable`, `getContextualEntries`,
+//! `themeBlockVariableTypes` and `inferLiquidDocParamType`.
+
+use crate::core::model::typing::context::Context;
+use crate::core::model::typing::property::type_of_setting;
+use crate::core::objects::list::written_type;
+use crate::core::objects::reason::Reason;
+use crate::core::objects::types::SettingsOf;
+use crate::core::objects::types::Type;
+use crate::core::project::files::FileKind;
+use crate::core::shopify::type_names::TypeName;
+
+/// Shopify's documentation doesn't have these any more. `locale` and the like are texts.
+const CHECKOUT_LAYOUT: &str = "layout/checkout.liquid";
+const CHECKOUT_VARIABLES: [&str; 13] = [
+    "alternative_payment_methods",
+    "breadcrumb",
+    "checkout_html_classes",
+    "checkout_scripts",
+    "checkout_stylesheets",
+    "content_for_footer",
+    "content_for_logo",
+    "content_for_order_summary",
+    "direction",
+    "locale",
+    "order_summary_toggle",
+    "skip_to_content_link",
+    "tracking_code",
+];
+
+pub fn first_type(name: &str, context: &Context) -> Type {
+    if context.file.kind == FileKind::Block
+        && let Some(block_variable) = block_variable(name, context)
+    {
+        return block_variable;
+    }
+    let mut parameters = context.file.parameters.iter();
+    if let Some(parameter) = parameters.find(|parameter| parameter.name == name) {
+        return parameter_type(parameter.type_name.as_ref(), context);
+    }
+    if context.meanings.is_given(name) {
+        return Type::Unknown(Reason::FromOtherFile);
+    }
+    if name == "settings" {
+        return Type::Settings(SettingsOf::Theme);
+    }
+    let from_shopify = if variables_of(context).contains(&name) {
+        context.objects.variable_in_some_files(name)
+    } else {
+        context.objects.variable_in_every_file(name)
+    };
+    from_shopify.unwrap_or(Type::Unknown(Reason::Undeclared))
+}
+
+/// A theme block's settings are also variables in its file, and so is `content`, the
+/// text between `{% block %}` and `{% endblock %}`. They win over a `{% doc %}`.
+fn block_variable(name: &str, context: &Context) -> Option<Type> {
+    if name == "content" {
+        return Some(Type::Text);
+    }
+    match type_of_setting(name, SettingsOf::Block, context) {
+        Ok(setting) => setting,
+        // Any name can be a setting when the schema can't be read.
+        Err(reason) => Some(Type::Unknown(Reason::Setting(reason))),
+    }
+}
+
+fn parameter_type(written: Option<&TypeName>, context: &Context) -> Type {
+    let Some(written) = written else {
+        return Type::Unknown(Reason::ParameterType);
+    };
+    if let TypeName::Single(name) | TypeName::ListOf(name) = written {
+        let is_basic = matches!(name.as_str(), "string" | "number" | "boolean");
+        // That leaves `object`, which can be anything, and names that Shopify doesn't have.
+        if !is_basic && !context.objects.has(name) {
+            return Type::Unknown(Reason::ParameterType);
+        }
+    }
+    written_type(written)
+}
+
+/// The variables that only some kinds of files have.
+fn variables_of(context: &Context) -> &'static [&'static str] {
+    match context.file.kind {
+        FileKind::Section => &["section", "predictive_search", "recommendations", "comment"],
+        FileKind::Block => &["app", "section", "recommendations", "block"],
+        // Shopify's code leaves out the last two, but a snippet can read those of the
+        // section or block that renders it.
+        FileKind::Snippet => &["app", "section", "block"],
+        FileKind::Layout if context.file.source.path == CHECKOUT_LAYOUT => &CHECKOUT_VARIABLES,
+        FileKind::Layout | FileKind::Template => &[],
+    }
+}
