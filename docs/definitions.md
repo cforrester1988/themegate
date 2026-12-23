@@ -30,7 +30,9 @@ Checks on metafields and metaobjects compare a theme's code with the definitions
    gate definitions import definitions-1.json
    ```
 
-This writes `.themegate-definitions.json`, which is meant to be committed. `--output <file>` picks another name. The file shows the names, choices and structure of your store's custom data, but no values. The saved results can be deleted.
+This writes `.themegate-definitions.json`, which is meant to be committed. `--output <file>` picks another name. The file shows the names, choices and structure of your store's custom data, but no values. Every import replaces the whole file, so give a second store its own `--output`.
+
+**Delete the saved results before you refresh.** A page left over from last time can look like the next page of a new result, and gate can't always tell. It refuses the import when it can.
 
 - **More pages.** The query reads 25 definitions of each kind at a time. If the store has more, the import writes nothing and prints the command for the next page. Import all the pages together, in any order: `gate definitions import definitions-1.json definitions-2.json`.
 - **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250.
@@ -39,7 +41,11 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 
 ## From Shopify's metafields file
 
-`gate definitions import .shopify/metafields.json` imports what `shopify theme metafields pull` wrote. That file has no metaobjects, choices or reference targets. An empty kind in it counts as not read, because Shopify's CLI also writes an empty list when it couldn't fetch one.
+`gate definitions import .shopify/metafields.json --output shopify-definitions.json` imports what `shopify theme metafields pull` wrote. Without `--output` it would replace what you imported from a store. That file has no metaobjects, choices or reference targets. An empty kind in it counts as not read, because Shopify's CLI also writes an empty list when it couldn't fetch one.
+
+## Definitions that apps own
+
+An app can keep its definitions from being read by other logins, and Shopify then answers as if they don't exist. So a missing metafield in a namespace that starts with `app--`, or a missing metaobject type that starts with it, is unknown and not a mistake. There are two exceptions: a namespace that a file lists under `read.namespaces`, and a field of a metaobject type that is in a file.
 
 ## From an app
 
@@ -50,23 +56,27 @@ Definitions that an app creates through the Admin API aren't in any file Shopify
   "version": 1,
   "source": "example-app",
   "reduced": false,
-  "read": { "metafields": [], "namespaces": ["example-app"], "metaobjects": false },
+  "read": { "metafields": [], "namespaces": ["app--123456--shoes"], "metaobjects": false },
   "metafields": {
     "product": {
-      "example-app": {
+      "app--123456--shoes": {
         "badge": { "type": "single_line_text_field", "choices": ["new", "sale"] },
-        "writer": { "type": "metaobject_reference", "metaobjects": ["author"] }
+        "writer": { "type": "metaobject_reference", "metaobjects": ["app--123456--author"] }
       }
     }
   },
   "metaobjects": {
-    "author": {
+    "app--123456--author": {
       "name": { "type": "single_line_text_field" },
       "photos": { "type": "list.file_reference", "listMin": 1, "listMax": 5 }
     }
   }
 }
 ```
+
+Write namespaces and metaobject types in full, as Shopify's Admin API returns them: `app--<app id>--<name>`, or `app--<app id>` for a namespace without a name. The short form `$app` is taken literally here, so it never matches anything.
+
+Every field in this table is required, except `source` and the `namespaces` in `read`.
 
 | Field | Holds |
 | --- | --- |
@@ -87,4 +97,4 @@ A definition has a `type`, by the name Shopify's Admin API gives it, and any of 
 | `metaobjects` | The types of metaobject a reference can point to |
 | `listMin`, `listMax` | How many items a list can have |
 
-Leave out a rule that doesn't apply or isn't known. The kinds of owner have the names Shopify's CLI uses, such as `product`, `variant` and `company_location`. Any other field or kind is an error, so a spelling mistake doesn't go unnoticed.
+Leave out a rule that doesn't apply or isn't known. The kinds of owner have the names Shopify's CLI uses, such as `product`, `variant` and `company_location`. Any other field or kind of owner is an error, and so is an empty `type`. A type that gate doesn't know is accepted and treated as unknown, because Shopify adds new ones, so a spelling mistake in a type isn't reported.

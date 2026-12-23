@@ -15,7 +15,7 @@ The checks on metafields and metaobjects are only as good as the definitions the
 - R3 Import: `gate definitions import <file>...` turns saved results of that query, or `.shopify/metafields.json`, into the project's file. Several saved pages import as one set. If more pages exist than were given, it says which command gets the next one.
 - R4 From apps: an app writes the same format from its own code, because definitions an app creates through the API are in no file Shopify knows about. It lists only its own namespaces as read in full, because it can't know what else a store has. The format is documented for that.
 - R5 Several sources: the block `Definitions: { files: [...] }` in `.theme-check.yml` lists the project's files for every check that uses them. It has to be a block: Shopify's CLI stops with an error on a name it doesn't know that holds a plain value or a list. The same definition in two files is fine; two different types for one name is a problem that names both files, and that name is unknown.
-- R6 What a file covers: each file says which owner kinds and whether metaobjects were read in full. Without a file, metaobjects are unknown. A kind that wasn't read is unknown, and an empty kind that was read is really empty. A file can also cover single namespaces, and a metaobject type that's in a file has all of its fields there.
+- R6 What a file covers: each file says which owner kinds and whether metaobjects were read in full. Without a file, metaobjects are unknown. A kind that wasn't read is unknown, and an empty kind that was read is really empty. A file can also cover single namespaces, and a metaobject type that's in a file has all of its fields there. Shopify can hide a definition that another app owns, so a missing name in a namespace or metaobject type that starts with `app--` is unknown, unless a file covers that namespace or holds that type.
 - R7 Reduced files: the format can say that a file holds only the names some code reads, so a missing name is reported as "not in the file, refresh it". Making such a file comes with [definition-changes](definition-changes.md), which knows what the code reads.
 - R9 Where it lives: the reader and the model are in the core, because every check on definitions uses them. The definitions module holds only the commands.
 - R8 Never half a file: a missing page, an error in the saved result, a file of another shape or broken JSON leaves the old file as it was, exits with code 2, and says what to run.
@@ -50,7 +50,7 @@ Step 3 and A3 need a saved result, so they wait for the user, who runs the comma
 ## Steps
 1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.md).
 2. The query and import (R2, R3, R8, A1, A2, A6).
-3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format and what a failure looks like (R2, A3). All of these are unverified.
+3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format what a failure looks like, and whether the list queries leave out definitions that other apps own (R2, R6, A3). All of these are unverified.
 
 ## Progress
 Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
@@ -58,12 +58,15 @@ Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
 - Shown by tests: A1, A2, A4, A5, A6, and A8 by the source rules test. A8 also needs the review.
 - Open: the `Definitions` block and A7 (go to metafield-definitions), and step 3 with A3. The test data is written by hand from the documentation, not from a real result.
 - Known without a store: the query is valid against the public Admin API 2026-10 schema on shopify.dev. The installed CLI is 5.2.4, not 5.2.1. Its `--json-schema` gives `{data, extensions}`, and its code writes the output file only when the query succeeded. An error is printed as `{error: {message, details}}`. Import refuses that form and GraphQL's own `errors`.
+- Fixed after the review, on top of `main` with the project setup. The fixes haven't been reviewed.
 - For step 3: the scopes per kind of owner, the query's cost at 25 per page (`pageSize` changes it), and whether `hasPreviousPage` is right after a cursor.
 - New dependency: `serde` with its derive feature (MIT or Apache-2.0), beside the `serde_json` the architecture names (same licences).
 
 Choices the plan left open:
 - `read.namespaces` was added after the first build. Without it, an app's file had to claim that it knew every product metafield, so a merchant's own would have been reported as mistakes (R4, R6).
 - The next page is asked for from the last definition but one, so two pages share one definition. Shopify's answer doesn't say which page came before, and without the overlap a missing middle page would go unnoticed.
+- Every saved page has to fit in the chain or be an exact copy of one that does. A new first page with one old second page can still pass, so the documentation says to delete old results.
+- A key missing from an `app--` namespace is unknown even when other keys of that namespace were read, because an app sets the access for each definition.
 - The file is `.themegate-definitions.json` unless `--output` names another.
 - The query reads the 12 kinds of owner in Shopify's own file, so customers count as not read. A kind the login can't read can be removed from the query.
 - A Shopify metafields file with only empty lists is refused, because it would replace a good file with one that knows nothing.
@@ -72,7 +75,16 @@ Choices the plan left open:
 - An unknown field or kind of owner in a definitions file is an error, so an app's spelling mistake shows.
 
 ## Review
-Not reviewed.
+Reviewed once, before the merge of `main`. The fixes wait for a second look.
+
+- An old result beside a new one hid new definitions: fixed.
+- Definitions that other apps hide were reported as missing: fixed. Whether the list queries leave them out is for step 3.
+- Missing tests for a full and a reduced file together, the query's page and rule fields, a failed write and an unreadable rule: added.
+- Messages that didn't say what to do next: fixed.
+- Documentation on replacing the file, required fields and an app's namespaces: added.
+- An empty type name was accepted: now refused. An unknown one stays accepted, and the documentation says so.
+- Names and functions that were hard to read: fixed.
+- Left out on purpose: forcing the file to disk, repeated JSON keys, and a `listMin` above `listMax`.
 
 ## References
 - `metaobjectDefinitions` needs `read_metaobject_definitions` and is paginated. The scopes for each metafield owner have to be confirmed in step 3.
