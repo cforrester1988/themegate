@@ -78,9 +78,27 @@ fn format_coverage(coverage: &Coverage) -> String {
         looks_at,
         checked,
         unchecked,
+        unnoticed_code,
     } = coverage;
     let unchecked: usize = unchecked.values().sum();
-    format!("{check}, {looks_at}: {checked} checked, {unchecked} not checked")
+    let mut text = format!("{check}, {looks_at}: {checked} checked, {unchecked} not checked");
+    if unchecked > 0
+        && let Some(first) = unnoticed_code.first()
+    {
+        text.push_str(&format!(
+            "\nShopify's parser can't read this, which can leave {looks_at} unchecked: {}",
+            format_code(first)
+        ));
+        if unnoticed_code.len() > 1 {
+            text.push_str(&format!(" (and {} more)", unnoticed_code.len() - 1));
+        }
+    }
+    text
+}
+
+fn format_code(place: &Place) -> String {
+    let code = place.code.text.get(place.code.marked.clone()).unwrap_or("");
+    format!("{}:{}: {code}", place.path, place.start.line)
 }
 
 fn count(number: usize, word: &str) -> String {

@@ -30,6 +30,8 @@ pub struct ThemeModel {
     /// By path, where the comments in a file silence a check.
     silenced: HashMap<String, Vec<SilencedRange>>,
     pub broken_schemas: Vec<BrokenSchema>,
+    /// Code that can leave reads unchecked, though none of Shopify's rules reports it.
+    pub unnoticed_code: Vec<Place>,
 }
 
 /// A schema that can't be read, so the settings in it are unknown.
@@ -73,8 +75,12 @@ fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, Stri
 
     let settings = Settings::new(theme_settings.ok(), &files);
     let mut setting_reads = Vec::new();
+    let mut unnoticed_code = Vec::new();
     for (file, meanings) in files.iter().zip(find_meanings(&files)) {
         setting_reads.extend(find_setting_reads(file, &meanings, &settings));
+        for span in &file.unnoticed_code {
+            unnoticed_code.push(file.source.place(span.start, span.end));
+        }
     }
     let silenced = files
         .into_iter()
@@ -84,6 +90,7 @@ fn build_model(files: Vec<LiquidFile>, theme_settings: Result<Vec<Setting>, Stri
         setting_reads,
         silenced: silenced.collect(),
         broken_schemas,
+        unnoticed_code,
     }
 }
 

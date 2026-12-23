@@ -113,6 +113,7 @@ impl OwnResults {
             looks_at: check.looks_at.to_string(),
             checked,
             unchecked,
+            unnoticed_code: theme.unnoticed_code.clone(),
         });
 
         for schema in &theme.broken_schemas {

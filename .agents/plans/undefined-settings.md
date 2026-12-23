@@ -81,7 +81,8 @@ Calls made by the implementer:
 - The adapter turns each file into plain data, so the model doesn't see the syntax tree. Type tracking may need more from the tree later.
 - A file that Shopify's parser refuses because of its HTML is read again for its Liquid alone. Its own reads stay unchecked (FN6), but what it passes to snippets counts. That needs `liquid-parser` as a direct dependency, at the same version and licence as before.
 - Our checks read every Liquid file, also those the config ignores, because an ignored file can still pass `settings` to a snippet. Findings and counts leave ignored files out.
-- A tag that Shopify's parser left as text, or doesn't know, counts as setting and passing every word in it, to any file unless its name is clear. Only tags on a short list in `unread_code.rs` are taken to do less.
+- A tag that Shopify's parser left as text, or doesn't know, still counts for what it can set or pass, to any file unless its name is clear. In a tag the parser knows, those are the words written as a name: `x =`, `x in`, `x:`, `as x`, `capture x`. In one it doesn't know, every word is, because its syntax isn't known either.
+- Shopify's rules say nothing about an unknown tag, a `tablerow` that ends in a comma, or Liquid in front matter or a doctype. A run could end with 0 while such code kept reads from being checked, so the line after the count names the first one.
 - `['settings'].x` is checked like `settings.x`, since Liquid reads both the same way.
 - With `{% include %}`, names go both ways between the files. `content_for`, `block` and `section` tags pass names on like `render`.
 - `{% javascript %}` and `{% stylesheet %}` aren't looked at, because Shopify doesn't run Liquid in them.
@@ -95,15 +96,19 @@ Calls made by the implementer:
 Known limits:
 - A theme setting that's gone from the schema but still has a value in `config/settings_data.json` is reported. Shopify's documentation doesn't say whether Liquid still prints that value.
 - When a tag couldn't be parsed, its reads count as one.
-- One broken or unknown tag with the word `settings` in it can leave `settings.x` unchecked in every snippet, block and section. The count shows it.
+- One tag that can't be read can leave `settings.x` unchecked in every snippet, block and section, when it passes `settings` or, in an unknown tag, only mentions it. A finding of Shopify's or the line after the count names the tag, unless the theme turned Shopify's syntax rules off.
 - `[name].x` isn't counted, although `name` could hold `settings`.
 - The file has to be in the folder Shopify expects. `snippets/a/b.liquid` isn't looked at.
 
 ## Review
-One round on 4227842, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. All 49 findings on the three themes were right, and none of 96 renamed settings in Horizon and Dawn was missed. The fixes haven't been reviewed yet.
+Reviewed twice, the second time up to d85505e. The first round was on 4227842, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. All 49 findings on the three themes were right, and none of 96 renamed settings in Horizon and Dawn was missed. The second round found no new wrong report and two places that left too much unchecked, fixed afterwards:
+- In a broken tag, words that are only values counted as names, so `color: settings.accent | default: 'red'` left every `settings.x` unchecked in all snippets, blocks and sections.
+- `{% render block %}` counted as rendering every snippet, so the section seemed to have static blocks. Now only named snippets are followed, and any snippet for `{% include name %}`.
+
+From the first round:
 
 Wrong reports, fixed:
-- An `{% include %}` that Shopify's parser left as text shared no names, and a broken `{% liquid %}` lost everything in it. Such code now counts as able to do anything its words allow (`unread_code.rs`), and so do tags that the parser doesn't know.
+- An `{% include %}` that Shopify's parser left as text shared no names, and a broken `{% liquid %}` lost everything in it. Such code now counts for what it can set and pass (`unread_code.rs`), and so do tags that the parser doesn't know.
 - Blocks from `section.blocks` in a section with a static block, and settings passed to an inline `{% snippet %}`: now unchecked.
 
 Counts, fixed:

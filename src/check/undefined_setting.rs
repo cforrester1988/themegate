@@ -212,8 +212,56 @@ mod tests {
             ("{% assign settings = 1 %}{% include 'a' %}", UNCLEAR),
             // An included snippet can include the next one.
             ("{% assign settings = 1 %}{% include 'c' %}", UNCLEAR),
+            (
+                "{% capture settings | x %}{% endcapture %}{% include 'a' %}",
+                UNCLEAR,
+            ),
+            ("{% increment settings, 1 %}{% include 'a' %}", UNCLEAR),
+            (
+                "{% for settings in b, c %}{% include 'a' %}{% endfor %}",
+                UNCLEAR,
+            ),
+            (
+                "{% liquid\n if a\n capture settings\n include 'a'\n%}",
+                UNCLEAR,
+            ),
+            (
+                "{% liquid\n if a\n render 'a' with b as settings\n%}",
+                UNCLEAR,
+            ),
+            (
+                "{% content_for 'block', type: 'a', settings: b | c %}{% include 'a' %}",
+                UNCLEAR,
+            ),
+            // Here `settings` is only a value.
+            (
+                "{% content_for 'block', type: 'x', id: 'y', a: settings.color | default: 'red' %}",
+                MISTAKE,
+            ),
+            ("{% liquid\n if a\n echo settings.color\n%}", MISTAKE),
+            (
+                "{% liquid\n if a\n render 'a', b: settings.color\n%}",
+                MISTAKE,
+            ),
+            ("{% assign a = settings.color, %}{% include 'a' %}", MISTAKE),
+            (
+                "{% for a in settings.color, b %}{% include 'a' %}{% endfor %}",
+                MISTAKE,
+            ),
             // A file that can't be read, with the word in it.
             ("{% render 'a', settings: product %}{% if %", UNCLEAR),
+            ("{% render 'a', color: settings.color %}", MISTAKE),
+            ("{% render 'b', settings: product %}", MISTAKE),
+            // `render` shares no names.
+            ("{% assign settings = 1 %}{% render 'a' %}", MISTAKE),
+        ] {
+            assert_eq!(verdict_in_a_snippet(call), expected, "{call}");
+        }
+    }
+
+    #[test]
+    fn tags_left_as_text_can_give_a_file_its_own_settings() {
+        for (call, expected) in [
             // Tags that Shopify's parser leaves as text, or doesn't know.
             ("{% render 'a', settings: product | default: 1 %}", UNCLEAR),
             ("{%render'a',settings:product%}", UNCLEAR),
@@ -246,24 +294,24 @@ mod tests {
             ("---\n{% render 'a', settings: product %}\n---", UNCLEAR),
             ("{% if settings.color = 1 %}{% endif %}", MISTAKE),
             ("{% render 'b', settings: product | default: 1 %}", MISTAKE),
-            ("{% render 'a', color: settings.color %}", MISTAKE),
-            ("{% render 'b', settings: product %}", MISTAKE),
-            // `render` shares no names.
-            ("{% assign settings = 1 %}{% render 'a' %}", MISTAKE),
         ] {
-            let files = [
-                THEME_SETTINGS,
-                ("snippets/a.liquid", read),
-                ("snippets/c.liquid", "{% include 'a' %}"),
-                ("templates/page.liquid", call),
-            ];
-            let first = run(&theme_of(&files)).into_iter();
-            let in_the_snippet = first.filter(|looked| looked.place.path == "snippets/a.liquid");
-            let verdicts: Vec<String> = in_the_snippet
-                .map(|looked| text_of(looked.verdict))
-                .collect();
-            assert_eq!(verdicts, [expected], "{call}");
+            assert_eq!(verdict_in_a_snippet(call), expected, "{call}");
         }
+    }
+
+    /// What the check says about `settings.missing` in a snippet named `a`, when a
+    /// template has this code.
+    fn verdict_in_a_snippet(code: &str) -> String {
+        let looked = run(&theme_of(&[
+            THEME_SETTINGS,
+            ("snippets/a.liquid", "{{ settings.missing }}"),
+            ("snippets/c.liquid", "{% include 'a' %}"),
+            ("templates/page.liquid", code),
+        ]));
+        let mut in_the_snippet = looked
+            .into_iter()
+            .filter(|looked| looked.place.path == "snippets/a.liquid");
+        text_of(in_the_snippet.next().unwrap().verdict)
     }
 
     #[test]
@@ -444,6 +492,57 @@ mod tests {
             {% schema %}{ "blocks": [{ "type": "a", "name": "A",
                 "settings": [{ "type": "text", "id": "x" }] }] }{% endschema %}"#;
         assert_eq!(verdicts_in("sections/a.liquid", code), [FINE]);
+    }
+
+    #[test]
+    fn only_blocks_that_a_section_can_render_count_as_static() {
+        let schema = r#"{% schema %}{ "blocks": [{ "type": "a", "name": "A" }] }{% endschema %}"#;
+        for (code, expected) in [
+            // An app's block, which is no snippet of the theme.
+            ("{% render block %}", MISTAKE),
+            ("{% render 'static' %}", STATIC),
+            ("{% include name %}", STATIC),
+            ("{% content_for 'block', type: 'b', id: a | b %}", STATIC),
+            (
+                "{% liquid\n if a\n content_for 'block', type: 'b', id: 'b'\n%}",
+                STATIC,
+            ),
+            ("{% liquid\n if a\n render 'static'\n%}", STATIC),
+        ] {
+            let section = format!("{code}{{{{ block.settings.missing }}}}{schema}");
+            let files = [
+                THEME_SETTINGS,
+                ("sections/a.liquid", section.as_str()),
+                (
+                    "snippets/static.liquid",
+                    "{% content_for 'block', type: 'b', id: 'b' %}",
+                ),
+            ];
+            assert_eq!(verdicts(&files), [expected], "{code}");
+        }
+    }
+
+    #[test]
+    fn a_broken_tag_can_name_an_argument_after_the_snippet() {
+        for call in [
+            "{% render 'settings' with product | x %}",
+            "{% liquid\n if a\n render 'settings' for products\n%}",
+        ] {
+            let files = [
+                THEME_SETTINGS,
+                ("snippets/settings.liquid", "{{ settings.missing }}"),
+                ("templates/page.liquid", call),
+            ];
+            assert_eq!(verdicts(&files), [UNCLEAR, SYNTAX], "{call}");
+        }
+    }
+
+    #[test]
+    fn a_broken_assign_leaves_the_names_in_its_value_alone() {
+        let code = "{% assign a = settings.color, %}{{ settings.missing }}";
+        assert_eq!(verdicts_in("snippets/a.liquid", code), [SYNTAX, MISTAKE]);
+        let code = "{% assign settings = a, %}{{ settings.missing }}";
+        assert_eq!(verdicts_in("snippets/a.liquid", code), [SYNTAX, UNCLEAR]);
     }
 
     #[test]

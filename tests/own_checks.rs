@@ -293,3 +293,52 @@ fn a_broken_schema_in_an_ignored_file_does_not_matter() {
     );
     assert_eq!(run.code, Some(0), "{}", run.stderr);
 }
+
+#[test]
+fn a_tag_that_shopify_reports_nothing_about_is_named_beside_the_count() {
+    let naming = "\nShopify's parser can't read this, which can leave settings reads unchecked: ";
+    for (page, named) in [
+        (
+            "{% future settings %}\n{% future settings %}",
+            "templates/page.liquid:1: {% future settings %} (and 1 more)\n",
+        ),
+        (
+            "\n{%render'a',settings:product%}",
+            "templates/page.liquid:2: {%render'a',settings:product%}\n",
+        ),
+        (
+            "{% tablerow settings in a, %}{% endtablerow %}{% include 'a' %}",
+            "templates/page.liquid:1: {% tablerow settings in a, %}\n",
+        ),
+        (
+            "---\n{% render 'a', settings: product %}\n---",
+            "templates/page.liquid:1: ---\n",
+        ),
+    ] {
+        let files = [
+            ("snippets/a.liquid", "{{ settings.missing }}"),
+            ("templates/page.liquid", page),
+        ];
+        let run = gate_check("own-unnoticed", &theme("own-unnoticed", &files), &[]);
+        assert!(!run.stdout.contains("[UndefinedSetting]"), "{page}");
+        assert!(
+            run.stdout.ends_with(&format!("{naming}{named}")),
+            "{}",
+            run.stdout
+        );
+    }
+
+    // Shopify's rules report this one, and an inline snippet isn't broken.
+    for page in [
+        "{% render 'a', settings: product | default: 1 %}",
+        "{% snippet n %}{% endsnippet %}{% render n, settings: product %}",
+    ] {
+        let files = [
+            ("snippets/a.liquid", "{{ settings.missing }}"),
+            ("templates/page.liquid", page),
+        ];
+        let run = gate_check("own-noticed", &theme("own-noticed", &files), &[]);
+        assert!(run.stdout.contains("0 checked"), "{}", run.stdout);
+        assert!(!run.stdout.contains(naming), "{}", run.stdout);
+    }
+}

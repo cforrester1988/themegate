@@ -58,6 +58,8 @@ pub struct Coverage {
     pub checked: usize,
     /// How many it couldn't decide, for each reason.
     pub unchecked: BTreeMap<String, usize>,
+    /// Code that can be the cause, though no finding says anything about it.
+    pub unnoticed_code: Vec<Place>,
 }
 
 pub struct Report {

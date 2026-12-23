@@ -22,18 +22,21 @@ pub fn renders_static_blocks(file: &LiquidFile, files: &[LiquidFile]) -> bool {
     let mut seen = Vec::new();
     let mut to_visit = vec![file];
     while let Some(file) = to_visit.pop() {
+        if file.can_render_static_blocks {
+            return true;
+        }
         for call in &file.calls {
-            match call.kind {
-                FileKind::Block => return true,
-                FileKind::Snippet => {
-                    for index in called_files(call, files) {
-                        if !seen.contains(&index) {
-                            seen.push(index);
-                            to_visit.push(&files[index]);
-                        }
-                    }
+            // `{% render block %}` renders an app's block, not one of the snippets.
+            // `{% include name %}` can be any snippet.
+            let is_followed = call.name.is_some() || call.shares_names;
+            if call.kind != FileKind::Snippet || !is_followed {
+                continue;
+            }
+            for index in called_files(call, files) {
+                if !seen.contains(&index) {
+                    seen.push(index);
+                    to_visit.push(&files[index]);
                 }
-                _ => {}
             }
         }
     }

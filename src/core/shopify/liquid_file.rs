@@ -47,6 +47,11 @@ pub struct LiquidFile {
     /// The parameters that its `{% doc %}` declares.
     pub parameters: Vec<String>,
     pub calls: Vec<Call>,
+    /// Whether it has `{% content_for 'block' %}`, or code left as text that can do the same.
+    pub can_render_static_blocks: bool,
+    /// Code left as text that can change what names mean, though none of Shopify's
+    /// rules reports it.
+    pub unnoticed_code: Vec<Span>,
     /// Only sections and blocks have one.
     pub schema: Schema,
     pub silenced: Vec<SilencedRange>,
@@ -142,6 +147,8 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         setters: found.setters,
         parameters: found.parameters,
         calls: found.calls,
+        can_render_static_blocks: found.can_render_static_blocks,
+        unnoticed_code: found.unnoticed_code,
         schema,
         silenced,
         source,
@@ -156,6 +163,8 @@ struct Found {
     setters: Vec<Setter>,
     parameters: Vec<String>,
     calls: Vec<Call>,
+    can_render_static_blocks: bool,
+    unnoticed_code: Vec<Span>,
 }
 
 impl Found {
@@ -203,6 +212,7 @@ impl Found {
                 let text = text.get(span.start..span.end).unwrap_or("");
                 if text.contains("{%") || text.contains("{{") {
                     self.add_unread_code(text, span);
+                    self.unnoticed_code.push(span);
                 }
             }
             _ => {}
@@ -216,7 +226,11 @@ impl Found {
                 if tag.name != "#" && tag.name != "capture" {
                     self.note_unread_settings(&tag.markup, tag.markup_span);
                 }
-                self.add(effects_of_tag(&tag.name, text));
+                let effects = effects_of_tag(&tag.name, text);
+                if effects.goes_unnoticed {
+                    self.unnoticed_code.push(tag.start_tag);
+                }
+                self.add(effects);
             }
             Markup::Node(markup) => match markup.as_ref() {
                 Node::VariableLookup(lookup)
@@ -233,7 +247,12 @@ impl Found {
                     }
                     self.calls.push(call);
                 }
-                Node::ContentForMarkup(content_for) => self.calls.push(block_call(content_for)),
+                Node::ContentForMarkup(content_for) => {
+                    if content_for.content_for_type.value == "block" {
+                        self.can_render_static_blocks = true;
+                    }
+                    self.calls.push(block_call(content_for));
+                }
                 Node::BlockMarkup(block) => self.calls.push(named_call(FileKind::Block, block)),
                 Node::SectionMarkup(section) => {
                     self.calls.push(named_call(FileKind::Section, section));
@@ -255,6 +274,7 @@ impl Found {
         let names = effects.names_set.into_iter();
         self.setters.extend(names.map(Setter::to_anything));
         self.calls.extend(effects.calls);
+        self.can_render_static_blocks |= effects.can_render_static_blocks;
     }
 
     fn add_unread_code(&mut self, code: &str, span: Span) {
