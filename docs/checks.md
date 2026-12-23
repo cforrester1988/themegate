@@ -4,10 +4,10 @@
 
 ## UndefinedSetting
 
-Reports a read of a setting that no schema defines, such as `{{ settings.button_text_case }}` after that setting was split in two. Liquid gives no error for it, so the page loses a value and nobody notices.
+Reports a read of a setting that no schema defines, such as `{{ settings.button_text_case }}` after that setting was split in two. Liquid gives no error for it, so the page can lose a value and nobody notices. Shopify doesn't say whether an old value left in `config/settings_data.json` is still printed.
 
 - `settings.x` is compared with `config/settings_schema.json`, `section.settings.x` with the section's own schema, and `block.settings.x` with the block's own schema or the blocks that the section defines. Other names are followed: after `assign s = block.settings`, so is `s.x`.
-- When it can't tell which schema counts, it reports nothing. That's so for `section.settings.x` in a snippet, for `settings[name]`, and for `settings.x` in a snippet that is given its own `settings`. The last line of the output says how many reads weren't checked.
+- When it can't tell which schema counts, it reports nothing. That's so for `section.settings.x` in a snippet, for `settings[name]`, for `settings.x` in a snippet that is given its own `settings`, and for settings that a snippet gets under any other name, such as `block_settings`. The last line of the output says how many reads weren't checked.
 - When a schema can't be read, the run ends with code 2 and says which one.
 
 ## Settings

@@ -65,21 +65,24 @@ All steps are built.
 
 | Theme | Reads checked | Unchecked | Findings | Beyond the known ones |
 | --- | --- | --- | --- | --- |
-| Horizon | 1,402 | 389 | 22 | 0 |
+| Horizon | 1,402 | 532 | 22 | 0 |
 | Dawn | 1,602 | 189 | 4 | 0 |
-| The private theme | 1,686 | 410 | 23, all confirmed, none wrong | 11 |
+| The private theme | 1,686 | 588 | 23, all confirmed, none wrong | 11 |
 
 - A1, A2: each finding was looked up in the theme: the name at that place, the IDs in the schema it's compared with, and whether anything else sets the name before it. The 26 are in `tests/reference-findings`. The 11 on the private theme are block settings read through another name, which its rough list skipped.
 - A3 to A10, A13: tests in `src/check/undefined_setting.rs` and `similar_name.rs`. A11, A14: `tests/own_checks.rs`, and a run of Shopify's CLI 5.2.4 with an `UndefinedSetting` block, which gave its usual findings and code.
-- A13: the totals for Horizon and Dawn agree with a separate count of the text by a throwaway script.
+- A4: also with the argument in a tag that Shopify's parser leaves as text, in a tag it doesn't know, and in an inline `{% snippet %}`.
+- A13: a separate scan of the text finds no read that gate misses, on all three themes. What gate has beyond it are settings under another name, such as `block_settings`. Tests cover those as well.
 - A12: Horizon 0.61 to 0.64 s and 89 MB, Dawn 0.38 to 0.41 s and 77 MB, the private theme 0.62 to 0.64 s and 95 MB.
-- Why reads are unchecked: nearly always (342, 189 and 345) the settings come from the file that renders the snippet, or belong to something else, such as a color scheme. The rest is `section.settings` outside a section, and names in a variable.
+- Why reads are unchecked: nearly always (485, 189 and 523) the settings come from the file that renders the snippet, or belong to something else, such as a color scheme. Static blocks cost no read on any of the three. The rest is `section.settings` outside a section, and names in a variable.
 
 Calls made by the implementer:
 - A theme setting that starts with `checkout_` and isn't defined is unchecked (CK8a, new). Themes are known to read these without defining them. The cost is a missed typing mistake in such a name.
 - The adapter turns each file into plain data, so the model doesn't see the syntax tree. Type tracking may need more from the tree later.
 - A file that Shopify's parser refuses because of its HTML is read again for its Liquid alone. Its own reads stay unchecked (FN6), but what it passes to snippets counts. That needs `liquid-parser` as a direct dependency, at the same version and licence as before.
 - Our checks read every Liquid file, also those the config ignores, because an ignored file can still pass `settings` to a snippet. Findings and counts leave ignored files out.
+- A tag that Shopify's parser left as text, or doesn't know, counts as setting and passing every word in it, to any file unless its name is clear. Only tags on a short list in `unread_code.rs` are taken to do less.
+- `['settings'].x` is checked like `settings.x`, since Liquid reads both the same way.
 - With `{% include %}`, names go both ways between the files. `content_for`, `block` and `section` tags pass names on like `render`.
 - `{% javascript %}` and `{% stylesheet %}` aren't looked at, because Shopify doesn't run Liquid in them.
 - In a section, `block` counts as one of its blocks when it comes from `section.blocks`, also through `where`, `reject`, `first` or a number. From anywhere else it's unchecked.
@@ -90,12 +93,29 @@ Calls made by the implementer:
 - `extends: theme-check:nothing` doesn't turn our check off (FN24): only its own block does.
 
 Known limits:
-- A theme setting that's gone from the schema but still has a value in `config/settings_data.json` is reported. Forum posts say Liquid may still print that value; Shopify's documentation doesn't settle it.
+- A theme setting that's gone from the schema but still has a value in `config/settings_data.json` is reported. Shopify's documentation doesn't say whether Liquid still prints that value.
 - When a tag couldn't be parsed, its reads count as one.
+- One broken or unknown tag with the word `settings` in it can leave `settings.x` unchecked in every snippet, block and section. The count shows it.
+- `[name].x` isn't counted, although `name` could hold `settings`.
 - The file has to be in the folder Shopify expects. `snippets/a/b.liquid` isn't looked at.
 
 ## Review
-Not reviewed.
+One round on 4227842, 2026-12-23: a reviewer who read it, the reading part (CR7) included, and a verifier who ran it. All 49 findings on the three themes were right, and none of 96 renamed settings in Horizon and Dawn was missed. The fixes haven't been reviewed yet.
+
+Wrong reports, fixed:
+- An `{% include %}` that Shopify's parser left as text shared no names, and a broken `{% liquid %}` lost everything in it. Such code now counts as able to do anything its words allow (`unread_code.rs`), and so do tags that the parser doesn't know.
+- Blocks from `section.blocks` in a section with a static block, and settings passed to an inline `{% snippet %}`: now unchecked.
+
+Counts, fixed:
+- Settings under a name that a caller passes on, or after a filter, were in neither number. They're unchecked now, 143 more on Horizon and 178 on the private theme.
+- The verifier's totals were 4 lower on Horizon and 2 on Dawn. Its scan seems to have skipped reads in a range, such as `(1..section.settings.x)`: there are exactly that many. Four of the 10 on the private theme are the same; the other 6 weren't traced to a line.
+
+Also fixed:
+- An undecided read keeps its setting's name, and its place leaves out the quotes, for rename.
+- A broken schema in a snippet, layout or template no longer ends the run with code 2.
+- Messages for a byte order mark, a merge conflict, an empty schema and a missing file.
+- A test that passed with a flood of findings now expects exact numbers.
+- Read twice: the code for tags left as text has its own file, one loop now works out all names, and two small files were merged into others.
 
 ## References
 - `research/corpus/types.md` describes the 26 cases, and names most of the files and lines.
