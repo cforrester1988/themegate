@@ -13,7 +13,8 @@ gate (commands and options)
      ├─ shopify   the adapter: the only code that names Shopify's crates
      ├─ model     what each name is: settings, blocks, snippet parameters, types
      ├─ engine    Shopify's Ruby Liquid; its filters, page parts and the sample store come next
-     └─ report    findings, unchecked counts, output formats, exit codes
+     ├─ report    findings, unchecked counts, output formats, exit codes
+     └─ baseline  the accepted findings: the file, and leaving them out of a report
 ```
 
 ## Rules

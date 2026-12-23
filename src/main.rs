@@ -37,6 +37,10 @@ enum Command {
         #[arg(default_value = ".")]
         path: PathBuf,
 
+        /// Also show the findings that the baseline accepts
+        #[arg(long)]
+        no_baseline: bool,
+
         /// The least serious finding that ends the run with code 1
         #[arg(long, value_enum, default_value_t = Severity::Error)]
         fail_level: Severity,
@@ -45,9 +49,26 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Accept the findings a theme has now, so `gate check` shows only new ones
+    #[command(subcommand)]
+    Baseline(BaselineCommand),
     /// Collect a store's metafield and metaobject definitions in one file
     #[command(subcommand)]
     Definitions(definitions::Command),
+}
+
+#[derive(Subcommand)]
+enum BaselineCommand {
+    /// Write the accepted findings to .themegate-baseline.json, or take out those that are gone
+    Write {
+        /// The theme's folder
+        #[arg(default_value = ".")]
+        path: PathBuf,
+
+        /// Also accept findings that aren't in the file yet
+        #[arg(long)]
+        accept_new: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -63,15 +84,25 @@ fn main() -> ExitCode {
     match command {
         Command::Check {
             path,
+            no_baseline,
             fail_level,
             format,
-        } => match check::run(&path, fail_level, format) {
+        } => match check::run(&path, !no_baseline, fail_level, format) {
             Ok((text, code)) => print_result(&text, ExitCode::from(code)),
             Err(problem) => {
                 print_message(&format!("Error: {}", problem.message));
                 print_result(&format_stopped(problem, format), ExitCode::from(2))
             }
         },
+        Command::Baseline(BaselineCommand::Write { path, accept_new }) => {
+            match check::write_baseline(&path, accept_new) {
+                Ok((text, code)) => print_result(&text, ExitCode::from(code)),
+                Err(problem) => {
+                    print_message(&format!("Error: {}", problem.message));
+                    ExitCode::from(2)
+                }
+            }
+        }
         Command::Definitions(command) => match definitions::run(command) {
             Ok(text) => print_result(&text, ExitCode::SUCCESS),
             Err(error) => {

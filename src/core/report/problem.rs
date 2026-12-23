@@ -8,6 +8,8 @@ pub enum ProblemCode {
     /// The folder isn't there, or holds no theme.
     NoTheme,
     BadConfig,
+    /// The file with the accepted findings can't be used.
+    BadBaseline,
     /// Something that a check needs, a check or Shopify's library as a whole.
     Crashed,
     /// Shopify's list of filters, objects and tags is missing or damaged.

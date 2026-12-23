@@ -14,6 +14,7 @@ use crate::core::report::Position;
 use crate::core::report::Report;
 use crate::core::report::Severity;
 use crate::core::report::Source;
+use crate::core::report::fingerprint::Fingerprint;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
 
@@ -42,7 +43,9 @@ pub fn format(report: &Report) -> String {
             "errors": report.count(Severity::Error),
             "warnings": report.count(Severity::Warning),
             "infos": report.count(Severity::Info),
-            "filesChecked": report.files_checked,
+            "filesChecked": report.files.len(),
+            "baselined": report.baselined,
+            "staleBaseline": report.stale_baseline(),
         },
     });
     // The `#` spreads the object over several lines.
@@ -54,6 +57,7 @@ fn problem_json(problem: &Problem) -> Value {
         ProblemCode::WrongOptions => "wrong-options",
         ProblemCode::NoTheme => "no-theme",
         ProblemCode::BadConfig => "bad-config",
+        ProblemCode::BadBaseline => "bad-baseline",
         ProblemCode::Crashed => "crashed",
         ProblemCode::NoObjectList => "no-object-list",
         ProblemCode::UnreadableFile => "unreadable-file",
@@ -81,6 +85,8 @@ fn finding_json(finding: &Finding) -> Value {
         "path": finding.place.path,
         "start": position_json(finding.place.start),
         "end": position_json(finding.place.end),
+        "fingerprint": Fingerprint::of(finding).short(),
+        "ambiguous": finding.ambiguous,
     })
 }
 
