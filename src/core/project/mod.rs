@@ -22,17 +22,21 @@ pub fn find_folder(path: &Path) -> Result<PathBuf, Error> {
         }
     };
     if !folder.join(".theme-check.yml").exists() {
-        expect_theme(&folder)?;
+        expect_theme(&folder, &folder)?;
     }
     Ok(folder)
 }
 
-/// An error that says what the folder is instead, unless it's a theme.
-pub fn expect_theme(folder: &Path) -> Result<(), Error> {
-    if THEME_FOLDERS.iter().all(|name| folder.join(name).is_dir()) {
+/// An error that says what `folder` is instead, unless there's a theme at
+/// `theme_root`, which is the folder itself or where its config's `root` points.
+pub fn expect_theme(folder: &Path, theme_root: &Path) -> Result<(), Error> {
+    if THEME_FOLDERS
+        .iter()
+        .all(|name| theme_root.join(name).is_dir())
+    {
         return Ok(());
     }
-    if has_app_file(folder) {
+    if has_app_file(folder) || has_app_file(theme_root) {
         return Err(Error::new(format!(
             "{} belongs to a Shopify app. gate checks themes; apps aren't supported yet",
             folder.display()
@@ -40,7 +44,7 @@ pub fn expect_theme(folder: &Path) -> Result<(), Error> {
     }
     Err(Error::new(format!(
         "{} isn't a theme: a theme has the folders config, layout and templates",
-        folder.display()
+        theme_root.display()
     )))
 }
 

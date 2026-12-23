@@ -18,7 +18,7 @@ pub fn run(path: &Path, fail_level: Severity) -> Result<(String, ExitCode), Erro
     let folder = project::find_folder(path)?;
     let checked = shopify::run_checks(&folder)?;
     // Only now is it known which folder the config's `root` means.
-    project::expect_theme(&checked.theme_root)?;
+    project::expect_theme(&folder, &checked.theme_root)?;
 
     if checked.skipped_javascript {
         print_message(

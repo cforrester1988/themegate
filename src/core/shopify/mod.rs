@@ -32,7 +32,8 @@ pub struct ShopifyRun {
 /// Runs Shopify's rules as the folder's `.theme-check.yml` sets them. `folder`
 /// has to be an absolute path.
 pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Error> {
-    let skipped_javascript = config::loads_javascript(folder)?;
+    let config = config::read_or_refuse(folder)?;
+    let skipped_javascript = config::loads_javascript(&config)?;
 
     // The library's public `check` does the same, but doesn't tell which `root` it used.
     let root = folder.to_string_lossy();
@@ -105,4 +106,42 @@ fn to_position(place: source::Position) -> Position {
 /// shows that as 1, and so do we.
 fn count_from_1(number: i64) -> usize {
     usize::try_from(number).map_or(1, |number| number + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use theme_check::Severity;
+    use theme_check::context::{Offense, SourceKind};
+    use theme_check::source::to_source_code;
+
+    use super::to_finding;
+
+    #[test]
+    fn start_and_end_count_an_emoji_as_two_columns() {
+        let source = "<p>\n🙂 {{ x }} 🙂</p>\n";
+        let uri = "file:///theme/snippets/a.liquid";
+        let file = to_source_code(uri, source);
+        let start_byte = source.find("{{").unwrap();
+        let end_byte = source.find("</p>").unwrap();
+        let offense = Offense {
+            check: "Example",
+            kind: SourceKind::LiquidHtml,
+            uri: uri.to_string(),
+            message: String::new(),
+            severity: Severity::Error,
+            start_byte,
+            end_byte,
+            start: file.position(start_byte),
+            end: file.position(end_byte),
+            fix: None,
+            suggest: None,
+        };
+
+        let finding = to_finding(&offense, source, Path::new("/theme"));
+
+        assert_eq!((finding.start.line, finding.start.column), (2, 4));
+        assert_eq!((finding.end.line, finding.end.column), (2, 14));
+    }
 }
