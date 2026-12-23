@@ -31,7 +31,7 @@ Integrate: automatically, once the checks and review pass
 - [x] A7 Crash (R9): a panic forced inside the call gives code 2. Shown by: a test.
 - [x] A8 Speed: Horizon and the private theme stay within the overview's limits, after one run to fill the object list. Shown by: three timed runs each, with memory.
 - [x] A9 Nothing written (R1): checking a theme leaves it unchanged. Shown by: `git status` on the reference themes after a run.
-- [ ] A11 CI and the fixed list (R10): the job passes, and Shopify's real shared copy is unchanged after the same test on a developer's machine. Shown by: the run, and the folder's content before and after.
+- [x] A11 CI and the fixed list (R10): the job passes, and Shopify's real shared copy is unchanged after the same test on a developer's machine. Shown by: the run, and the folder's content before and after.
 - [x] A10 Download script (R7): a second run downloads nothing, a different commit in the folder is an error, and Git ignores the folder. Shown by: running it twice, once with a changed checkout.
 
 ## Out of scope
@@ -61,7 +61,7 @@ The private theme is read-only, by the path in `.agents/local.md`. Its results s
 3. The download script, recorded findings, the parity script and the timings (R2, R7, R8, R10, A1, A2, A8 to A11).
 
 ## Progress
-All steps are built. The CI job hasn't run, because the branch isn't pushed (A11).
+All steps are built. CI passed on Linux and macOS after the merge (A11: https://github.com/cforrester1988/themegate/actions/runs/51404202196).
 
 Calls made by the implementer:
 - The adapter calls `theme_check_run`, the internal function behind the library's `check`. It does the same run and also tells which `root` the config and the files it extends lead to (D11). It gives positions in UTF-16 units already, so nothing is converted from bytes any more, only counted from 1.
