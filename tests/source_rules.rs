@@ -77,13 +77,23 @@ fn problem_in(line: &str, file: &Path, modules: &[String]) -> Option<String> {
         return Some("import one full path, such as `use crate::core::report;`".to_string());
     }
     for module in modules {
-        let names_it = line.contains(&format!("crate::{module}"))
-            || line.contains(&format!("super::{module}::"));
-        if names_it && !file.starts_with(Path::new("src").join(module)) {
+        if names_module(line, module) && !file.starts_with(Path::new("src").join(module)) {
             return Some(format!("only main.rs may use the module `{module}`"));
         }
     }
     None
+}
+
+/// Whether the line has a path to the module, such as `crate::check` or `super::check`.
+fn names_module(line: &str, module: &str) -> bool {
+    ["crate", "super"].iter().any(|start| {
+        line.split(&format!("{start}::{module}"))
+            .skip(1)
+            .any(|rest| {
+                // `check_names` is another name, and `check(` calls a function.
+                !rest.starts_with(|next: char| next.is_alphanumeric() || next == '_' || next == '(')
+            })
+    })
 }
 
 fn names_shopify_crate(line: &str) -> bool {
