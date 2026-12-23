@@ -80,7 +80,7 @@ fn format_coverage(coverage: &Coverage) -> String {
         unchecked,
     } = coverage;
     let unchecked: usize = unchecked.values().sum();
-    format!("{check}: {checked} {looks_at} checked, {unchecked} not checked")
+    format!("{check}, {looks_at}: {checked} checked, {unchecked} not checked")
 }
 
 fn count(number: usize, word: &str) -> String {

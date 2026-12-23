@@ -29,10 +29,11 @@ A read of a setting that no schema defines. Liquid prints nothing for it, so the
 | Theme block | checked | unchecked: it can sit in any section | against the block's own schema |
 | Snippet | checked, unless it has its own `settings` | unchecked: any file can render it | unchecked |
 
-- **CK5 Its own `settings`.** A snippet has its own when a caller passes an argument called `settings` or its `{% doc %}` declares one. Any file has its own when it assigns, captures or loops over that name. Reads of `settings` there are unchecked.
+- **CK5 Its own `settings`.** A snippet has its own when a caller passes an argument called `settings` or its `{% doc %}` declares one. The same goes for a block. Any file has its own when it assigns, captures or loops over that name. Reads of `settings` there are unchecked.
 - **CK6 Other names for the same settings.** After `assign s = block.settings`, reads of `s.x` in that file are checked like `block.settings.x`. If the name is assigned anything else anywhere in the file, those reads are unchecked.
 - **CK7 Brackets.** `settings['x']` is checked. `settings[name]` is unchecked.
 - **CK8 Only the setting's own name.** In `settings.palette.background` only `palette` is checked.
+- **CK8a Checkout settings.** `settings.checkout_x` is unchecked when the theme doesn't define it, because Shopify can add those itself.
 - **CK9 Shared blocks.** In a section that accepts shared theme blocks (`@theme`) or names one, `block.settings` reads are unchecked.
 - **CK10 A broken schema.** If a schema can't be read, or `settings_schema.json` is missing, everything that depends on it is unchecked and the run isn't finished (FN5). A section or block with no schema at all simply has no settings, so a read of one is reported. Comments and trailing commas in a schema are allowed: Shopify accepts them and real themes have them.
 - **CK11 Not looked at.** `visible_if` and keys in presets, which Shopify's rules cover, and Liquid inside comments, `{% raw %}` and `{% doc %}`.

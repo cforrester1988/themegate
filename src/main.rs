@@ -25,7 +25,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Find mistakes in a theme with Shopify's own rules
+    /// Find mistakes in a theme with Shopify's rules and gate's own checks
     Check {
         /// The theme's folder
         #[arg(default_value = ".")]

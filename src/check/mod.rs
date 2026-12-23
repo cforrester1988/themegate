@@ -1,7 +1,7 @@
 //! `gate check`: finds mistakes in a theme, with Shopify's rules and our own checks.
 
 mod own_check;
-mod own_checks;
+mod runner;
 mod similar_name;
 mod undefined_setting;
 
@@ -32,7 +32,7 @@ pub fn run(path: &Path, fail_level: Severity) -> Result<(String, ExitCode), Erro
         );
     }
 
-    let own = own_checks::run(&checked.theme_root, &checked.config)?;
+    let own = runner::run(&checked.theme_root, &checked.config)?;
     for problem in &own.problems {
         print_message(&format!("Not finished: {problem}"));
     }

@@ -53,7 +53,7 @@ pub struct Finding {
 #[derive(Debug, PartialEq)]
 pub struct Coverage {
     pub check: String,
-    /// What the check looks at, such as `settings read`.
+    /// What the check looks at, such as `settings reads`.
     pub looks_at: String,
     pub checked: usize,
     /// How many it couldn't decide, for each reason.

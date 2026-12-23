@@ -5,6 +5,7 @@ use crate::core::model::theme::ThemeModel;
 use crate::core::report::Place;
 use crate::core::report::Severity;
 
+#[derive(Clone, Copy)]
 pub struct OwnCheck {
     /// Also its name in `.theme-check.yml` and in the comments that silence it.
     pub name: &'static str,
@@ -13,7 +14,7 @@ pub struct OwnCheck {
     /// What it looks at, in the plural, for the summary.
     pub looks_at: &'static str,
     /// Returns every place it looked at. Ignored files, silencing comments and
-    /// counting are dealt with in `own_checks.rs`.
+    /// counting are dealt with in `runner.rs`.
     pub run: fn(&ThemeModel) -> Vec<Looked>,
 }
 

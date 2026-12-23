@@ -38,14 +38,13 @@ impl IgnoredFiles {
         let uri = file_uri(&full_path);
         // The library compares the common list with both, once when it lists the
         // files and once when it checks them.
-        let is_match = |pattern: &Minimatch, text: &str| pattern.matches(text);
         self.for_all_checks
             .iter()
-            .any(|pattern| is_match(pattern, &full_path) || is_match(pattern, &uri))
+            .any(|pattern| pattern.matches(&full_path) || pattern.matches(&uri))
             || self
                 .for_this_check
                 .iter()
-                .any(|pattern| is_match(pattern, &uri))
+                .any(|pattern| pattern.matches(&uri))
     }
 }
 

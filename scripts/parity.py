@@ -24,7 +24,7 @@ TARGET = REPOSITORY / "target"
 # The first line of a finding, as src/core/report/text.rs writes it. Lines of
 # code can't match, because they start with a space or a line number.
 FINDING = re.compile(r"([^\s\d].*?):(\d+):(\d+): (error|warning|info)\[(\w+)\]: (.*)")
-# Checks that Shopify's CLI doesn't have. The list in src/check/own_checks.rs has the same ones.
+# Checks that Shopify's CLI doesn't have. The list in src/check/runner.rs has the same ones.
 OWN_CHECKS = {"UndefinedSetting"}
 
 

@@ -106,7 +106,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
         }
-        Err(_) => found.expect_anything(&source.text),
+        Err(_) => found.assume_every_word(&source.text),
     }
     LiquidFile {
         name: file.name,
@@ -170,9 +170,11 @@ impl Found {
                 self.parameters.push(parameter.param_name.value.to_string());
             }
             NodeRef::LiquidTag(tag) => self.look_at_tag(tag),
-            NodeRef::LiquidBranch(branch) => self.expect_markup(&branch.markup, branch.markup_span),
+            NodeRef::LiquidBranch(branch) => {
+                self.note_if_unread(&branch.markup, branch.markup_span)
+            }
             NodeRef::LiquidVariableOutput(output) => {
-                self.expect_markup(&output.markup, output.markup_span);
+                self.note_if_unread(&output.markup, output.markup_span);
             }
             _ => {}
         }
@@ -185,9 +187,9 @@ impl Found {
             Markup::Str(text) => {
                 // The parser doesn't know the quotes in `{% capture 'name' %}`, but they're allowed.
                 if !sets_its_markup(&tag.name) {
-                    self.expect_markup(&tag.markup, tag.markup_span);
+                    self.note_if_unread(&tag.markup, tag.markup_span);
                 }
-                self.expect_anything_from(&tag.name, text);
+                self.assume_every_word_from(&tag.name, text);
             }
             Markup::Node(markup) => match markup.as_ref() {
                 Node::VariableLookup(lookup) if sets_its_markup(&tag.name) => {
@@ -215,7 +217,7 @@ impl Found {
     }
 
     /// Notes a tag or output whose content Shopify's parser left as text.
-    fn expect_markup(&mut self, markup: &Markup, span: Span) {
+    fn note_if_unread(&mut self, markup: &Markup, span: Span) {
         if let Markup::Str(text) = markup
             && words(text).any(|word| word == "settings")
         {
@@ -223,9 +225,9 @@ impl Found {
         }
     }
 
-    /// For a tag that couldn't be read: every word in it can be a name it sets
-    /// or passes on. That's too many, but then nothing wrong is concluded.
-    fn expect_anything_from(&mut self, tag_name: &str, text: &str) {
+    /// For a tag that couldn't be read: takes every word in it for a name that
+    /// it sets or passes on. That's too many, but it can't lead to a wrong report.
+    fn assume_every_word_from(&mut self, tag_name: &str, text: &str) {
         let kind = match tag_name {
             "render" | "include" => FileKind::Snippet,
             "content_for" | "block" => FileKind::Block,
@@ -247,11 +249,11 @@ impl Found {
         });
     }
 
-    /// For a file that couldn't be read at all.
-    fn expect_anything(&mut self, text: &str) {
-        self.expect_markup(&Markup::Str(text.into()), Span::new(0, 0));
-        for tag_name in ["render", "block", "section"] {
-            self.expect_anything_from(tag_name, text);
+    /// The same for a file that couldn't be read at all.
+    fn assume_every_word(&mut self, text: &str) {
+        self.note_if_unread(&Markup::Str(text.into()), Span::new(0, 0));
+        for tag_name in ["render", "block", "section", "assign"] {
+            self.assume_every_word_from(tag_name, text);
         }
     }
 }

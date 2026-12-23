@@ -42,7 +42,7 @@ snippets/a.liquid:1:16: error[UndefinedSetting]: The theme setting `title` isn't
   = help: Did you mean `title_size`?
 ";
     assert!(run.stdout.contains(finding), "{}", run.stdout);
-    let summary = "\nUndefinedSetting: 1 settings reads checked, 1 not checked\n";
+    let summary = "\nUndefinedSetting, settings reads: 1 checked, 1 not checked\n";
     assert!(run.stdout.ends_with(summary), "{}", run.stdout);
     assert_eq!(run.code, Some(1));
 }

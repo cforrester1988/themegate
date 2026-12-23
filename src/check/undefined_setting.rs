@@ -220,15 +220,21 @@ mod tests {
 
     #[test]
     fn an_included_snippet_can_set_names_for_the_file_that_includes_it() {
-        let files = [
-            THEME_SETTINGS,
-            (
-                "layout/theme.liquid",
-                "{% include 'a' %}{{ settings.missing }}",
-            ),
-            ("snippets/a.liquid", "{% assign settings = product %}"),
-        ];
-        assert_eq!(verdicts(&files), [UNCLEAR]);
+        for snippet in [
+            "{% assign settings = product %}",
+            // It can't be read, so it may set any name in it.
+            "{% assign settings = product %}{% if %",
+        ] {
+            let files = [
+                THEME_SETTINGS,
+                (
+                    "layout/theme.liquid",
+                    "{% include 'a' %}{{ settings.missing }}",
+                ),
+                ("snippets/a.liquid", snippet),
+            ];
+            assert_eq!(verdicts(&files)[0], UNCLEAR, "{snippet}");
+        }
     }
 
     #[test]

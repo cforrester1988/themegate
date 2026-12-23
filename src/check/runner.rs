@@ -47,21 +47,21 @@ pub fn run(theme_root: &Path, config: &ThemeConfig) -> Result<OwnResults, Error>
     })
 }
 
-fn enabled_checks<'a>(
-    checks: &'a [OwnCheck],
+fn enabled_checks(
+    checks: &[OwnCheck],
     config: &ThemeConfig,
-) -> Result<Vec<(&'a OwnCheck, CheckSettings)>, Error> {
+) -> Result<Vec<(OwnCheck, CheckSettings)>, Error> {
     let mut enabled = Vec::new();
     for check in checks {
         let settings = config.check_settings(check.name)?;
         if settings.enabled {
-            enabled.push((check, settings));
+            enabled.push((*check, settings));
         }
     }
     Ok(enabled)
 }
 
-fn run_on(theme: &ThemeModel, checks: &[(&OwnCheck, CheckSettings)]) -> OwnResults {
+fn run_on(theme: &ThemeModel, checks: &[(OwnCheck, CheckSettings)]) -> OwnResults {
     let mut results = OwnResults::default();
     for (check, settings) in checks {
         match catch_crash(|| (check.run)(theme)) {
