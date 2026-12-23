@@ -1,0 +1,57 @@
+# Rendering
+
+What `gate render` and `gate test` share: what gets rendered, with which data, and how both treat what they can't know. [rendering-base](../rendering-base.md) builds the shared part, [page-rendering](../page-rendering.md) and [snippet-tests](../snippet-tests.md) use it. The counts behind it are in [research/corpus/pages.md](../../../research/corpus/pages.md).
+
+## What a render proves
+
+- **RN1 A first pass.** A local render can show that something is broken, never that it's right. The summary says so in one line, and Shopify's own preview keeps the last word.
+- **RN2 No silent imitation.** A filter, tag or object that isn't built as Shopify documents it gives an unknown value. Nothing is approximated, and nothing is passed through unchanged.
+- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present, so that the code behind it still runs. An error in a tag that read one isn't reported, but counted.
+- **RN4 The share is printed.** Every run says how many of the output tags it ran had a known value, and lists what caused the rest, most frequent first.
+- **RN5 One failure stays small.** An error in one tag is reported, and the rest of the section still renders, as it does on Shopify.
+
+## Data
+
+- **RN6 Typed by Shopify's list.** Every object in the data has a type from Shopify's object list plus our corrections (CK14). A property the type doesn't have is an error in the data. A property it has, but the data leaves out, is unknown.
+- **RN7 The sample store** ships with `gate`: a small invented shop written for this project, with no text or pictures from Shopify's themes or anyone's store.
+- **RN8 A theme's own data** goes in `tests/store/` in the theme, in the same format, and wins over the sample store. Shopify ignores that folder.
+- **RN9 Stand-ins.** A setting that points to something only the real store has, such as a collection or a picture, gets the sample store's object under the real handle. The summary counts them.
+- **RN10 The same everywhere.** Date, time zone, language, currency and made-up IDs are fixed. Two runs on the same files print the same bytes.
+
+## Parts of a page
+
+| Part | Shopify's documentation | Here |
+| --- | --- | --- |
+| JSON templates, section groups, `disabled`, `wrapper` | exact | rendered |
+| Wrapper around sections and blocks | element and class exact, IDs only by example | rendered, with steady IDs |
+| Theme blocks, nested and static, and values passed to them | rules | rendered |
+| `closest` | rules | rendered |
+| Settings without a value | rules for each type | rendered |
+| Settings that hold Liquid or a dynamic source | rules | rendered; a metafield turned into rich text is unknown |
+| Presets | rules | used only for sections that no template places |
+| `{% form %}` | exact for all types | rendered, without errors in the form |
+| `{% paginate %}`, `default_pagination` | rules for the first, exact for the second | rendered, first page |
+| `{% style %}` | exact | rendered |
+| Translations | rules for plurals, escaping and `_html` | rendered, Shopify's own strings from its published list |
+| `content_for_header`, app blocks, payment buttons | not described, or not to be relied on | unknown |
+| `{% block %}`, `{% partial %}` | exact, in preview | unknown until they're released |
+| Custom CSS, and files for one market (`*.context.*.json`) | file format only | left out and counted |
+| `visible_if` | hides a setting in the editor | the value is kept |
+
+## What counts as a finding
+
+| Finding | Severity | Risk of a wrong report | Does `gate check` see it? | Plan |
+| --- | --- | --- | --- | --- |
+| `LiquidError`: an error Shopify would print into the page | error | low: only if our data or our filter is wrong, and both can be fixed here | syntax errors only | page-rendering |
+| `MissingTranslation` | error | very low: a key is there or it isn't | yes for a key written out, no for one put together from variables | page-rendering |
+| `UnknownProperty` on an object of known type | as in checks.md | low once the corrections file has been tested | only where the type can be followed, 60 to 73% of reads | page-rendering, on together with [object-properties](../object-properties.md) |
+| Text escaped twice | warning | low | no | [rendered-html](../rendered-html.md) |
+| A CSS value that came out empty | warning | middle: some are meant | undefined settings only | rendered-html |
+| Tags that don't close or nest | warning | middle: unknown parts can cause it | each file by itself, not the result | rendered-html |
+| The same `id` twice | warning | middle | no | rendered-html |
+
+Not findings:
+
+- **An output tag that printed nothing.** Most are meant: optional text, a badge that doesn't apply.
+- **A name that nothing sets.** Shopify's rules report it where a file alone can show it. Elsewhere it's an optional argument.
+- **Output that changed.** It's no mistake by itself. `--output` writes each section to a file, and any diff tool compares two runs.

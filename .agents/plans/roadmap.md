@@ -18,8 +18,11 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 8 | [object-properties](object-properties.md) | `product.titel`, behind an option until it's precise enough | 7 | ready |
 | | **Stage 3: rendering** | | | |
 | 15 | [liquid-engine](liquid-engine.md) | Run Shopify's own Ruby engine inside `gate` | 5 | ready |
-| 16 | [snippet-tests](snippet-tests.md) | `gate test`: render a snippet with test data and compare | 8, 15 | ready |
-| 23 | page-rendering | Render every template of a theme with its real settings and sample store data, and report what breaks or changes | 16 | needs a plan |
+| 24 | [rendering-base](rendering-base.md) | Shopify's filters and objects and a sample store, shared by pages and tests | 8, 15 | ready |
+| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | draft, three open decisions |
+| 16 | [snippet-tests](snippet-tests.md) | `gate test`: a snippet, block or section with its test data and approved output | 23, 24 | draft, waits for the order in 23 |
+| 25 | [sample-store](sample-store.md) | Sold out, empty cart, a second language, metafields, and a theme's own data | 18, 23 | draft, one open decision |
+| 26 | [rendered-html](rendered-html.md) | Text escaped twice, broken nesting, empty CSS values, repeated IDs | 23, judged | ready |
 | | **Stage 4: definitions and arguments** | | | |
 | 18 | [definition-sources](definition-sources.done.md) | Metafield and metaobject definitions from stores and apps, in one committed file | 1; its config option needs 3 | done, 1e830c6 |
 | 9 | [metafield-definitions](metafield-definitions.md) | Metafields the store doesn't define | 8, 18 | ready |
@@ -36,6 +39,8 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 7: release** | | | |
 | 14 | [npm-release](npm-release.md) | npm packages and the release workflow, then the first public version | 5, and the trial judged | ready |
 | | **Later** | | | |
+| | not planned | A command that compares two runs of `gate render`. Its output folder and any diff tool do that first | that being awkward in use | |
+| | not planned | Real products saved from a store with Shopify's CLI, for `gate render` | the open decision in 25 | |
 | | not planned | Translations called without an argument they need. One real theme had 2 in 688 calls, neither a clear mistake | someone asking | |
 | 17 | [embedded-css](embedded-css.md) | A probe: can an existing CSS checker read the CSS inside Liquid? | 5 | ready |
 
@@ -47,7 +52,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 - **The trial runs alongside.** Item 6 starts when 5 is merged and doesn't hold up the stages after it. It's judged before item 14 publishes anything.
 - **Readable before merged.** Every branch follows the code rules in the architecture spec, and every review includes its reading part (CR7). A branch that works but is hard to follow isn't done.
 - **Gate before anything public.** Item 14 may build and test packages privately. Making the repository public, reserving names and publishing each need the user's yes at that moment.
-- **Rendering comes early (D32).** The user wants fast rendering during development, for single files and whole projects, so that small mistakes are gone before the final preview on Shopify. Item 15 shares nothing with 7 and 8, so it can run beside them. Items 16 and 23 can run beside 9 and 19 to 22. Before each of the three, check whether Shopify has released its own local renderer.
+- **Rendering comes early (D32).** The user wants fast rendering during development, for single files and whole projects, so that small mistakes are gone before the final preview on Shopify. Item 15 shares nothing with 7 and 8, so it can run beside them. The other rendering items go one after another, because they share the core's engine folder, but they can run beside 9 and 19 to 22. Before each, check whether Shopify has released its own local renderer.
 - **Item 14 can move earlier.** It needs only stage 1, so it can go ahead of 7 to 13 if the user wants to publish sooner.
 - **Before each stage,** look at the `theme-check` releases and Shopify's changelog for a check that does the same job. If Shopify has shipped it, drop ours and record that in decisions.md.
 - **After each stage,** rerun the reference themes and record time and memory in the overview's table.
@@ -57,6 +62,9 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 - Shopify ships its own fast `theme check` program with an undefined-settings check. Keep only what it still misses.
 - The trial caught nothing that Theme Check missed. Keep the tool private and skip the release.
 - Object properties can't get below 1 wrong report in 20 after two rounds of corrections. Leave them behind their option and go on.
+- The engine needs over 10 seconds to parse Horizon, or `gate render` over 30 for the private theme. Stop and ask before building more on it.
+- `gate render` isn't used, or finds nothing. It's judged after 10 days on which theme code was changed, with a log like the trial's. Item 26 starts only if it found something that `gate check` missed, or if the user wants it anyway. Tests (16) and sample data (25) don't wait for that.
+- Shopify releases its own local renderer. Then the rendering items become a thin layer over it, or go.
 
 ## Current state
 
