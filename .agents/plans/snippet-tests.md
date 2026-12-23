@@ -24,17 +24,17 @@ A developer writes down what a snippet gets and approves what it prints, and `ga
 - [ ] A1 The cycle (R1, R2): a new case fails as unapproved, passes once approved, and fails with a readable difference after the snippet changes. Shown by: a test.
 - [ ] A2 Misspellings (R3, R4): one in the data, one in the snippet and one in a nested snippet each give an error with a line. Shown by: tests.
 - [ ] A3 Unsupported (R5): an unknown filter and `{% form %}` fail by name, and the summary counts them apart. Shown by: tests.
-- [ ] A4 Filters match Shopify (R6): each has cases taken from Shopify's documentation, and every case also runs through the reference engine where it can. Shown by: tests, with the documentation's address in each.
+- [ ] A4 Filters match Shopify (R6): each has cases taken from Shopify's documentation. Shown by: tests, with the documentation's address in each.
 - [ ] A5 Reach (R6): at least 70% of Horizon's snippets render with typed data and no unsupported filter. Shown by: a count.
 - [ ] A6 Languages (R7): the same case in English and French gives each language's text, plurals and money format. Shown by: a test.
 - [ ] A7 CI (R8). Shown by: a test with `CI` set.
-- [ ] A8 Speed: 100 cases in under a second, so that it can run after every edit. Shown by: a timed run. If the Ruby engine was chosen, its start of about a second is added.
+- [ ] A8 Speed: 100 cases in under a second, so that it can run after every edit. The engine's start, about a second, comes on top. Shown by: a timed run.
 - [ ] A9 Reports (R9): a failed case, an unsupported filter and an unreadable case file give the right findings in JSON, with codes 1, 1 and 2. Shown by: tests.
 
 ## Out of scope
 - Whole pages, sections with their settings, `{% form %}`, `{% paginate %}`, `{% content_for %}`, carts, screenshots and browsers.
 - Recording data from a store.
-- A local storefront: `local-storefront` does that.
+- Rendering a whole page or the whole project: page-rendering, roadmap 23.
 
 ## Decisions
 - P1 Approved output is a separate `.html` file, so editors colour it and Git shows a normal difference.
@@ -45,10 +45,10 @@ A developer writes down what a snippet gets and approves what it prints, and `ga
 None.
 
 ## Boundaries
-Starts only after the gate before stage 6 and once an engine is chosen. Horizon's cases stay in the ignored folder because of its licence; committed cases use the small themes of this project.
+Starts only after the gate before stage 6, or earlier if the user moves it, and once the engine runs. Horizon's cases stay in the ignored folder because of its licence; committed cases use the small themes of this project.
 
 ## Checks
-- The project's check command, the reference engine job and the reference-theme test pass.
+- The project's check command, the engine's scoring job and the reference-theme test pass.
 
 ## Steps
 1. Cases, data types and errors with only standard Liquid (R1, R3, R4, R7, A2).
