@@ -1,0 +1,3 @@
+use theme_check::{*,ast::*}; struct B; impl<'a> LiquidCheck<'a> for B{fn kinds(&self)->&'static [NodeKind]{&[NodeKind::LiquidVariableOutput]} fn enter(&mut self,_:NodeRef<'a>,_:&[NodeRef<'a>],_:&mut Context<'a>)->CheckResult{Err(CheckError("boom".into()))}}
+static C:Check=Check{code:"B",name:"B",aliases:&[],severity:Severity::Error,recommended:true,deprecated:false,schema:&[],create:Create::Liquid(|_|Some(Box::new(B)))};
+fn main(){let fs:MemoryFs=[("/t/snippets/a.liquid","{{ x }}")].into_iter().collect(); println!("{:?}",Checker::new().docs(Docs::from_json("[]","[]","[]","{}").unwrap()).schemas(vec![]).checks([&C]).run(&fs,"/t"));}

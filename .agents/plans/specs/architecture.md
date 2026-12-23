@@ -1,0 +1,75 @@
+# Architecture
+
+The rules that let a small tool grow without being rewritten. A plan may add to them; breaking one is a decision for [decisions.md](../decisions.md).
+
+## Parts
+
+```
+gate (commands and options)
+ ├─ modules: check, rename, test        each one a folder; they never use each other
+ │
+ └─ core
+     ├─ project   finds the theme or app and lists its files
+     ├─ shopify   the adapter: the only code that names Shopify's crates
+     ├─ model     what each name is: settings, blocks, snippet parameters, types
+     └─ report    findings, unchecked counts, output formats, exit codes
+```
+
+## Rules
+
+- **AR1 Modules depend on the core only.** A module never uses another module, and the core never uses a module. If two modules need the same thing, it moves into the core.
+- **AR2 One adapter.** `theme_check`, `liquid_parser` and `liquid_ast` are named only in the adapter's folder. Other code gets the syntax tree's types from the adapter. An update to Shopify's crates then has one place to fix for names and paths.
+- **AR3 One report.** Every module reports through the same findings type, so text, JSON and exit codes behave the same everywhere. The contract is [findings.md](findings.md).
+- **AR4 Unknown is a value.** Anything the model can't determine is an explicit "unknown" with a reason. It's never an empty list, a missing entry or a default.
+- **AR5 No hidden state.** Nothing is cached or written outside the project, except Shopify's shared copy of its object list. If a cache is ever needed, it needs a measurement that shows why.
+- **AR6 No async code and no background process.** The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
+- **AR7 Panics are bugs.** Bad input gives a finding or a clear error, never a crash. A crash inside Shopify's library ends the run with exit code 2 and a plain message.
+
+AR1 and AR2 are checked by a test that searches the source for forbidden paths (`crate::check`, `theme_check::` and so on, not the bare words), so they hold without anyone remembering them.
+
+## Code
+
+The person who maintains this is new to Rust and works alone. Code that a newcomer can follow wins over code that is shorter, cleverer or a little faster.
+
+- **CR1 One job per file.** Each file opens with a line or two on what it's for. If that takes an "and", split the file.
+- **CR2 Short functions with plain names,** in the words theme developers use: setting, section, snippet. No function over 100 lines, which is the linter's own limit; most should fit on a screen.
+- **CR3 Comments say why,** or point to the Shopify behaviour that forces something odd. They don't repeat the code.
+- **CR4 One error type** for the program, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe`.
+- **CR5 The plain way first.** No macros of our own. No trait or generic type until it has two real users. Copy a value instead of adding a lifetime, unless a speed limit in the overview is missed and a measurement shows why.
+- **CR6 A check is one file:** what it reports, its message and its tests, plus one line in the list of checks. It's a plain function that takes the model and returns findings and unchecked places. Settings, severity, `ignore`, silencing comments and counting exist once, outside it.
+- **CR7 Reading is part of the review.** For each new or much-changed file, the reviewer writes in two sentences what it does, from the code alone, and names anything that had to be read twice. Those places are findings, to be fixed before the merge.
+
+CR2, CR4 and the ban on macros of our own are lint settings or a search, so the check command enforces them. An exception carries a comment with its reason. The rest is judged under CR7.
+
+## Adding a module
+
+A module needs a plan that says who asked for it or what real work needed it, which command it adds, and what it leaves to existing tools. It gets a folder, one command, and tests on small themes written for this project. It may not add a config file of its own.
+
+## Shopify's crates
+
+- Pinned to exact versions, `=0.2.0` at the start. 0.3.0 was in Shopify's repository on 2026-12-23 but not on crates.io.
+- An update is its own branch. It runs the reference themes before and after and lists every finding that changed.
+- What the crate does that callers must know, as read in 0.2.0:
+  - `check` reads `.theme-check.yml` in the theme's root and runs Shopify's rules. It takes no object list or file system from the caller.
+  - `Checker` runs checks we pass in. It ignores `.theme-check.yml`, but does honour the disable comments.
+  - A rule that fails inside Shopify's library is dropped without a trace, and so is a file that can't be read. A panic is passed on to the caller.
+  - It fetches its object list by running `curl` with no time limit, once per run. The saved copy is shared with Shopify's own CLI and never expires.
+  - With neither a saved copy nor a connection it looks for a `data` folder beside the program, then goes on with an empty list and reports success.
+  - Custom checks can report a finding, but not offer a fix, read another file's schema or check JSON files.
+  - The notes behind this, with file and line, are in [research/corpus/crate-internals.md](../../../research/corpus/crate-internals.md).
+- **Our checks don't go through `Checker`.** It would silence findings for us, but it wants fixed function tables full of lifetimes, and has no way to hand in our model or get unchecked counts back. The adapter parses each file once and gives our own code the tree. In return we read the silencing comments and the `ignore` list ourselves, with tests that compare the result with Shopify's.
+
+## Dependencies
+
+Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
+
+## Scripts
+
+Helper scripts are Python 3 with its standard library only, typed, and one file each. Nobody should need a second scripting language to maintain this.
+
+## Tests
+
+- **Small themes made for this project** in the repository, one per behaviour, with the expected findings beside them. They run on every change.
+- **The reference themes,** downloaded at fixed commits into an ignored folder, with their expected findings recorded. They run in CI and before every merge. They use the fixed object list `f158488` instead of the latest, so a change in the results always comes from our code. That takes `SHOPIFY_TLD_ROOT` pointing at the list, together with a home and cache folder made for the test, because the library can otherwise overwrite the real shared copy.
+- **Parity with Shopify's CLI,** by a script that runs both on the same theme and compares every finding. Run before a merge that touches the adapter, and before a release.
+- Tests cover behaviour that can break. No tests for constants, types or what the compiler proves.

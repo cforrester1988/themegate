@@ -1,0 +1,67 @@
+# Findings, output and exit codes
+
+What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-checks.md) builds the text form, [findings-output](../findings-output.md) the rest and [findings-baseline](../findings-baseline.md) the baseline.
+
+## A finding
+
+- **FN1 Fields.** The check's name, whether it's Shopify's or ours, severity (error, warning or info), message, an optional hint, the file, and where it starts and ends.
+- **FN2 Paths** are relative to the theme's root, with `/` between folders.
+- **FN3 Positions** are lines and columns counted from 1. Columns count UTF-16 units, as VS Code does, so an accented letter counts as one and most emoji as two. Shopify's library gives lines from 0 and columns in bytes, so they're converted once, in the adapter.
+- **FN4 Order** is by file, then position, then check name. The same input always prints the same output.
+
+## Finished or not
+
+- **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available, every theme file we list was read, and every schema our checks need could be read.
+- **FN6 A file with a syntax error** counts as read, because Shopify's rules report the error. Our checks count its lines as unchecked.
+- **FN7 What can't be promised.** Shopify's library hides failures inside its own rules. The JSON says so in a field, and the documentation says so in one sentence. No output may claim that Shopify's rules all finished.
+- **FN8 Unchecked** is a count per check of the places our check met and couldn't decide, with the reasons.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Finished, and nothing new at or above the fail level |
+| 1 | Finished, and at least one new finding at or above the fail level |
+| 2 | Not finished, wrong options, or an unreadable config or baseline |
+
+- **FN9** Code 2 wins over 1. The findings that were made are still printed, except Shopify's when its object list was missing, since most would be wrong.
+- **FN10** The fail level is `error` unless `--fail-level warning` or `--fail-level info` says otherwise.
+
+## Formats
+
+- **FN11 Text** is the default: file and position, severity and check, message, the line of code with the place marked, the hint, then a summary line. Colour only when printing to a terminal, and never when `NO_COLOR` is set.
+- **FN12 JSON** (`--format json`) prints one object and nothing else on standard output, also for errors with code 2.
+- **FN13 GitHub** (`--format github`) prints workflow annotations, with the characters GitHub gives a meaning to escaped.
+- **FN14** Messages for people, such as progress or warnings about the run, go to standard error in every format.
+
+## JSON, version 1
+
+| Field | Holds |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `toolVersion`, `themeCheckVersion` | This program's version and the pinned crate's |
+| `finished` | FN5, true or false |
+| `problems` | Why it didn't finish, as a list of `{code, message}` |
+| `shopifyChecksVerified` | Always `false` for now (FN7) |
+| `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
+| `unchecked` | Per check: a count, and counts by reason |
+| `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only |
+
+- **FN15** Adding a field keeps the version. Removing one, renaming one or changing what it means raises it.
+- **FN16** `fingerprint`, `ambiguous`, `baselined` and `staleBaseline` appear when the baseline is built. Until then they're left out.
+
+## Baseline
+
+- **FN17 File.** `.themegate-baseline.json` in the theme's root, meant to be committed. Sorted, one entry per line, so Git merges it well.
+- **FN18 Match.** The check, the path, the message, and a hash of the first flagged line with the spaces at both ends removed, plus how many times that combination occurs. The message is there because one line can hold two different mistakes.
+- **FN19 Moving code** up or down in a file matches still. Editing the first flagged line or renaming the file brings the finding back, and so does an update of Shopify's crates that rewords the message.
+- **FN20 Too many alike.** When a combination occurs more often than was accepted, all of that group is printed and marked ambiguous, because there's no telling which one is new.
+- **FN21 Entries that no longer match** are counted in the summary and never fail the run.
+- **FN22 Adding is explicit.** Checking never writes the file. `gate baseline write` drops entries that no longer match, and refuses to accept new findings unless told to.
+
+## Configuration
+
+- **FN23** The theme's `.theme-check.yml` decides Shopify's rules exactly as it does for Shopify's CLI.
+- **FN24** Our checks read a block under their own name in the root file: `enabled`, `severity` and `ignore`. Blocks for our checks in a file named by `extends` aren't read, and the documentation says so.
+- **FN25** The file's `ignore` list and `root` apply to our checks as well.
+- **FN26** Theme Check's own comments (`{% # theme-check-disable UndefinedSetting %}`) silence our checks in Liquid files.

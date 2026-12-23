@@ -1,0 +1,45 @@
+# Our checks
+
+What each check reports, what it leaves alone, and how it treats what it can't know. Shopify's own rules are documented by Shopify.
+
+## Rules for every check
+
+- **CK1** A check reports only what it can show from files in the project and Shopify's published object list.
+- **CK2** What it can't decide is counted as unchecked with a reason, never reported and never dropped in silence.
+- **CK3** The message names the thing and where it should have been defined. A hint offers the closest real name when one is close, and offers none otherwise.
+- **CK4** A new check that isn't exact on the reference themes starts off, behind its `enabled` setting.
+
+| Check | Severity | On by default | Plan |
+| --- | --- | --- | --- |
+| `UndefinedSetting` | error | yes | [undefined-settings](../undefined-settings.md) |
+| `UnknownProperty` | warning | no, until it passes its precision test | [object-properties](../object-properties.md) |
+| `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.md) |
+| `SnippetArgumentType` | warning | no, until it passes its precision test | [snippet-arguments](../snippet-arguments.md) |
+
+## UndefinedSetting
+
+A read of a setting that no schema defines. Liquid prints nothing for it, so the page quietly loses a value.
+
+| Where the read is | `settings.x` | `section.settings.x` | `block.settings.x` |
+| --- | --- | --- | --- |
+| Layout, templates | checked | unchecked | unchecked |
+| Section | checked | against the section's own schema | against the section's own block types; fine if any of them defines `x` |
+| Theme block | checked | unchecked: it can sit in any section | against the block's own schema |
+| Snippet | checked, unless it has its own `settings` | unchecked: any file can render it | unchecked |
+
+- **CK5 Its own `settings`.** A snippet has its own when a caller passes an argument called `settings` or its `{% doc %}` declares one. Any file has its own when it assigns, captures or loops over that name. Reads of `settings` there are unchecked.
+- **CK6 Other names for the same settings.** After `assign s = block.settings`, reads of `s.x` in that file are checked like `block.settings.x`. If the name is assigned anything else anywhere in the file, those reads are unchecked.
+- **CK7 Brackets.** `settings['x']` is checked. `settings[name]` is unchecked.
+- **CK8 Only the setting's own name.** In `settings.palette.background` only `palette` is checked.
+- **CK9 Shared blocks.** In a section that accepts shared theme blocks (`@theme`) or names one, `block.settings` reads are unchecked.
+- **CK10 A broken schema.** If a schema can't be read, or `settings_schema.json` is missing, everything that depends on it is unchecked and the run isn't finished (FN5). A section or block with no schema at all simply has no settings, so a read of one is reported. Comments and trailing commas in a schema are allowed: Shopify accepts them and real themes have them.
+- **CK11 Not looked at.** `visible_if` and keys in presets, which Shopify's rules cover, and Liquid inside comments, `{% raw %}` and `{% doc %}`.
+
+## The type model
+
+Added by [type-tracking](../type-tracking.md), and used by every check below.
+
+- **CK12 Types** are: text, number, boolean, nothing, a named Shopify object, a list of a type, one of several types, or unknown with a reason.
+- **CK13 Three different answers** to "what is `a.b`?": the property exists and has a type; the object is known and has no such property; the object isn't known. Shopify's TypeScript code gives the same answer for the last two, so the port has to separate them.
+- **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. They go in one data file here, each with a link to proof. An entry that Shopify has since added fails a test, so the file shrinks by itself.
+- **CK15 Coverage.** When a check that uses types is on, every run prints the share of property reads that could be checked.

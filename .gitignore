@@ -1,0 +1,15 @@
+# Private: names and paths that must never be published
+.agents/local.md
+.agents/trial.md
+run.md
+
+# Raw research data, 30 MB, can be downloaded again
+research/scratch/
+
+# Shopify's themes, whose licences don't allow copies here
+reference-themes/
+
+# Build output and local tools
+target/
+__pycache__/
+.claude/worktrees/

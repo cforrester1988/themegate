@@ -1,0 +1,9 @@
+[package]
+name="ty"
+version="0.0.0"
+edition="2021"
+[dependencies]
+theme-check="0.2"
+liquid-parser="0.2"
+liquid-ast="0.2"
+serde_json="1"
