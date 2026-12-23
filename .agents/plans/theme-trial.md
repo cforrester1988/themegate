@@ -1,6 +1,6 @@
 # A month of real use (roadmap 6)
 
-Status: ready
+Status: running since 2026-12-23, ends 2027-01-22 at the earliest
 Changes: nothing in this repository except this plan. The program is installed on the user's machine and run on the private theme.
 Verified against: the private theme as described in `.agents/local.md`, 2026-12-23
 Specs: none
@@ -18,8 +18,8 @@ Find out whether the tool earns its place in daily theme work, before anyone els
 
 ## Acceptance criteria
 - [ ] A1 Installed (R1): in a new terminal, `gate --version` prints the version and commit. Shown by: the user's terminal, or a fresh login shell.
-- [ ] A2 First run (R2): every known undefined setting is reported, and none that exists. Shown by: the log's first entries.
-- [ ] A3 The theme isn't changed (R2): its Git status is the same before and after. Shown by: both outputs.
+- [x] A2 First run (R2): every known undefined setting is reported, and none that exists. Shown by: the log's first entries.
+- [x] A3 The theme isn't changed (R2): its Git status is the same before and after. Shown by: both outputs.
 - [ ] A4 Judged (R5): right, wrong and missed counts, against the three outcomes below. Shown by: the user's decision, recorded in the decisions log without private names.
 - [ ] A5 Enough use (R3, R4): the log covers 30 days with at least 10 on which theme code changed. Shown by: its dates, and the private theme's commit dates.
 
@@ -48,7 +48,7 @@ The private theme stays read-only for this project. The program goes in Cargo's 
 4. At the end, count, recommend and ask (R5, A4).
 
 ## Progress
-Not started. Starts when the baseline is merged.
+Installed from `main` at b23ca85 with `cargo install --path . --locked`, run in the repository's folder. The same command updates it. The first run on 2026-12-23 gave 23 findings of ours, all right, and changed nothing in the theme. A1 waits for Cargo's folder to be on the user's path, a change to a shell setting that only the user makes.
 
 ## Review
 Not applicable.
