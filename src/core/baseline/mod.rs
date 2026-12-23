@@ -31,6 +31,7 @@ impl Baseline {
     /// Takes the accepted findings out of the report and counts them. When there are
     /// more of a kind than were accepted, all of them stay: nothing tells which is new.
     pub fn leave_out_accepted(&self, report: &mut Report) {
+        // Counted in the same way as the accepted ones, so the two can be compared.
         let found = Baseline::accepting(&report.findings);
 
         let mut new_findings = Vec::new();
