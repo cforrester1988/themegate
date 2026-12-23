@@ -1,9 +1,14 @@
 //! Runs `gate definitions import` on saved results and checks the file it writes.
 //! The results in tests/definitions are written by hand from Shopify's documentation.
 
+#[path = "common/read_only.rs"]
+mod read_only;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use read_only::in_read_only;
 
 const OLD_FILE: &str = "the file from last time";
 
@@ -77,12 +82,14 @@ fn the_query_asks_for_pages_and_rules() {
 
 #[test]
 fn a_failed_write_keeps_the_old_file() {
-    let output = scratch_folder("failed-write").join("definitions.json");
+    let folder = scratch_folder("failed-write");
+    let output = folder.join("definitions.json");
     fs::write(&output, OLD_FILE).unwrap();
-    // A folder in the place of the unfinished file makes writing it fail.
-    fs::create_dir(output.with_extension("json.tmp")).unwrap();
+    let files = [example("shopify-metafields.json")];
 
-    let result = import(&[example("shopify-metafields.json")], &output);
+    let Some(result) = in_read_only(&folder, || import(&files, &output)) else {
+        return;
+    };
 
     assert_eq!(result.status.code(), Some(2));
     assert_eq!(fs::read_to_string(&output).unwrap(), OLD_FILE);

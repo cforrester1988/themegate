@@ -117,6 +117,8 @@ impl OwnResults {
                             message,
                             hint,
                             place,
+                            hides_others: false,
+                            ambiguous: false,
                         });
                     }
                 }

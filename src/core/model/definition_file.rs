@@ -8,6 +8,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::core::error::Error;
+use crate::core::project::replace_file::replace_file;
 
 const VERSION: u32 = 1;
 
@@ -144,17 +145,7 @@ impl DefinitionFile {
         }
         let text = serde_json::to_string_pretty(self).map_err(|error| failed(error.to_string()))?;
 
-        // Renaming replaces the old file in one step, so a full disk can't leave half a file.
-        let mut unfinished = path.as_os_str().to_owned();
-        unfinished.push(".tmp");
-        let result =
-            fs::write(&unfinished, text + "\n").and_then(|()| fs::rename(&unfinished, path));
-        if let Err(error) = result {
-            // It may not exist, and the first error is the one to report.
-            let _ = fs::remove_file(&unfinished);
-            return Err(failed(error.to_string()));
-        }
-        Ok(())
+        replace_file(path, &(text + "\n")).map_err(|error| failed(error.to_string()))
     }
 
     /// Every definition with the name it has in Liquid, or close to it.

@@ -1,6 +1,7 @@
 //! Tells whether a folder holds a theme.
 
 pub mod files;
+pub mod replace_file;
 
 use std::fs;
 use std::io;
