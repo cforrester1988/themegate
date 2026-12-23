@@ -12,7 +12,8 @@ What each check reports, what it leaves alone, and how it treats what it can't k
 | Check | Severity | On by default | Plan |
 | --- | --- | --- | --- |
 | `UndefinedSetting` | error | yes | [undefined-settings](../undefined-settings.done.md) |
-| `UnknownProperty` | warning | no: its precision test had nothing to show ([D36](../decisions.md)) | [object-properties](../object-properties.md) |
+| `UnknownProperty` | warning | no, until it passes a fresh precision test ([D37](../decisions.md)) | [object-properties](../object-properties.md) |
+| `UnknownObjectProperty` | warning | no | object-properties |
 | `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.md) |
 | `UndefinedMetaobject` | warning | no | [metaobject-definitions](../metaobject-definitions.md) |
 | `MetafieldValue` | warning | no | [definition-values](../definition-values.md) |
@@ -38,14 +39,21 @@ A read of a setting that no schema defines. Liquid gives no error for it, so the
 - **CK10 A broken schema.** If the schema of a section or block can't be read, or `settings_schema.json` is missing, everything that depends on it is unchecked and the run isn't finished (FN5). A section or block with no schema at all simply has no settings, so a read of one is reported. Comments and trailing commas in a schema are allowed: Shopify accepts them and real themes have them.
 - **CK11 Not looked at.** `visible_if` and keys in presets, which Shopify's rules cover, and Liquid inside comments, `{% raw %}` and `{% doc %}`.
 
-## UnknownProperty
+## UnknownProperty and UnknownObjectProperty
 
-A property that the thing it's read from doesn't have: `product.titel`, or `.width` on a text, a number, a boolean or a list. A list has `size`, `first` and `last`, and so does a text.
+A property that the thing it's read from doesn't have. Each read belongs to one of the two checks:
+
+| Check | Read from |
+| --- | --- |
+| `UnknownProperty` | a section, a block, `forloop`, a text, a number, a boolean, a list, and whatever isn't known |
+| `UnknownObjectProperty` | any other object, and a name that can hold one |
 
 - **CK11a** Several possible types: reported only when none has the property.
 - **CK11b** Whatever the type model calls unknown is counted with its reason. An item of a list, such as `images[0]`, and a read from `nil` aren't counted.
-- **CK11c One mistake, one report.** Reads of settings belong to `UndefinedSetting`, and unknown names and filters to Shopify's rules. After a missing property, the ones behind it are unchecked.
-- **CK11d** A property that may exist though Shopify's documentation doesn't have it goes in the corrections file (CK14) as unknown. The check itself has no exceptions.
+- **CK11c One mistake, one report.** Reads of settings belong to `UndefinedSetting`, also when it isn't clear whose settings they are, and unknown names and filters to Shopify's rules. After a missing property, the ones behind it are unchecked.
+- **CK11d** The checks have no exceptions for single properties. What may exist though Shopify's documentation doesn't have it is unknown, through the corrections file (CK14). So is `x` where Shopify's list has `x?`, and `empty?` on anything but the cart.
+- **CK11e** A hint is one typing mistake away at most. For `section.width` it's `section.settings.width` when the section's schema has that setting, and the same for blocks.
+- **CK11f** A `{% doc %}` parameter declared as `{string}` is unknown: Shopify's own themes pass colors in them.
 
 ## The type model
 
@@ -53,7 +61,7 @@ Added by [type-tracking](../type-tracking.done.md), and used by every check belo
 
 - **CK12 Types** are: text, number, boolean, nothing, a named Shopify object, the settings of the theme, a section or a block, a list of a type (some can also be read by handle), one of several types, or unknown with a reason.
 - **CK13 Three different answers** to "what is `a.b`?": the property exists and has a type; the object is known and has no such property; the object isn't known. Shopify's TypeScript code gives the same answer for the last two, so the port has to separate them.
-- **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. It also has some wrong types: a `color_lighten` gives a color, not a text. Both go in one data file here, `src/core/objects/corrections.json`, each with a link to proof. An entry for a wrong type also says what Shopify's list has, and counts only while that's still there, so a newer list at run time wins over it. A test looks at the pinned reference list and fails on every entry that no longer fits, so it speaks up when that list is updated.
+- **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. It also has some wrong types: a `color_lighten` gives a color, not a text. Both go in one data file here, `src/core/objects/corrections.json`, each with a link to proof. An entry that nothing proves is marked `doubtful`, and makes the property unknown instead of known. An entry for a wrong type also says what Shopify's list has, and counts only while that's still there, so a newer list at run time wins over it. A test looks at the pinned reference list and fails on every entry that no longer fits, so it speaks up when that list is updated.
 - **CK15 Coverage.** When a check that uses types is on, every run prints the share of property reads that could be checked. The JSON has both numbers.
 
 ## Definitions

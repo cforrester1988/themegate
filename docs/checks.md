@@ -1,6 +1,6 @@
 # Gate's own checks
 
-`gate check` runs Shopify's rules and two checks of its own. `UnknownProperty` is off until you turn it on.
+`gate check` runs Shopify's rules and three checks of its own. `UnknownProperty` and `UnknownObjectProperty` are off until you turn them on.
 
 ## UndefinedSetting
 
@@ -10,17 +10,23 @@ Reports a read of a setting that no schema defines, such as `{{ settings.button_
 - When it can't tell which schema counts, it reports nothing. That's so for `section.settings.x` in a snippet, for `settings[name]`, for `settings.x` in a snippet that is given its own `settings`, and for settings that a snippet gets under any other name, such as `block_settings`. The end of the output says how many reads weren't checked. When a tag that Shopify's parser can't read may be the cause, and no finding mentions it, the line after that names the tag.
 - When a schema can't be read, the run ends with code 2 and says which one.
 
-## UnknownProperty
+## UnknownProperty and UnknownObjectProperty
 
-Reports a property that doesn't exist, such as `{{ product.titel }}`, or `{{ product.title.width }}` on a text. Liquid gives no error for it and prints nothing. It's a warning, and **off by default**: in finished themes nearly everything it found was a gap in Shopify's list of objects and not a mistake. The gaps found so far are corrected, but another theme can have more.
+Both report a property that doesn't exist. Liquid gives no error for it and prints nothing. Both are warnings and **off by default**.
+
+- `UnknownProperty` looks at sections, blocks, `forloop`, texts, numbers, booleans and lists: `{{ section.width }}` where `section.settings.width` was meant, or `{{ product.title.width }}` on a text.
+- `UnknownObjectProperty` looks at every other object, such as `{{ product.titel }}`. Shopify's list of these objects has gaps, so expect wrong reports. It's of most use for a look through a theme you're working on.
 
 ```yaml
 UnknownProperty:
   enabled: true
+UnknownObjectProperty:
+  enabled: true
 ```
 
-- It follows what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
-- What it can't follow isn't reported. That's so for a snippet's parameter without a type in its `{% doc %}`, for `product[name]`, and for metafields and metaobjects. The end of the output says how many reads were checked.
+- They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
+- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for `product[name]`, and for metafields and metaobjects.
+- The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high.
 - Settings are left to `UndefinedSetting`, and names that don't exist to Shopify's `UndefinedObject`.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
 

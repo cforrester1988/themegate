@@ -44,7 +44,8 @@ What `gate render` and `gate test` share: what gets rendered, with which data, a
 | --- | --- | --- | --- | --- |
 | `LiquidError`: an error Shopify would print into the page | error | low: only if our data or our filter is wrong, and both can be fixed here | syntax errors only | page-rendering |
 | `MissingTranslation` | error | very low: a key is there or it isn't | yes for a key written out, no for one put together from variables | page-rendering |
-| `UnknownProperty` on an object of known type | as in checks.md | low once the corrections file has been tested | only where the type can be followed, 60 to 73% of reads | page-rendering, on together with [object-properties](../object-properties.md) |
+| `UnknownProperty` on a section, block, text, number or list | as in checks.md | low, if its fresh count confirms it | only where the type can be followed, 38 to 68% of its reads | page-rendering, on only if [object-properties](../object-properties.md) turned it on |
+| `UnknownObjectProperty` on any other object | as in checks.md | high: Shopify's list has gaps | only where the type can be followed | page-rendering, only when the theme's config turns it on |
 | Text escaped twice | warning | low | no | [rendered-html](../rendered-html.md) |
 | A CSS value that came out empty | warning | middle: some are meant | undefined settings only | rendered-html |
 | Tags that don't close or nest | warning | middle: unknown parts can cause it | each file by itself, not the result | rendered-html |
