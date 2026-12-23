@@ -1,0 +1,46 @@
+{
+  "article": [],
+  "blog": [],
+  "collection": [],
+  "company": [],
+  "company_location": [],
+  "location": [],
+  "market": [],
+  "order": [],
+  "page": [],
+  "product": [
+    {
+      "key": "tips",
+      "name": "Tips",
+      "namespace": "my-app",
+      "description": "",
+      "type": {
+        "category": "REFERENCE",
+        "name": "list.mixed_reference"
+      }
+    },
+    {
+      "key": "color",
+      "name": "Color",
+      "namespace": "custom",
+      "description": "",
+      "type": {
+        "category": "TEXT",
+        "name": "single_line_text_field"
+      }
+    }
+  ],
+  "variant": [],
+  "shop": [
+    {
+      "key": "founded",
+      "name": "Founded",
+      "namespace": "custom",
+      "description": "",
+      "type": {
+        "category": "DATE_TIME",
+        "name": "date"
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 A command-line toolkit for people who build Shopify themes and apps. It will run Shopify's own theme checks quickly and add ones they miss, such as a setting that the Liquid reads but no schema defines.
 
-Early days: the `gate` command only prints its version and help so far. The [roadmap](.agents/plans/roadmap.md) says what comes next.
+Early days: the only command so far is `gate definitions`, which collects a store's [metafield and metaobject definitions](docs/definitions.md) in one file for later checks. The [roadmap](.agents/plans/roadmap.md) says what comes next.
 
 To build it, install [rustup](https://rustup.rs) and run `cargo build`. To check a change, also install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and run `python3 scripts/check.py`.
 

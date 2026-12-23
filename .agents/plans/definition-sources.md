@@ -53,7 +53,22 @@ Step 3 and A3 need a saved result, so they wait for the user, who runs the comma
 3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format and what a failure looks like (R2, A3). All of these are unverified.
 
 ## Progress
-Not started.
+Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
+
+- Shown by tests: A1, A2, A4, A5, A6, and A8 by the source rules test. A8 also needs the review.
+- Open: the `Definitions` block and A7 (go to metafield-definitions), and step 3 with A3. The test data is written by hand from the documentation, not from a real result.
+- Known without a store: the query is valid against the public Admin API 2026-10 schema on shopify.dev. The installed CLI is 5.2.4, not 5.2.1. Its `--json-schema` gives `{data, extensions}`, and its code writes the output file only when the query succeeded. An error is printed as `{error: {message, details}}`. Import refuses that form and GraphQL's own `errors`.
+- For step 3: the scopes per kind of owner, the query's cost at 25 per page (`pageSize` changes it), and whether `hasPreviousPage` is right after a cursor.
+- New dependency: `serde` with its derive feature (MIT or Apache-2.0), beside the `serde_json` the architecture names (same licences).
+
+Choices the plan left open:
+- The next page is asked for from the last definition but one, so two pages share one definition. Shopify's answer doesn't say which page came before, and without the overlap a missing middle page would go unnoticed.
+- The file is `.themegate-definitions.json` unless `--output` names another.
+- The query reads the 12 kinds of owner in Shopify's own file, so customers count as not read. A kind the login can't read can be removed from the query.
+- A Shopify metafields file with only empty lists is refused, because it would replace a good file with one that knows nothing.
+- When two files agree on a type but not on a rule, such as the choices, that rule is unknown and nothing is reported. A name missing from a full file and from a reduced one is "not in the reduced file".
+- A reference to a metaobject definition that wasn't in the result has no known target.
+- An unknown field or kind of owner in a definitions file is an error, so an app's spelling mistake shows.
 
 ## Review
 Not reviewed.

@@ -1,6 +1,7 @@
 //! What the modules share. Nothing in here may use a module.
 
-mod model;
+pub mod error;
+pub mod model;
 mod project;
 mod report;
 mod shopify;

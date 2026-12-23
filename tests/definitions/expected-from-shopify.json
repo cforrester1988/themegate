@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "source": null,
+  "reduced": false,
+  "read": {
+    "metafields": [
+      "product",
+      "shop"
+    ],
+    "metaobjects": false
+  },
+  "metafields": {
+    "product": {
+      "custom": {
+        "color": {
+          "type": "single_line_text_field"
+        }
+      },
+      "my-app": {
+        "tips": {
+          "type": "list.mixed_reference"
+        }
+      }
+    },
+    "shop": {
+      "custom": {
+        "founded": {
+          "type": "date"
+        }
+      }
+    }
+  },
+  "metaobjects": {}
+}
