@@ -20,13 +20,13 @@ Integrate: automatically, once the checks and review pass
 - R8 A whole theme can be loaded: the engine takes all of a theme's Liquid at once, or only the files a render uses, whichever the measurement in A2 favours.
 
 ## Acceptance criteria
-- [x] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI. Evidence: 2,548 of 2,571 (99.1%) at `b43dc42`. The 23 misses and their reasons are in `src/core/engine/shopify_specs/known-misses.txt`, and a new or a vanished miss fails the test. It's part of the check command, so CI prints it from the first push on.
+- [x] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI. Evidence: 2,548 of 2,571 (99.1%) at `fad0f4d`. The 23 misses are in `src/core/engine/shopify_specs/known-misses.txt`, each with its reason and with the text and errors that `gate` gives, and any change in them fails the test. It's part of the check command, so CI prints it from the first push on.
 - [x] A2 Speed and size (R2, R8): start time, memory, time for 100 small renders, time to parse all of Horizon's Liquid (0.9 MB without schemas, CSS and JavaScript) and to render its largest snippet, download size and build time for both ways, in a table in Progress. Rough targets: ready in 1 second, 300 MB, and Horizon parsed in 3 seconds, because rendering a whole theme should take under 10. Shown by: timed runs. Evidence: the table below.
 - [x] A3 Closed off (R3): Liquid and Ruby code that try to open a file outside the given ones, or a connection, fail. Shown by: a test. Evidence: `ruby_reaches_no_files_programs_or_connections`, `liquid_reaches_only_the_files_it_was_given`.
-- [x] A4 Strict names (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. A `{% doc %}` parameter that wasn't given doesn't. Shown by: tests. Evidence: `a_misspelled_name_in_a_nested_snippet_is_an_error`, `strict_names_accept_what_a_theme_can_rely_on`, `a_misspelled_name_in_a_filter_is_an_error`.
-- [x] A5 Shared start (R5): two renders with the same variable names don't see each other's values. Shown by: a test. Evidence: `renders_do_not_see_each_other`.
-- [x] A6 Failures (R6): a syntax error, an endless loop stopped by a limit, and a missing engine file each give their own message. Shown by: tests. Evidence: `a_syntax_error_is_printed_in_place_of_its_file`, `a_render_that_exceeds_a_limit_is_named_and_the_others_go_on`, `a_missing_or_damaged_engine_file_is_named`, `a_file_that_is_not_there_is_not_empty`.
-- [x] A8 The rest still renders (R7): a file with an unknown filter, an unknown tag and a division by zero gives three errors with lines, and all of the text around them. Shown by: a test. Evidence: `an_error_leaves_the_rest_of_the_file`, `an_unknown_tag_with_an_end_is_one_error`.
+- [x] A4 Strict names (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. A `{% doc %}` parameter that wasn't given doesn't. Shown by: tests. Evidence: `a_misspelled_name_in_a_nested_snippet_is_an_error`, `strict_names_accept_what_a_theme_can_rely_on`, `a_misspelled_name_is_an_error_on_every_kind_of_value`.
+- [x] A5 Shared start (R5): two renders with the same variable names don't see each other's values. Shown by: a test. Evidence: `renders_do_not_see_each_other`, `a_render_prints_the_same_after_others_as_alone`, `a_full_memory_does_not_stop_the_next_render`.
+- [x] A6 Failures (R6): a syntax error, an endless loop stopped by a limit, and a missing engine file each give their own message. Shown by: tests. Evidence: `a_syntax_error_is_printed_in_place_of_its_file`, `a_render_that_exceeds_a_limit_is_named_and_the_others_go_on`, `a_missing_damaged_or_other_engine_file_is_named`, `an_engine_that_cannot_start_says_why`, `a_file_that_is_not_there_is_not_empty`.
+- [x] A8 The rest still renders (R7): a file with an unknown filter, an unknown tag and a division by zero gives three errors with lines, and all of the text around them. Shown by: a test. Evidence: `an_error_leaves_the_rest_of_the_file`, `an_unknown_tag_with_an_end_is_one_error`, `an_unknown_tag_is_an_error_where_it_is_not_run`.
 - [x] A7 Recorded (R2): the decisions log names the way it's run, the versions, the score and the licences. Shown by: the entry. Evidence: D36.
 
 ## Out of scope
@@ -55,7 +55,7 @@ None.
 4. The scoring job and the record (A1, A7).
 
 ## Progress
-All steps are done. The check command passes at `b43dc42` on Linux x64. Not run: macOS, and CI itself, which start with the push.
+All steps are done, and the findings of the first review are fixed. The check command passes at `fad0f4d` on Linux x64. Not run: macOS, and CI itself, which start with the push.
 
 **No renderer from Shopify (P1).** On 2026-12-23 its repositories hold the gem, the spec suite and the Rust parser crates, and nothing that renders.
 
@@ -81,19 +81,27 @@ What that costs:
 
 **R8:** Rust hands over all of a theme's Liquid, and the engine parses a file when a render first uses it. Sending the texts costs next to nothing, parsing them is what takes the time.
 
-**In use:** all 285 files of Horizon parsed and rendered once with empty data take about 5 s, Dawn's 90 take 2 s, and none of them stops the engine. `gate check` on Horizon is unchanged: 1.1 s and 85 MB, against 1.2 s and 85 MB before. Building everything and running the check command on 4 cores takes 4.5 minutes, and preparing the engine half a minute more, so CI needs no job of its own.
+**In use:** all 285 files of Horizon parsed and rendered once with empty data take 4 to 5 s with 85 MB, Dawn's 90 take 2 s, and none of them stops the engine. `gate check` on Horizon is unchanged: 1.1 s and 85 MB, against 1.2 s and 85 MB before. Building everything and running the check command takes about 5 minutes, so CI needs no job of its own. The dependencies are built with `opt-level = 1`: the check command then takes 41 s instead of 93 on a warm build, and a clean build costs 6 minutes more processor time, spread over all cores.
 
-**Where this Ruby gave other answers than Shopify's servers.** The score showed all but the first. Each is evened out in `shopify_liquid.rb`, except the last, which was in `gate`:
+**Where this Ruby gave other answers than Shopify's servers.** The score showed all but the first. The first is evened out in `early_exits.rb`, the last was in `gate`, and the others are evened out in `shopify_liquid.rb`:
 - About 65 nested calls of `Array#each` crash Ruby in WebAssembly, and Liquid allows 100 levels. A snippet that renders itself was enough. The method is now written in Ruby, as Ruby 3.4 does itself.
 - Items that sort as equal changed places, such as products with the same price.
 - `{{ 5 | size }}` gave 4 instead of 8, because this Ruby has 32 bits.
 - `serde_json` read some decimals wrong in the last digit, until its `float_roundtrip` was turned on.
 
+**Memory that this Ruby loses.** Each time a block is left early inside a method written in C, 24 KB are gone for good, and the gem did that on every read of a missing property. Each rescued error also takes a part of the stack until the C method around it ends, and about 40,000 of them crash Ruby. `early_exits.rb` has the methods that the gem leaves early, in Ruby, and a frame for each render and each tag. They were found by running the verifier's 1,124 templates 500 times each and watching the memory. 100,000 reads of a missing property, or 10,000 renders of a loop over 10 products, now stay at 55 MB, and Horizon ten times over at 70 MB. If the memory passes half of its limit of 1 GB anyway, the next render gets a fresh start.
+
+**Compared with the unchanged gem** in the same Ruby, each render on its own: the text is the same for all files of Horizon and Dawn, with and without data, and for the 1,124 templates except 15. Those are the size of numbers and the order of equal items from the list above, and with only these two evened out for the gem too, none differs. The text is also the same with strict names and in reverse order.
+
 Decided while building (implementer):
 - The engine's files lie beside the program in `liquid-engine/`, not inside it. `gate check` then stays small, builds without the engine and never touches it. An npm package can hold both.
 - `wasmtime-wasi` isn't used, because it brings an async runtime. Ruby asks for 12 system functions, which are written here. There is none for files or connections, which is what makes R3 hold.
 - All renders of a run are handed over at once and come back as a list. That needs no threads and no conversation between Rust and Ruby. A render that has to be stopped ends Ruby, and the rest gets a new start, for a quarter of a second.
-- A misspelled name is reported and the tag goes on with nil, as on Shopify. The gem's own strict mode would drop the whole tag.
+- A misspelled name is reported and the tag goes on with nil, as on Shopify. The gem's own strict mode would drop the whole tag. The gem's code decides what's printed, and only after a nil does `names.rb` look for the part that's missing. What is read from a name without a value isn't reported, because nothing is known about it.
+- In the gem, `-%}` or `-}}` at the end of a file trims the start of the file parsed after it. A parsed file is kept for each of the two ways it can start, so a render never depends on those before it.
+- Unknown tags are noted while a file is parsed, and reported in every render that uses the file, after the errors from rendering. `elseif` is one of them.
+- `made-by` has the versions, sizes and checksums of the engine's files. `gate` compares versions and sizes, and the script compares the checksums and makes damaged files again.
+- A render may print 10 MB. Horizon's largest output is 57 KB.
 - Shared objects and a file's own variables are given separately, so a snippet can't read what wasn't passed to it.
 - `{% schema %}`, `{% stylesheet %}` and `{% javascript %}` are known already here. No plan named them, and Horizon's schemas would be syntax errors as Liquid.
 - The clock stands still at 2024-01-01 00:01:58 UTC, the time in Shopify's tests, and random bytes are fixed (RN10).
@@ -102,12 +110,15 @@ Decided while building (implementer):
 Known limits, for the plans that build on this:
 - `{% render block %}` for an app block is Shopify's own extension, and a syntax error for the gem. It stops 8 of Dawn's files until page-rendering handles it.
 - The strictest parser is used (`strict2`), as in the scored tests. The gem also has older, more lenient ones. Which one Shopify uses for a given theme wasn't checked.
-- An unknown tag with an `{% else %}` of its own still stops the file, with a syntax error.
+- An unknown tag with an `{% else %}` of its own still stops the file, with a syntax error. The unknown tag is reported beside it.
+- More than about 40,000 errors of `{% render %}`, `{% for %}` or another tag that holds others, in one render, end that render with "Its memory or its stack was full". They can't get a frame each, because only 65 fit inside each other. A name, a filter or `assign` can fail as often as it likes, until the limit of steps.
+- A changed byte in `ruby.cwasm` or `library` isn't noticed by `gate`, only by the script.
+- Numbers of more than 64 bits in the data are read as decimals.
 - The Ruby file also holds other projects' code, such as OpenSSL and zlib. `NOTICE` in the npm package `@ruby/3.3-wasm-wasi` 2.10.1 lists their licences, and a release has to ship it.
 - Ruby 3.3 gets no more fixes from about March 2027. Newer builds lack `bigdecimal`, so moving on needs a build of our own.
 
 ## Review
-Not reviewed.
+The first review and the verification at `6469cbb` found text that depended on earlier renders, silent misspellings and unknown tags, the lost memory, and damaged engine files that weren't noticed. All are fixed and wait for a second review.
 
 ## References
 - `research/corpus/engine.md`, and `rb.mjs`, `kit.rb`, `fair.mjs` and `proof.mjs` in `research/prototype/`. Measured there under Node: 0.7 to 1.2 s to start, a 36 MB file and an 11 MB download.
