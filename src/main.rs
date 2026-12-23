@@ -1,4 +1,4 @@
-//! The `gate` command: reads the command line and starts the right module.
+//! The `gate` command: reads the command line. The modules get their commands here.
 
 mod check;
 mod core;

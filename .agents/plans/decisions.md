@@ -1,6 +1,6 @@
 # Decisions
 
-One line per settled decision. "User" means the user chose it; "planning" means it was settled from the research or the documentation on 2026-12-23 and can be reopened with new evidence.
+One line per settled decision. "User" means the user said it themself; "planning" means it was settled from the research or the documentation on 2026-12-23 and can be reopened with new evidence; "orchestrator, unattended" means the agent running the roadmap decided it while the user was away, and the user can reverse it.
 
 ## Open
 
@@ -37,5 +37,8 @@ None.
 | D25 Telemetry | None, ever. The only network use is Shopify's public object list, plus the remote file checks Shopify's own rules make when a theme turns them on. | Part of what the tool promises. | Planning |
 | D26 Readable code | The rules under "Code" in the architecture spec apply to every branch, and every review checks them. | The user wants code that is clear, simple, easy to maintain and easy for a person to read. | User |
 | D27 Checks are plain functions | Our checks take the model and return findings. They don't use Shopify's `Checker`. | Easier to read and to test, for the price of handling silencing comments ourselves. | Planning |
+| D28 Definitions checks live here | Metafield and metaobject definitions, from live stores and from apps, are checked in Themegate and not in one theme's own Theme Check setup, with the other checks found worth adding. | It serves every theme, is faster, and a check that crashes can't look like a pass. Evidence against hurry: none of the 92 defects recorded for one real theme was a misspelled or changed definition. | User, scope; planning, choice of checks |
+| D29 Gate never fetches definitions | It only reads files that Shopify's own CLI has saved, or that an app wrote. The user runs the CLI. | Gate never handles access to a store. The price is an extra command when definitions change. | User |
+| D30 One committed file | Definitions are kept in our own versioned format, which imports Shopify's. | Shopify's file leaves out metaobjects, choices and reference targets, and Git ignores it. | Planning |
 
 D19's count came from a rough text search, not from this project's parser.

@@ -6,7 +6,7 @@ The rules that let a small tool grow without being rewritten. A plan may add to 
 
 ```
 gate (commands and options)
- ├─ modules: check, rename, test        each one a folder; they never use each other
+ ├─ modules: check, rename, definitions, test   each one a folder; they never use each other
  │
  └─ core
      ├─ project   finds the theme or app and lists its files
@@ -25,7 +25,7 @@ gate (commands and options)
 - **AR6 No async code and no background process.** The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
 - **AR7 Panics are bugs.** Bad input gives a finding or a clear error, never a crash. A crash inside Shopify's library ends the run with exit code 2 and a plain message.
 
-AR1 and AR2 are checked by a test that searches the source for forbidden paths (`crate::check`, `theme_check::` and so on, not the bare words), so they hold without anyone remembering them.
+AR1 and AR2 are checked by a test, `tests/source_rules.rs`, that searches the source for forbidden paths (`crate::check`, `theme_check::` and so on, not the bare words), so they hold without anyone remembering them. It reads text, so an import that renames a crate can get past it; the review has to catch that.
 
 ## Code
 

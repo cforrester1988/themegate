@@ -22,6 +22,7 @@ fn short_commit() -> Option<String> {
     // runs this script again when the commit changes.
     let log = git(&["rev-parse", "--git-path", "logs/HEAD"])?;
     println!("cargo::rerun-if-changed={log}");
+    // Naming one file stops Cargo from watching the others, this one included.
     println!("cargo::rerun-if-changed=build.rs");
     git(&["rev-parse", "--short", "HEAD"])
 }

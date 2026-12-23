@@ -15,6 +15,7 @@ An app declares its metafields and metaobjects in `shopify.app.toml` and reads t
 - R3 Only the app's own namespaces are checked. Merchant and other apps' metafields are unchecked, and so is `app.metafields`, which the TOML file can't declare.
 - R4 Types carry on past the value, as they do for themes.
 - R5 Several TOML files: with more than one, the one named by `--config`, otherwise `shopify.app.toml`. The report says which was used.
+- R7 Merchant-owned definitions the app creates are checked when such a file is listed in the `Definitions` block.
 - R6 Off by default, like the theme side (D22), until real use shows it can be on.
 
 ## Acceptance criteria
@@ -22,10 +23,11 @@ An app declares its metafields and metaobjects in `shopify.app.toml` and reads t
 - [ ] A2 Declarations (R1): each form of definition in Shopify's documentation, a list type, and an unknown type, which stays unknown. Shown by: tests.
 - [ ] A3 Several files, one missing and one unreadable (R5). Shown by: tests.
 - [ ] A4 A real app (R6): no wrong report on at least one app that isn't ours, public or offered by the user, that declares definitions and has a theme extension. Shown by: every report looked up. If no such app is found, the documentation says the check hasn't been tried on a real one.
+- [ ] A6 The app's own file (R7): a field in it passes, one missing from it is reported, and without the file both are unchecked. Shown by: tests.
 - [ ] A5 Beyond the value (R4): a declared product reference is typed as a product, so `.value.titel` is reported by `UnknownProperty` when that check is on. Shown by: a test.
 
 ## Out of scope
-- Definitions created through the Admin API while the app runs.
+- Finding definitions the app creates through the Admin API while it runs. An app that does this writes them to a file, as [definition-sources](definition-sources.md) says (its R4), and that file is read here too.
 - GraphQL queries and the app's own code.
 - App-owned metafields read from an ordinary theme: how they're written there isn't documented.
 
@@ -44,7 +46,7 @@ No store, no app deploys, and no reading of other private projects on this machi
 
 ## Steps
 1. Collect the documented forms and look for them in public app repositories (P1, A4).
-2. Read the definitions in the TOML file into the model from [metafield-definitions](metafield-definitions.md) (R1, R4, R5, A2, A3, A5).
+2. Read the definitions in the TOML file into the model from [metafield-definitions](metafield-definitions.md) (R1, R4, R5, R7, A2, A3, A5, A6).
 3. The check, its message and the real app (R2, R3, R6, A1, A4).
 
 ## Progress

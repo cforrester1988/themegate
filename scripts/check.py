@@ -31,7 +31,7 @@ def main() -> int:
     for name in failed:
         print(f"FAILED: {name}")
     if not failed:
-        print("All checks passed.")
+        print("Every check that ran passed.")
     return 1 if failed else 0
 
 
