@@ -1,6 +1,6 @@
 # Project setup (roadmap 1)
 
-Status: ready
+Status: in progress
 Repository: themegate (this folder, not a Git repository yet) · Branch: `chore/project-setup` from `main`
 Verified against: the folder as it was on 2026-12-23: `plan.md`, `research/` and `.agents/`, no Git, no Rust on the machine
 Specs: architecture.md
@@ -64,7 +64,13 @@ None.
 5. Create the private remote, push `main` and the branch, add CI and get it green (R7, R9, A6, A7).
 
 ## Progress
-Not started.
+Steps 1 to 4 are done; step 5 is next.
+
+- The check command is `python3 scripts/check.py`. The bans on macros and on forbidden paths are one test, `tests/source_rules.rs`.
+- `cargo-deny` is the project's own prebuilt release, checked against its published checksum, in `~/.cargo/bin`.
+- The word search reads the list from the main checkout, so it also works in a worktree. It covers names of files, branches and tags, and commit authors too.
+- Dependabot also proposes new Rust versions, since the toolchain is pinned.
+- The empty modules exist as one-line files, so the folders of the architecture spec are there from the start.
 
 ## Review
 Not reviewed.

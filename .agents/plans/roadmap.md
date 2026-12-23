@@ -7,7 +7,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | # | Work area | Scope | Depends on | Status |
 | --- | --- | --- | --- | --- |
 | | **Stage 1: a checker worth running** | | | |
-| 1 | [project-setup](project-setup.md) | Repository, Rust toolchain, an empty `gate` command, CI | nothing | ready |
+| 1 | [project-setup](project-setup.md) | Repository, Rust toolchain, an empty `gate` command, CI | nothing | in progress |
 | 2 | [shopify-checks](shopify-checks.md) | `gate check` runs every Theme Check rule through Shopify's library | 1 | ready |
 | 3 | [undefined-settings](undefined-settings.md) | The first check of our own: settings that no schema defines | 2 | ready |
 | 4 | [findings-output](findings-output.md) | JSON and GitHub output, and an honest "finished" signal | 3 | ready |
