@@ -14,9 +14,11 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import unquote
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 OBJECT_LIST = REPOSITORY / "reference-themes/theme-liquid-docs"
+TARGET = REPOSITORY / "target"
 # The first line of a finding, as src/core/report/text.rs writes it. Lines of
 # code can't match, because they start with a space or a line number.
 FINDING = re.compile(r"([^\s\d].*?):(\d+):(\d+): (error|warning|info)\[(\w+)\]: (.*)")
@@ -50,11 +52,23 @@ def run(command: list[str], home: str) -> str:
     return result.stdout
 
 
+def theme_root(theme: Path, home: str) -> Path:
+    """The folder that `root` in the config points to, or the theme's own folder."""
+    config = run(["shopify", "theme", "check", "--path", str(theme), "--print"], home)
+    # Indented when the theme has a shopify.theme.toml, under its environment's name.
+    match = re.search(r"^ *rootUri: file://(.+)$", config, re.MULTILINE)
+    if match is None:
+        sys.exit("Shopify's CLI didn't say where the theme's files are.")
+    return Path(unquote(match.group(1)))
+
+
 def shopify_findings(theme: Path, home: str) -> list[Finding]:
+    # gate's paths start at the theme's root, and the CLI's are absolute.
+    root = theme_root(theme, home)
     output = run(["shopify", "theme", "check", "--path", str(theme), "--output", "json"], home)
     return [
         Finding(
-            Path(issue["filePath"]).relative_to(theme).as_posix(),
+            Path(issue["filePath"]).relative_to(root).as_posix(),
             issue["startRow"],
             issue["startColumn"],
             issue["severity"],
@@ -67,7 +81,7 @@ def shopify_findings(theme: Path, home: str) -> list[Finding]:
 
 
 def gate_findings(theme: Path, home: str) -> list[Finding]:
-    output = run([str(REPOSITORY / "target/release/gate"), "check", str(theme)], home)
+    output = run([str(TARGET / "release/gate"), "check", str(theme)], home)
     findings: list[Finding] = []
     for line in output.split("\n"):
         if match := FINDING.fullmatch(line):
@@ -86,7 +100,9 @@ def main() -> int:
         print("Run python3 scripts/reference_themes.py first.")
         return 2
     theme = Path(sys.argv[1]).resolve()
-    subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=REPOSITORY, check=True)
+    # Named here, because CARGO_TARGET_DIR could send the new build somewhere else.
+    build = ["cargo", "build", "--release", "--quiet", "--target-dir", str(TARGET)]
+    subprocess.run(build, cwd=REPOSITORY, check=True)
 
     with tempfile.TemporaryDirectory() as home:
         # Counted, because the same finding can be reported twice.
