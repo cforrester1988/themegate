@@ -1,4 +1,5 @@
-# The theme's Liquid files. Each one is parsed when a render first uses it.
+# The theme's Liquid files. Each one is parsed when a render first uses it, and kept for
+# the renders after it.
 #
 # A file's name is its path without `.liquid`, as in Shopify's messages.
 
@@ -6,52 +7,89 @@ class Templates
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|
     AttachedFile::NAMES.each { |name| environment.register_tag(name, AttachedFile) }
   end
-  # Shared, because each new one would read the gem's messages again.
-  MESSAGES = Liquid::I18n.new
 
-  # Where the gem keeps the snippets it has parsed.
-  attr_reader :parsed_snippets
+  # `error` is there instead of `template` when the file can't be parsed.
+  ParsedFile = Struct.new(:template, :error, :unknown_tags, :trims_next_file)
 
   # `files` has the text of each file by its path in the theme.
   def initialize(files)
     @texts = files.transform_keys { |path| path.delete_suffix(".liquid") }
     # Shopify finds `{% render 'Card' %}` in card.liquid too.
     @names = @texts.keys.to_h { |name| [name.downcase, name] }
-    @parsed = {}
-    @parsed_snippets = {}
+    @parse_context = ThemeParseContext.new(environment: ENVIRONMENT, line_numbers: true)
+    @parsed_files = {}
     @declared_names = {}
+    start_render
   end
 
+  def start_render
+    @used_files = {}
+    @parse_context.trim_whitespace = false
+  end
+
+  # In the gem, `-%}` or `-}}` at the very end of a file also trims the start of the file
+  # that is parsed after it. So a file is kept twice if need be, trimmed and not, and
+  # each render gives the same text as if it were the first.
   def parsed(name)
-    @parsed[name] ||= begin
-      options = { environment: ENVIRONMENT, locale: MESSAGES, line_numbers: true }
-      template_for(name).parse(text(name), LineTrackingParseContext.new(options))
+    trimmed = @parse_context.trim_whitespace
+    file = @parsed_files[[name, trimmed]] ||= parse(name)
+    @parse_context.trim_whitespace = file.trims_next_file
+    @used_files[name] = file
+    # A copy, because the gem adds the place where the file was used.
+    raise file.error.dup if file.error
+
+    file.template
+  end
+
+  # Tags that the engine doesn't know, in all files of this render, run or not.
+  def unknown_tags
+    @used_files.flat_map do |name, file|
+      file.unknown_tags.map { |tag| tag.error_in(name) }
     end
-  end
-
-  # The gem calls this for a snippet, and then `for` to get an empty template for it.
-  def read_template_file(snippet)
-    text(snippet_name(snippet))
-  end
-
-  def for(snippet)
-    template_for(snippet_name(snippet))
   end
 
   # Names that a file can use although nothing has set them: the parameters in its
   # `{% doc %}`, and variables that only another branch of the file sets.
   def declared_names(name)
-    @declared_names[name] ||= begin
-      parameters = text(name).scan(/@param\s+(?:\{[^}]*\}\s*)?\[?([\w-]+)/)
-      variables = text(name).scan(/\b(?:assign|capture|increment|decrement)\s+["']?([\w-]+)/)
-      (parameters + variables).flatten
+    @declared_names[name] ||= names_in(@used_files[name].template)
+  end
+
+  def line_of(expression)
+    @parse_context.expressions.line_of(expression)
+  end
+
+  # The gem's partial_cache.rb calls this for a snippet that this render hasn't used yet,
+  # then `for`, and then `parse` of what it got.
+  def read_template_file(snippet)
+    text(snippet_name(snippet))
+  end
+
+  def for(snippet)
+    Snippet.new(snippet_name(snippet), self)
+  end
+
+  Snippet = Struct.new(:name, :templates) do
+    def parse(_text, _parse_context)
+      templates.parsed(name)
     end
   end
 
   private
 
+  def parse(name)
+    template = Liquid::Template.new(environment: ENVIRONMENT)
+    template.name = name
+    @parse_context.unknown_tags = []
+    begin
+      template.parse(text(name), @parse_context)
+    rescue Liquid::Error => error
+      template = nil
+    end
+    ParsedFile.new(template, error, @parse_context.unknown_tags, @parse_context.trim_whitespace)
+  end
+
   def text(name)
-    @texts.fetch(name) { raise Liquid::FileSystemError, "Could not find asset #{name}.liquid" }
+    @texts[name] || raise(Liquid::FileSystemError, "Could not find asset #{name}.liquid")
   end
 
   def snippet_name(snippet)
@@ -59,7 +97,15 @@ class Templates
     @names.fetch(name.downcase, name)
   end
 
-  def template_for(name)
-    Liquid::Template.new(environment: ENVIRONMENT).tap { |template| template.name = name }
+  def names_in(template)
+    names = []
+    visitor = Liquid::ParseTreeVisitor.for(template.root)
+    visitor.add_callback_for(Liquid::Assign, Liquid::Capture) { |tag| names << tag.to }
+    visitor.add_callback_for(Liquid::Increment, Liquid::Decrement) { |tag| names << tag.variable_name }
+    visitor.add_callback_for(Liquid::Doc) do |tag|
+      names.concat(tag.nodelist.first.scan(/@param\s+(?:\{[^}]*\}\s*)?\[?([\w-]+)/).flatten)
+    end
+    visitor.visit
+    names
   end
 end

@@ -1,46 +1,52 @@
 # Stands in for tags that the engine doesn't know. Liquid itself refuses the whole
 # file then. This way only the tag is an error, and the rest still renders.
 
-class UnknownTagError < Liquid::SyntaxError
-  attr_reader :tag
-
-  def initialize(tag)
-    super("Unknown tag '#{tag}'")
-    @tag = tag
-  end
-end
-
 class UnknownTag < Liquid::Tag
-  def render_to_output_buffer(_context, _output)
-    raise UnknownTagError, tag_name
+  def initialize(name, markup, parse_context)
+    super
+    # Noted here and not when it's rendered, because the tag can be in a part that isn't
+    # rendered: in `{% if a %}{% elseif b %}` it's inside the `if`.
+    parse_context.unknown_tags << self
+  end
+
+  # `file` is the one with the tag.
+  def error_in(file)
+    error = Liquid::SyntaxError.new("Unknown tag '#{tag_name}'")
+    error.template_name = file
+    error.line_number = line_number
+    error
+  end
+
+  def render_to_output_buffer(context, _output)
+    raise error_in(context.template_name)
   end
 end
 
-# The end of an unknown tag, such as `endform`. It's the same mistake as its start,
-# so it's an error only when there was no start.
+# The end of an unknown tag, such as `endform`. It's the same mistake as the start, so
+# nothing is noted or printed for it.
 class UnknownEndTag < Liquid::Tag
-  def render_to_output_buffer(context, output)
-    start = tag_name.delete_prefix("end")
-    reported = context.errors.any? do |error|
-      error.is_a?(UnknownTagError) && error.tag == start && error.template_name == context.template_name
-    end
-    raise UnknownTagError, tag_name unless reported
+  # Without a start it's a mistake of its own.
+  def self.parse(name, markup, tokenizer, parse_context)
+    start = name.delete_prefix("end")
+    return super if parse_context.unknown_tags.any? { |tag| tag.tag_name == start }
 
-    output
+    UnknownTag.parse(name, markup, tokenizer, parse_context)
   end
 end
 
+# Extends the gem's environment.rb, which knows the class of each tag.
 class ThemeEnvironment < Liquid::Environment
-  # The gem asks for these like for a tag, and `nil` tells it that the tag around them
-  # has to deal with them.
+  # They belong to the tag around them. The gem asks that tag when it gets nil here.
   PARTS_OF_TAGS = ["else", "elsif", "when"].freeze
 
   def tag_for_name(name)
     known = super
-    return known if known || PARTS_OF_TAGS.include?(name)
-    return UnknownTag unless name.start_with?("end")
-
-    ends_known_tag = tags.key?(name.delete_prefix("end"))
-    ends_known_tag ? nil : UnknownEndTag
+    if known || PARTS_OF_TAGS.include?(name)
+      known
+    elsif !name.start_with?("end")
+      UnknownTag
+    elsif !tags.key?(name.delete_prefix("end"))
+      UnknownEndTag
+    end
   end
 end

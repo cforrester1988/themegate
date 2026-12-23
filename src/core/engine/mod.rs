@@ -27,10 +27,12 @@ use compiled_ruby::CompiledRuby;
 use run::Ending;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 6] = [
+const RUBY_FILES: [(&str, &str); 8] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
+    ("parse_context.rb", include_str!("ruby/parse_context.rb")),
+    ("render_context.rb", include_str!("ruby/render_context.rb")),
     ("shopify_liquid.rb", include_str!("ruby/shopify_liquid.rb")),
     ("templates.rb", include_str!("ruby/templates.rb")),
     ("unknown_tags.rb", include_str!("ruby/unknown_tags.rb")),

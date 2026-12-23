@@ -154,11 +154,45 @@ fn strict_names_accept_what_a_theme_can_rely_on() {
 }
 
 #[test]
-fn a_misspelled_name_in_a_filter_is_an_error() {
-    let theme = [("sections/a.liquid", "\n{{ list | map: 'titel' | join }}")];
-    let rendered = render(&theme, "sections/a", json!({ "list": [{ "title": "x" }] }));
-    let expected = [error("sections/a", 2, "undefined property titel")];
-    assert_eq!(rendered.errors, expected);
+fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
+    let text = "{{ list.frist.title }}\n\
+                {% for item in list %}{{ forloop.indx }}{% endfor %}\n\
+                {{ list.first.title.siez }}\n\
+                {{ price.amount }}\n\
+                {{ self.shpo }}\n\
+                {{ list | map: 'titel' | size }}\n\
+                {% if price == 0 %}\n\
+                {% elsif list.titel %}\n\
+                {% endif %}\n\
+                {% case price %}\n\
+                {% when list.lsat %}{% endcase %}\n\
+                {% comment %}assign levle{% endcomment %}{{ levle }}";
+    let theme = [("sections/a.liquid", text)];
+    let mut question = strict(
+        "sections/a",
+        json!({ "list": [{ "title": "x" }], "price": 5 }),
+    );
+    let checked = render_all(&theme, std::slice::from_ref(&question)).remove(0);
+    let checked = checked.unwrap();
+    let expected = [
+        (1, "undefined property frist"),
+        (2, "undefined property indx"),
+        (3, "undefined property siez"),
+        (4, "undefined property amount"),
+        (5, "undefined property shpo"),
+        (6, "undefined property titel"),
+        (8, "undefined property titel"),
+        (11, "undefined property lsat"),
+        (12, "undefined variable levle"),
+    ];
+    let expected = expected.map(|(line, message)| error("sections/a", line, message));
+    assert_eq!(checked.errors, expected);
+
+    // The names are only reported. What's printed stays the same.
+    question.strict_names = false;
+    let unchecked = render_all(&theme, &[question]).remove(0).unwrap();
+    assert_eq!(unchecked.errors, []);
+    assert_eq!(unchecked.text, checked.text);
 }
 
 #[test]
@@ -186,6 +220,25 @@ fn renders_do_not_see_each_other() {
     assert_eq!(texts, ["One0a[Shop]", "Two0a[Shop]", "0a[Shop]"]);
 }
 
+/// In the gem, `-%}` at the end of a file trims the file that is parsed after it.
+#[test]
+fn a_render_prints_the_same_after_others_as_alone() {
+    let theme = [
+        ("sections/both.liquid", "{% render 'a' %}{% render 'b' %}"),
+        ("sections/only-b.liquid", "{% render 'b' %}"),
+        ("snippets/a.liquid", "A{% if true -%}x{% endif -%}"),
+        ("snippets/b.liquid", " B"),
+    ];
+    let names = ["both", "only-b", "both"];
+    let renders = names.map(|name| strict(&format!("sections/{name}"), json!({})));
+    let results = render_all(&theme, &renders);
+    let texts: Vec<&str> = results
+        .iter()
+        .map(|result| result.as_ref().unwrap().text.as_str())
+        .collect();
+    assert_eq!(texts, ["AxB", " B", "AxB"]);
+}
+
 #[test]
 fn an_error_leaves_the_rest_of_the_file() {
     let text = "one {{ 'a' | shout }}\ntwo {% sparkle %}\nthree {{ 5 | divided_by: 0 }}\nfour";
@@ -210,9 +263,9 @@ fn an_error_leaves_the_rest_of_the_file() {
 
 #[test]
 fn a_byte_that_is_not_text_leaves_the_rest_of_the_file() {
-    let theme = [("sections/a.liquid", "a{{ '/w==' | base64_decode }}b")];
+    let theme = [("sections/a.liquid", "a{{ '/w==' | base64_decode }}\u{e9}")];
     let rendered = render(&theme, "sections/a", json!({}));
-    assert_eq!(rendered.text, "a\u{FFFD}b");
+    assert_eq!(rendered.text, "a\u{FFFD}\u{e9}");
 }
 
 #[test]
@@ -228,6 +281,53 @@ fn an_unknown_tag_with_an_end_is_one_error() {
             error("sections/a", 2, "Unknown tag 'endcircle'"),
         ]
     );
+}
+
+/// `elseif` is the typo that matters: the rest of the file looks right without it.
+#[test]
+fn an_unknown_tag_is_an_error_where_it_is_not_run() {
+    let theme = [
+        (
+            "snippets/a.liquid",
+            "{% if a == 1 %}one\n{% elseif a == 2 %}two{% else %}other{% endif %}",
+        ),
+        ("sections/a.liquid", "{% render 'a', a: 2 %}"),
+        (
+            "sections/broken.liquid",
+            "{% box %}\n{% else %}{% endbox %}",
+        ),
+    ];
+    let renders = ["a", "a", "broken"].map(|name| strict(&format!("sections/{name}"), json!({})));
+    let results = render_all(&theme, &renders);
+    // The second one uses a file that is parsed already.
+    for result in &results[..2] {
+        let rendered = result.as_ref().unwrap();
+        assert_eq!(rendered.text, "other");
+        assert_eq!(
+            rendered.errors,
+            [error("snippets/a", 2, "Unknown tag 'elseif'")]
+        );
+    }
+    // The cause is named beside the error that stopped the file.
+    assert_eq!(
+        results[2].as_ref().unwrap().errors,
+        [
+            error("sections/broken", 2, "Unexpected outer 'else' tag"),
+            error("sections/broken", 1, "Unknown tag 'box'"),
+        ]
+    );
+}
+
+/// Ruby itself would crash at about 65 calls inside each other.
+#[test]
+fn a_snippet_that_renders_itself_stops_at_liquids_limit() {
+    let theme = [(
+        "snippets/loop.liquid",
+        "{% if true %}{% render 'loop' %}{% endif %}",
+    )];
+    let rendered = render(&theme, "snippets/loop", json!({}));
+    let expected = [error("snippets/loop", 1, "Nesting too deep")];
+    assert_eq!(rendered.errors, expected);
 }
 
 #[test]

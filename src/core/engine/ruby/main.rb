@@ -6,51 +6,49 @@ require "json"
 require "shopify_liquid"
 require "attached_files"
 require "unknown_tags"
+require "parse_context"
+require "render_context"
 require "names"
 require "templates"
 
 def render(templates, question)
-  strict = question["strict_names"]
+  templates.start_render
+  mistakes = Set.new
+  text = text_of(templates, question["name"], context_for(templates, question, mistakes))
+  templates.unknown_tags.each { |error| mistakes << describe(error) }
+  { text: text, errors: mistakes.to_a }
+end
+
+def context_for(templates, question, mistakes)
   registers = {
-    strict_names: strict,
-    templates: templates,
+    mistakes: mistakes,
+    names: (Names.new(templates) if question["strict_names"]),
     # The gem looks for snippets under these names.
     file_system: templates,
     template_factory: templates,
-    cached_partials: templates.parsed_snippets,
   }
   context = RenderContext.build(
     environment: Templates::ENVIRONMENT,
-    # `to_h`, because a missing variable is reported by the context.
-    static_environments: question["globals"].to_h,
-    outer_scope: question["variables"].to_h,
+    static_environments: question["globals"],
+    outer_scope: question["variables"],
     registers: registers,
   )
   context.strict_filters = true
-
-  text = templates.parsed(question["name"]).render(context)
-  # `base64_decode` can print bytes that aren't text. `scrub` replaces them, as a browser does.
-  text = text.force_encoding("UTF-8").scrub
-  { text: text, errors: context.errors.map { |error| describe(error) }.uniq }
-rescue Liquid::Error => error
-  # The file itself is broken. Shopify prints the message in its place.
-  error.template_name ||= question["name"]
-  { text: error.to_s, errors: [describe(error)] }
+  context
 end
 
-def describe(error)
-  message = error.to_s(false)
-  # The gem says only "internal" when Ruby code failed.
-  cause = error.cause if error.is_a?(Liquid::InternalError)
-  message = "#{message} (#{cause.class}: #{cause.message})" if cause
-  { name: error.template_name, line: error.line_number, message: message }
+def text_of(templates, name, context)
+  text = templates.parsed(name).render(context)
+  # `base64_decode` can print bytes that aren't text. `scrub` replaces them, as a browser does.
+  text.force_encoding("UTF-8").scrub
+rescue Liquid::Error => error
+  # The file itself is broken. Shopify prints the message in its place.
+  context.template_name = name
+  context.handle_error(error)
 end
 
 def answer(templates, line)
-  question = JSON.parse(line)
-  # Read again, because only now it's known that the data has to report its names.
-  question = JSON.parse(line, object_class: Record) if question["strict_names"]
-  JSON.generate(render(templates, question))
+  JSON.generate(render(templates, JSON.parse(line)))
 # The last two aren't covered by StandardError.
 rescue StandardError, NoMemoryError, SystemStackError => error
   JSON.generate({ failed: "#{error.class}: #{error.message}" })
