@@ -1,54 +1,56 @@
-# Choose a Liquid engine (roadmap 15)
+# Run Shopify's Ruby engine (roadmap 15)
 
 Status: ready
-Repository: themegate · Branch: `chore/liquid-engine` from `main`
-Verified against: `lsf-liquid` 0.5.0 on crates.io, `Shopify/liquid-spec` v2.1.0 and the research's own scores, 2026-12-23
+Repository: themegate · Branch: `feature/liquid-engine` from `main`
+Verified against: `liquid` 5.14.1 on rubygems.org, `@ruby/3.3-wasm-wasi` 2.10.1, `Shopify/liquid-spec` v2.1.0 and the research's own scores, 2026-12-23
 Specs: architecture.md (Dependencies)
 Integrate: automatically, once the checks and review pass
 
 ## Goal
-Know which engine can render a snippet the way Shopify does, before building tests on it. A test tool on an engine that's slightly wrong would hide the very mistakes it's meant to show.
+`gate` can render a piece of Liquid with Shopify's own engine, on a machine without Ruby. Tests and previews are built on this, and an engine that's slightly wrong would hide the very mistakes they're meant to show. It fails if the engine starts too slowly to run after an edit, or if a misspelled name renders as nothing.
 
 ## Requirements
-- R1 Score `lsf-liquid` on the 2,571 specs the research used, with the same rules for what counts.
-- R2 Accept it at 98% or more, with no wrong output in silence among the misses that a theme author would plausibly write. Otherwise use Shopify's Ruby engine in WebAssembly.
-- R3 Reference check: the Ruby engine renders the same cases in CI, and any difference fails the job.
+- R1 The engine is Shopify's `liquid` gem, unchanged, at a fixed version, on Ruby built for WebAssembly (D31).
+- R2 One way to run it, chosen by trying both on the same cases: inside `gate` through `wasmtime`, or by starting Node, which theme developers already have. Inside `gate` wins unless it breaks a limit in A2, because then nothing else has to be installed and no other program is started.
+- R3 The engine gets no network, and only the files it's given.
 - R4 A misspelled name in test data can be made an error, at any depth of `{% render %}`.
-- R5 The choice, the figures and the engine's state of maintenance are recorded in the decisions log.
+- R5 One start serves a whole run: many renders share one engine, and one render can't change the next.
+- R6 An error in the Liquid, in the engine or in starting it is reported with its cause. It never looks like empty output.
 
 ## Acceptance criteria
-- [ ] A1 Same yardstick (R1): the scoring script first gives the Ruby engine about its known 98.9%, then scores `lsf-liquid`. Shown by: both results with their commits.
-- [ ] A2 Every miss is sorted (R2): wrong output, an error, or a doubtful spec, with a one-line reason. Shown by: the list.
-- [ ] A3 Differences a theme author meets (R2): whole-number division, rounding, comparing text with numbers, `render ... for`, printed ranges and white space match the Ruby engine. Shown by: tests.
-- [ ] A4 Reference job (R3): a case changed on purpose fails it. Shown by: the run.
-- [ ] A5 Strictness (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. Shown by: a test.
-- [ ] A6 Recorded (R5): the decisions log names the engine, its version, both scores and the date of its last release. Shown by: the entry.
+- [ ] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI.
+- [ ] A2 Speed and size (R2): start time, memory, time for 100 small renders, download size and build time for both ways, in a table in Progress. Rough targets: ready in 1 second, 300 MB. Shown by: timed runs.
+- [ ] A3 Closed off (R3): Liquid and Ruby code that try to open a file outside the given ones, or a connection, fail. Shown by: a test.
+- [ ] A4 Strict names (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. A `{% doc %}` parameter that wasn't given doesn't. Shown by: tests.
+- [ ] A5 Shared start (R5): two renders with the same variable names don't see each other's values. Shown by: a test.
+- [ ] A6 Failures (R6): a syntax error, an endless loop stopped by a limit, and a missing engine file each give their own message. Shown by: tests.
+- [ ] A7 Recorded (R2): the decisions log names the way it's run, the versions, the score and the licences. Shown by: the entry.
 
 ## Out of scope
-- Writing an engine.
-- Shopify's own filters and objects: the next item.
+- Writing an engine, or using one kept by a single hobby author (D31).
+- Shopify's own filters, tags and objects: [snippet-tests](snippet-tests.md).
 
 ## Decisions
-- P1 The 98% comes from the user's first plan: Shopify's own engine gets 98.9% on these specs, so 98 means as good as the real one within a few cases.
-- P2 If Shopify has released its own local renderer by then, score that first. It wins if it can be called from a program and its licence allows it.
-- P3 An engine with one author is acceptable if its licence allows a copy and it's pinned. The Ruby engine in CI is what makes a later replacement safe.
+D31 from the decisions log.
+- P1 If Shopify has released its own local renderer by then, score that first. It wins if a program can call it and its licence allows it.
+- P2 Shopify's own filters and tags will be written in Ruby, in small files, because the engine calls them directly. That's a second language to maintain, for much less code between the two.
 
 ## Open decisions
 None.
 
 ## Boundaries
-- Starts only after the gate before stage 6.
-- An earlier session's permission check blocked running `lsf-liquid`, which is someone else's code. Ask the user before building and running it, and say what it is. If they say no, use the Ruby engine and skip R1.
-- Run both engines without network access.
+- Starts only after the gate before stage 6, or earlier if the user moves it.
+- If it's run by starting Node, the source rule against starting programs gets one exception, for one file, with its reason.
+- `gate check` must not load the engine or get slower because of it.
 
 ## Checks
-- The project's check command passes, and the reference job is green.
+- The project's check command and the scoring job pass.
 
 ## Steps
-1. Check the gate, Shopify's renderer and the user's answer on running `lsf-liquid` (P2).
-2. The scoring script, tried on the Ruby engine first (A1).
-3. Score, sort the misses and decide (R1, R2, R5, A2, A3).
-4. The reference job and strict names (R3, R4, A4, A5), then the record (A6).
+1. Look for a renderer from Shopify (P1). Then get the gem to run both ways and fill in A2's table. If neither comes near the targets, stop and ask.
+2. The engine's own module in the core, with its errors and its limits (R3, R5, R6, A3, A5, A6).
+3. Strict names (R4, A4).
+4. The scoring job and the record (A1, A7).
 
 ## Progress
 Not started.
@@ -57,6 +59,6 @@ Not started.
 Not reviewed.
 
 ## References
-- `research/corpus/engine.md`, and `conf.mjs`, `fair.mjs`, `proof.mjs` and `kit.rb` in `research/prototype/`.
-- The Ruby engine's strict mode has two traps, both described there: it's off inside `{% render %}`, and it raises too early on shared names.
-- `lsf-liquid` 0.5.0 asks for Rust 1.97 or later.
+- `research/corpus/engine.md`, and `rb.mjs`, `kit.rb`, `fair.mjs` and `proof.mjs` in `research/prototype/`. Measured there under Node: 0.7 to 1.2 s to start, a 36 MB file and an 11 MB download.
+- Ruby 3.3's `strscan` is older than the gem asks for, so two small methods had to be added. The Ruby 4.0 build lacks `bigdecimal`. A build with both is the clean fix, not tried yet.
+- The engine's strict mode has two traps, both described there: it's off inside `{% render %}`, and it raises too early on shared names.

@@ -84,11 +84,7 @@ It must warn that a live store keeps its own copy of those JSON files: until the
 
 The original idea, smaller. Shopify has published nothing for this in Rust. A case is a file beside the snippet holding its data; the tool renders the snippet and compares the result with what was approved. The model from module 1 checks the test data, so a misspelled field in a test is an error.
 
-Don't write an engine. `lsf-liquid` is an MIT Rust engine whose author reports 4,608 of 4,630 applicable specs passing. It is 12 weeks old with one author, so it has to earn its place first:
-
-- Score it on the 2,571 specs used in the research. Shopify's own engine got 98.9%; accept 98% or more. This wasn't done in the research: the run was blocked by a permission check.
-- In CI, render the same cases through Shopify's Ruby engine in WebAssembly, which the research got working, and compare.
-- If it fails, use the Ruby engine for tests. It takes about a second to start, which is acceptable there.
+Don't write an engine. Use Shopify's own Ruby one, built for WebAssembly, which the research got working. It scored 98.9% on the 2,571 specs used there and takes about a second to start, which is acceptable for tests. A Rust engine, `lsf-liquid`, claims a similar score and would start faster, but it has a single author and is 12 weeks old, so it's not used.
 
 An unsupported filter fails the test by name. Rendering something close would bring back the silent mistakes this is meant to catch.
 
