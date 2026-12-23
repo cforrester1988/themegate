@@ -48,11 +48,11 @@ Added by [type-tracking](../type-tracking.md), and used by every check below.
 
 ## Definitions
 
-Added by [definition-sources](../definition-sources.md), and used by every check on metafields and metaobjects.
+Added by [definition-sources](../definition-sources.done.md), and used by every check on metafields and metaobjects.
 
 - **DF1 Files only.** Gate reads definitions from files Shopify's CLI saved or an app wrote. It never contacts a store.
 - **DF2 Several files** are read as one. When two disagree on a type, that name is unknown and the run isn't finished.
-- **DF3 Read or not read.** Each file says what it covers. What wasn't read is unknown; what was read and is empty is really empty.
+- **DF3 Read or not read.** Each file says what it covers. What wasn't read is unknown; what was read and is empty is really empty. Shopify can hide what another app owns, so a missing `app--` name is unknown unless a file covers it.
 - **DF4 A reduced file** holds only the names the code used when it was made, and says so. A name missing from it is reported as missing from the file, not from the store.
 - **DF5 A failed import** leaves the old file as it was and ends with exit code 2.
 - **DF6 No values.** Only definitions are stored, never what a store's records contain.

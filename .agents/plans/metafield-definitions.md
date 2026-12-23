@@ -7,10 +7,10 @@ Specs: checks.md (CK1, CK2, CK4)
 Integrate: automatically, once the checks and review pass
 
 ## Goal
-A developer who reads `product.metafields.custom.lead_tme` is told that the store has no such definition. Shopify has had an open issue for this since 2024. The definitions come from the files described in [definition-sources](definition-sources.md), so a check run needs no login. It catches a misspelled name, and code left behind when a definition is renamed. The private theme's 92 recorded defects include neither, so the check has to earn its place.
+A developer who reads `product.metafields.custom.lead_tme` is told that the store has no such definition. Shopify has had an open issue for this since 2024. The definitions come from the files described in [definition-sources](definition-sources.done.md), so a check run needs no login. It catches a misspelled name, and code left behind when a definition is renamed. The private theme's 92 recorded defects include neither, so the check has to earn its place.
 
 ## Requirements
-- R1 Definitions come from the files listed in the `Definitions` block, as definition-sources says, or from `.shopify/metafields.json` when none is named.
+- R1 This branch adds the `Definitions` block (definition-sources R5); the reader and the model already exist. Definitions come from the files listed in the `Definitions` block, as definition-sources says, or from `.shopify/metafields.json` when none is named.
 - R2 The check: `UndefinedMetafield` reports a namespace and key that has no definition for that kind of object, as a warning. It's off by default until it passes the precision test in A9.
 - R3 Types: a metafield's `value` has the type of its definition, so `UnknownProperty` works beyond it. The mapping is Shopify's.
 - R4 When to stay quiet: no file, a kind of object that wasn't read, and a key or namespace held in a variable are all unchecked. In Shopify's own file an empty list also counts as not read, because its CLI writes one when a fetch failed.
@@ -29,6 +29,7 @@ A developer who reads `product.metafields.custom.lead_tme` is told that the stor
 - [ ] A5 The private theme (R2): its reports are counted with the public themes', under the same limit, and each wrong one is fixed or explained before the merge. Shown by: totals in the local log.
 - [ ] A6 A committed copy (R1): with a tracked file in the `Definitions` block, a fresh clone gives the same findings as the developer's folder. Shown by: doing it once with a small theme.
 - [ ] A7 Metaobjects and the message (R5, R6): a field read from a metaobject is unchecked with its own reason, and a report names the file and what to do. Shown by: tests.
+- [ ] A10 Shopify's CLI (R1): `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
 
 ## Out of scope
 - Fetching definitions: definition-sources.
@@ -49,7 +50,7 @@ No store is contacted. The private theme's definitions aren't copied into this r
 - The project's check command, the reference-theme test and the parity script pass.
 
 ## Steps
-1. Read Shopify's own file into the model from definition-sources, with its unknowns (R1, R4, R5, A2).
+1. Read the `Definitions` block, and Shopify's own file into the model from definition-sources, with its unknowns (R1, R4, R5, A2, A10).
 2. Types (R3, A3, A4).
 3. The check, its message and the private theme (R2, R6 to R8, A1, A5 to A9). Confirm first how a JSON template writes a connected metafield.
 

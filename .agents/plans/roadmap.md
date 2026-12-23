@@ -16,7 +16,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 2: types** | | | |
 | 7 | [type-tracking](type-tracking.md) | Port Shopify's type tracking and its tests to Rust | 5 | ready |
 | 8 | [object-properties](object-properties.md) | `product.titel`, behind an option until it's precise enough | 7 | ready |
-| 18 | [definition-sources](definition-sources.md) | Metafield and metaobject definitions from stores and apps, in one committed file | 1; its config option needs 3 | ready |
+| 18 | [definition-sources](definition-sources.done.md) | Metafield and metaobject definitions from stores and apps, in one committed file | 1; its config option needs 3 | done, 1e830c6 |
 | 9 | [metafield-definitions](metafield-definitions.md) | Metafields the store doesn't define | 8, 18 | ready |
 | 19 | [metaobject-definitions](metaobject-definitions.md) | Metaobject types and fields that don't exist | 9 | ready |
 | 20 | [definition-values](definition-values.md) | A missing `.value`, and comparisons a definition rules out | 19 | ready |
@@ -58,4 +58,4 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 
 ## Current state
 
-The repository, the check command and CI are in place, and `gate` prints its version and help. Items 2 and 18 are being built. The checks on metafield and metaobject definitions, items 18 to 22, were planned after the rest.
+The repository, the check command and CI are in place, and `gate` prints its version and help. `gate definitions` turns results saved with Shopify's CLI into one definitions file. It has only been tried on results written by hand, so a real one still has to be checked. Item 2 is in review.

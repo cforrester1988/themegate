@@ -1,6 +1,6 @@
 # Definition sources (roadmap 18)
 
-Status: in review
+Status: done, merged in 1e830c6. One hands-on check is open (A3)
 Repository: themegate · Branch: `feature/definition-sources` from `main`
 Verified against: `shopify store execute --help` in CLI 5.2.1, and the Admin API 2026-10 documentation, 2026-12-23. No store was contacted
 Specs: overview.md (Principles), architecture.md (Dependencies), checks.md (DF1 to DF6)
@@ -26,7 +26,7 @@ The checks on metafields and metaobjects are only as good as the definitions the
 - [ ] A3 A real result (R2), after the merge: a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
 - [x] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
 - [x] A5 Coverage (R6, R7): unread, empty and reduced are three different answers, and an app's file says nothing about names outside its own namespaces. Shown by: tests.
-- [ ] A7 Shopify's CLI (R5): `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
+- [ ] A7 Shopify's CLI (R5), moved to [metafield-definitions](metafield-definitions.md) as its A10: `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
 - [x] A8 Layout (R9): no module uses another. Shown by: the source rules test, and the review.
 - [x] A6 No store (R2): nothing in our own source starts another program or opens a connection. Shown by: a source test.
 
@@ -56,9 +56,8 @@ Step 3 and A3 need a saved result, so they wait for the user, who runs the comma
 Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
 
 - Shown by tests: A1, A2, A4, A5 and A6. A8 by the source rules test and the review.
-- Open: the `Definitions` block and A7 (go to metafield-definitions), and step 3 with A3. The test data is written by hand from the documentation, not from a real result.
+- Open: step 3 with A3, once the user has saved a result. The `Definitions` block and A7 went to metafield-definitions. The test data is written by hand from the documentation, not from a real result.
 - Known without a store: the query is valid against the public Admin API 2026-10 schema on shopify.dev. The installed CLI is 5.2.4, not 5.2.1. Its `--json-schema` gives `{data, extensions}`, and its code writes the output file only when the query succeeded. An error is printed as `{error: {message, details}}`. Import refuses that form and GraphQL's own `errors`.
-- Fixed after the review, on top of `main` with the project setup. The fixes haven't been reviewed.
 - For step 3: the scopes per kind of owner, the query's cost at 25 per page (`pageSize` changes it), and whether `hasPreviousPage` is right after a cursor.
 - New dependency: `serde` with its derive feature (MIT or Apache-2.0), beside the `serde_json` the architecture names (same licences).
 
