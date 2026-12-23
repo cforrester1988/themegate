@@ -1,6 +1,6 @@
 # Type tracking (roadmap 7)
 
-Status: in review
+Status: done, merged in bf5f20a
 Repository: themegate · Branch: `feature/type-tracking` from `main`
 Verified against: `Shopify/theme-tools` at `2c67a54`, `packages/theme-language-server-common/src/TypeSystem.ts` (1,174 lines) and `TypeSystem.spec.ts` (44 tests), read 2026-12-23
 Specs: checks.md (CK12 to CK15), architecture.md (AR4)

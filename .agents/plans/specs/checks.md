@@ -40,7 +40,7 @@ A read of a setting that no schema defines. Liquid gives no error for it, so the
 
 ## The type model
 
-Added by [type-tracking](../type-tracking.md), and used by every check below.
+Added by [type-tracking](../type-tracking.done.md), and used by every check below.
 
 - **CK12 Types** are: text, number, boolean, nothing, a named Shopify object, the settings of the theme, a section or a block, a list of a type (some can also be read by handle), one of several types, or unknown with a reason.
 - **CK13 Three different answers** to "what is `a.b`?": the property exists and has a type; the object is known and has no such property; the object isn't known. Shopify's TypeScript code gives the same answer for the last two, so the port has to separate them.

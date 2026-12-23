@@ -14,7 +14,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 5 | [findings-baseline](findings-baseline.done.md) | Accept today's findings, report only new ones | 4 | done, 638642a |
 | 6 | [theme-trial](theme-trial.md) | A month of real use beside stage 2; not a branch | 5 | running until 2027-01-22 at the earliest |
 | | **Stage 2: types** | | | |
-| 7 | [type-tracking](type-tracking.md) | Port Shopify's type tracking and its tests to Rust | 5 | in review |
+| 7 | [type-tracking](type-tracking.done.md) | Port Shopify's type tracking and its tests to Rust | 5 | done, bf5f20a |
 | 8 | [object-properties](object-properties.md) | `product.titel`, behind an option until it's precise enough | 7 | ready |
 | | **Stage 3: rendering** | | | |
 | 15 | [liquid-engine](liquid-engine.md) | Run Shopify's own Ruby engine inside `gate` | 5 | ready |
@@ -68,4 +68,4 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 
 ## Current state
 
-`gate check` runs Shopify's own rules and finds the same as Shopify's CLI on Horizon, Dawn and the private theme. `UndefinedSetting`, the first check of our own, reports settings that no schema defines: 22 on Horizon, 4 on Dawn, all confirmed by hand. `gate definitions` turns results saved with Shopify's CLI into one definitions file. It has only been tried on results written by hand, so a real one still has to be checked. Results also come as JSON and as annotations on GitHub, and a run that couldn't finish always says so ([docs/output.md](../../docs/output.md)). `gate baseline write` accepts a theme's findings, so that only new ones are reported ([docs/baseline.md](../../docs/baseline.md)). Stage 1 is built. The trial (item 6) runs since 2026-12-23. Type tracking (7) and the engine for rendering (15) are being built.
+`gate check` runs Shopify's own rules and finds the same as Shopify's CLI on Horizon, Dawn and the private theme. `UndefinedSetting`, the first check of our own, reports settings that no schema defines: 22 on Horizon, 4 on Dawn, all confirmed by hand. `gate definitions` turns results saved with Shopify's CLI into one definitions file. It has only been tried on results written by hand, so a real one still has to be checked. Results also come as JSON and as annotations on GitHub, and a run that couldn't finish always says so ([docs/output.md](../../docs/output.md)). `gate baseline write` accepts a theme's findings, so that only new ones are reported ([docs/baseline.md](../../docs/baseline.md)). Stage 1 is built. The trial (item 6) runs since 2026-12-23. The core knows the type of 7 to 8 in 10 values whose properties a theme reads (7), which no check uses yet. The check for misspelled properties (8) and the engine for rendering (15) are being built.
