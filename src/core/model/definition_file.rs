@@ -61,7 +61,12 @@ pub struct DefinitionFile {
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Coverage {
+    /// Kinds of owner whose metafields are all here.
     pub metafields: BTreeSet<String>,
+    /// Namespaces whose metafields are all here, for every kind of owner. An app knows its own
+    /// namespace, but not what else a store has.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub namespaces: BTreeSet<String>,
     pub metaobjects: bool,
 }
 
@@ -117,14 +122,14 @@ impl DefinitionFile {
             )));
         }
         let file: DefinitionFile = serde_json::from_str(&text).map_err(not_ours)?;
-        file.check_coverage()
+        file.check_kinds()
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
         Ok(file)
     }
 
     /// Writes the whole file or, when anything fails, leaves the old one as it was.
     pub fn write(&self, path: &Path) -> Result<(), Error> {
-        self.check_coverage()?;
+        self.check_kinds()?;
         let failed =
             |reason: String| Error::new(format!("Can't write {}: {reason}", path.display()));
         let text = serde_json::to_string_pretty(self).map_err(|error| failed(error.to_string()))?;
@@ -142,8 +147,8 @@ impl DefinitionFile {
         Ok(())
     }
 
-    /// A misspelled kind, or one that isn't listed as read, would otherwise go unnoticed.
-    fn check_coverage(&self) -> Result<(), Error> {
+    /// A misspelled kind would otherwise go unnoticed.
+    fn check_kinds(&self) -> Result<(), Error> {
         for kind in self.read.metafields.iter().chain(self.metafields.keys()) {
             if !OWNER_KINDS.contains(&kind.as_str()) {
                 return Err(Error::new(format!(
@@ -151,18 +156,6 @@ impl DefinitionFile {
                     OWNER_KINDS.join(", ")
                 )));
             }
-        }
-        for kind in self.metafields.keys() {
-            if !self.read.metafields.contains(kind) {
-                return Err(Error::new(format!(
-                    "it holds metafields of `{kind}`, but `read` doesn't list that kind"
-                )));
-            }
-        }
-        if !self.metaobjects.is_empty() && !self.read.metaobjects {
-            return Err(Error::new(
-                "it holds metaobjects, but `read` says they weren't read",
-            ));
         }
         Ok(())
     }

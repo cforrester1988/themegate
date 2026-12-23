@@ -50,7 +50,7 @@ Definitions that an app creates through the Admin API aren't in any file Shopify
   "version": 1,
   "source": "example-app",
   "reduced": false,
-  "read": { "metafields": ["product"], "metaobjects": true },
+  "read": { "metafields": [], "namespaces": ["example-app"], "metaobjects": false },
   "metafields": {
     "product": {
       "example-app": {
@@ -73,9 +73,11 @@ Definitions that an app creates through the Admin API aren't in any file Shopify
 | `version` | `1` |
 | `source` | The store or app the definitions come from, or `null` |
 | `reduced` | `true` if the file holds only the names some code reads. A missing name then means that the file may be old, not that the definition doesn't exist |
-| `read` | The kinds of owner whose definitions are all here, and whether all metaobjects are. A kind that isn't listed is unknown. One that is listed and has no definitions is really empty |
+| `read` | What the file knows in full, so that a missing name is a mistake: `metafields` lists kinds of owner, `namespaces` lists metafield namespaces, for every kind of owner, and `metaobjects` says whether all types are here. Anything else that's missing is unknown |
 | `metafields` | Kind of owner, then namespace, then key |
-| `metaobjects` | Metaobject type, then field |
+| `metaobjects` | Metaobject type, then field. A type that's here has all of its fields |
+
+An app lists only its own namespaces under `read`. It doesn't know what else a store has, and listing `product` there would make every other product metafield look like a mistake.
 
 A definition has a `type`, by the name Shopify's Admin API gives it, and any of these rules:
 

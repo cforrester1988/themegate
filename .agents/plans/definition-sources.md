@@ -1,6 +1,6 @@
 # Definition sources (roadmap 18)
 
-Status: ready
+Status: in progress
 Repository: themegate · Branch: `feature/definition-sources` from `main`
 Verified against: `shopify store execute --help` in CLI 5.2.1, and the Admin API 2026-10 documentation, 2026-12-23. No store was contacted
 Specs: overview.md (Principles), architecture.md (Dependencies), checks.md (DF1 to DF6)
@@ -13,22 +13,22 @@ The checks on metafields and metaobjects are only as good as the definitions the
 - R1 One format: a versioned JSON file holds metafield definitions per kind of owner and metaobject definitions with their fields. Each has its type and the rules the checks use: allowed choices, the metaobject type a reference points to, and list limits. Entries are sorted, so a refresh gives a readable diff.
 - R2 The query: a read-only GraphQL file for both kinds of definition ships with the program, and `gate definitions query` prints it. The user saves the result with Shopify's CLI, `shopify store execute --query-file <query> --output-file <result> --json`. Gate never starts the CLI and never contacts a store.
 - R3 Import: `gate definitions import <file>...` turns saved results of that query, or `.shopify/metafields.json`, into the project's file. Several saved pages import as one set. If more pages exist than were given, it says which command gets the next one.
-- R4 From apps: an app writes the same format from its own code, because definitions an app creates through the API are in no file Shopify knows about. The format is documented for that.
+- R4 From apps: an app writes the same format from its own code, because definitions an app creates through the API are in no file Shopify knows about. It lists only its own namespaces as read in full, because it can't know what else a store has. The format is documented for that.
 - R5 Several sources: the block `Definitions: { files: [...] }` in `.theme-check.yml` lists the project's files for every check that uses them. It has to be a block: Shopify's CLI stops with an error on a name it doesn't know that holds a plain value or a list. The same definition in two files is fine; two different types for one name is a problem that names both files, and that name is unknown.
-- R6 What a file covers: each file says which owner kinds and whether metaobjects were read in full. Without a file, metaobjects are unknown. A kind that wasn't read is unknown, and an empty kind that was read is really empty.
+- R6 What a file covers: each file says which owner kinds and whether metaobjects were read in full. Without a file, metaobjects are unknown. A kind that wasn't read is unknown, and an empty kind that was read is really empty. A file can also cover single namespaces, and a metaobject type that's in a file has all of its fields there.
 - R7 Reduced files: the format can say that a file holds only the names some code reads, so a missing name is reported as "not in the file, refresh it". Making such a file comes with [definition-changes](definition-changes.md), which knows what the code reads.
 - R9 Where it lives: the reader and the model are in the core, because every check on definitions uses them. The definitions module holds only the commands.
 - R8 Never half a file: a missing page, an error in the saved result, a file of another shape or broken JSON leaves the old file as it was, exits with code 2, and says what to run.
 
 ## Acceptance criteria
-- [ ] A1 Round trip (R1, R3): the saved query result and Shopify's metafield file each import to the expected file, twice with no diff. Shown by: tests.
-- [ ] A2 Failed imports (R3, R8): a missing second page, a permission error in the result, another shape and broken JSON each leave the old file untouched. Shown by: tests.
+- [x] A1 Round trip (R1, R3): the saved query result and Shopify's metafield file each import to the expected file, twice with no diff. Shown by: tests.
+- [x] A2 Failed imports (R3, R8): a missing second page, a permission error in the result, another shape and broken JSON each leave the old file untouched. Shown by: tests.
 - [ ] A3 A real result (R2), after the merge: a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
-- [ ] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
-- [ ] A5 Coverage (R6, R7): unread, empty and reduced are three different answers. Shown by: tests.
+- [x] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
+- [x] A5 Coverage (R6, R7): unread, empty and reduced are three different answers, and an app's file says nothing about names outside its own namespaces. Shown by: tests.
 - [ ] A7 Shopify's CLI (R5): `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
 - [ ] A8 Layout (R9): no module uses another. Shown by: the source rules test, and the review.
-- [ ] A6 No store (R2): nothing in our own source starts another program or opens a connection. Shown by: a source test.
+- [x] A6 No store (R2): nothing in our own source starts another program or opens a connection. Shown by: a source test.
 
 ## Out of scope
 - Creating or changing definitions, and reading any metafield's value.
@@ -62,6 +62,7 @@ Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
 - New dependency: `serde` with its derive feature (MIT or Apache-2.0), beside the `serde_json` the architecture names (same licences).
 
 Choices the plan left open:
+- `read.namespaces` was added after the first build. Without it, an app's file had to claim that it knew every product metafield, so a merchant's own would have been reported as mistakes (R4, R6).
 - The next page is asked for from the last definition but one, so two pages share one definition. Shopify's answer doesn't say which page came before, and without the overlap a missing middle page would go unnoticed.
 - The file is `.themegate-definitions.json` unless `--output` names another.
 - The query reads the 12 kinds of owner in Shopify's own file, so customers count as not read. A kind the login can't read can be removed from the query.

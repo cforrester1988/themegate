@@ -19,11 +19,11 @@ struct LoadedFile {
 #[derive(Debug, PartialEq)]
 pub enum Answer {
     Defined(Definition),
-    /// Everything of this kind was read, and the name isn't there.
+    /// A file covers this name, and it isn't there.
     NotDefined,
     /// This file holds only some names, so the name may exist: the file needs a refresh.
     NotInReducedFile(PathBuf),
-    /// No file covers this kind, so nothing is known.
+    /// No file covers this name, so nothing is known.
     NotRead,
     /// Two files give it different types. `conflicts` says which.
     Conflict,
@@ -45,11 +45,13 @@ impl Definitions {
     pub fn metafield(&self, kind: &str, namespace: &str, key: &str) -> Answer {
         let mut answers = Vec::new();
         for file in &self.files {
+            let read = &file.contents.read;
+            let was_read = read.metafields.contains(kind) || read.namespaces.contains(namespace);
             let namespaces = file.contents.metafields.get(kind);
             let keys = namespaces.and_then(|namespaces| namespaces.get(namespace));
             answers.push(match keys.and_then(|keys| keys.get(key)) {
                 Some(definition) => Answer::Defined(definition.clone()),
-                None => file.answer_for_missing(file.contents.read.metafields.contains(kind)),
+                None => file.answer_for_missing(was_read),
             });
         }
         combine(answers)
@@ -59,9 +61,11 @@ impl Definitions {
         let mut answers = Vec::new();
         for file in &self.files {
             let fields = file.contents.metaobjects.get(metaobject);
+            // A type that's in the file has all of its fields there.
+            let was_read = file.contents.read.metaobjects || fields.is_some();
             answers.push(match fields.and_then(|fields| fields.get(field)) {
                 Some(definition) => Answer::Defined(definition.clone()),
-                None => file.answer_for_missing(file.contents.read.metaobjects),
+                None => file.answer_for_missing(was_read),
             });
         }
         combine(answers)
@@ -91,8 +95,8 @@ impl Definitions {
 }
 
 impl LoadedFile {
-    fn answer_for_missing(&self, kind_was_read: bool) -> Answer {
-        if !kind_was_read {
+    fn answer_for_missing(&self, was_read: bool) -> Answer {
+        if !was_read {
             Answer::NotRead
         } else if self.contents.reduced {
             Answer::NotInReducedFile(self.path.clone())
@@ -278,6 +282,32 @@ mod tests {
     }
 
     #[test]
+    fn an_app_answers_only_for_its_own_names() {
+        let app = r#"{
+            "version": 1, "source": "example-app", "reduced": false,
+            "read": { "metafields": [], "namespaces": ["example-app"], "metaobjects": false },
+            "metafields": { "product": { "example-app": { "badge": { "type": "boolean" } } } },
+            "metaobjects": { "author": { "name": { "type": "single_line_text_field" } } }
+        }"#;
+        let definitions = load("own-names", &[app]).unwrap();
+
+        let badge = definitions.metafield("product", "example-app", "badge");
+        assert_eq!(type_of(badge), "boolean");
+        // The namespace is the app's own for every kind of owner.
+        for kind in ["product", "variant"] {
+            let missing = definitions.metafield(kind, "example-app", "bage");
+            assert_eq!(missing, Answer::NotDefined);
+        }
+        let merchants = definitions.metafield("product", "custom", "x");
+        assert_eq!(merchants, Answer::NotRead);
+        // A metaobject type is always written with all of its fields.
+        let field = definitions.metaobject_field("author", "x");
+        assert_eq!(field, Answer::NotDefined);
+        let other = definitions.metaobject_field("banner", "x");
+        assert_eq!(other, Answer::NotRead);
+    }
+
+    #[test]
     fn a_file_that_cannot_be_trusted_is_an_error_that_says_why() {
         let missing = Definitions::load(&[Path::new("no-such-file.json").to_path_buf()]);
         let cases = [
@@ -292,13 +322,6 @@ mod tests {
             (
                 load("kind", &[&STORE.replace("\"page\"", "\"pages\"")]),
                 "`pages`",
-            ),
-            (
-                load(
-                    "unlisted",
-                    &[&STORE.replace("\"page\", \"product\"", "\"page\"")],
-                ),
-                "`product`",
             ),
             (
                 load("typo", &[&STORE.replace("\"choices\"", "\"choice\"")]),
