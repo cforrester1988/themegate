@@ -5,6 +5,8 @@ import subprocess
 import sys
 
 CHECKS = [
+    # First, because the tests need what it downloads.
+    [sys.executable, "scripts/reference_themes.py"],
     ["cargo", "fmt", "--check"],
     ["cargo", "clippy", "--all-targets", "--", "-D", "warnings"],
     ["cargo", "test"],
