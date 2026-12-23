@@ -4,8 +4,11 @@
 # A file's name is its path without `.liquid`, as in Shopify's messages.
 
 class Templates
+  MOST_OUTPUT_BYTES = 10_000_000
+
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|
     AttachedFile::NAMES.each { |name| environment.register_tag(name, AttachedFile) }
+    environment.default_resource_limits = { render_length_limit: MOST_OUTPUT_BYTES }
   end
 
   # `error` is there instead of `template` when the file can't be parsed.

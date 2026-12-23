@@ -20,6 +20,8 @@ class RenderContext < Liquid::Context
   # The gem calls this for each error, and prints what it gives back.
   def handle_error(error, line = nil)
     text = super
+    raise OutputTooLong if error.is_a?(Liquid::MemoryError)
+
     registers[:mistakes] << describe(error)
     # The gem's own list would keep every single error of a tag in a loop.
     errors.clear
@@ -33,6 +35,13 @@ def describe(error)
   cause = error.cause if error.is_a?(Liquid::InternalError)
   message = "#{message} (#{cause.class}: #{cause.message})" if cause
   { name: error.template_name, line: error.line_number, message: message }
+end
+
+# Not a StandardError, because the gem would catch that and go on.
+class OutputTooLong < Exception
+  def message
+    "it prints more than #{Templates::MOST_OUTPUT_BYTES / 1_000_000} MB. Is there a loop that never ends?"
+  end
 end
 
 # Extends the gem's variable.rb, which holds a value with its filters.

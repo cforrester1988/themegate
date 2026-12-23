@@ -385,16 +385,19 @@ fn a_render_that_exceeds_a_limit_is_named_and_the_others_go_on() {
     let endless = "{% for a in (1..99999) %}{% for b in (1..99999) %}{% endfor %}{% endfor %}";
     let greedy = "{% assign text = 'aaaaaaaaaaaaaaaa' %}{% for i in (1..40) %}\
                   {% assign text = text | append: text %}{% endfor %}";
+    let long =
+        "{% for a in (1..99999) %}{% for b in (1..99999) %}a long text{% endfor %}{% endfor %}";
     let theme = [
         ("sections/a.liquid", "fine"),
         ("sections/endless.liquid", endless),
         ("sections/greedy.liquid", greedy),
+        ("sections/long.liquid", long),
     ];
-    let names = ["a", "endless", "a", "greedy", "a"];
+    let names = ["a", "endless", "a", "greedy", "a", "long", "a"];
     let renders = names.map(|name| strict(&format!("sections/{name}"), json!({})));
     let results = render_all(&theme, &renders);
 
-    for index in [0, 2, 4] {
+    for index in [0, 2, 4, 6] {
         assert_eq!(results[index].as_ref().unwrap().text, "fine");
     }
     assert_eq!(
@@ -403,6 +406,10 @@ fn a_render_that_exceeds_a_limit_is_named_and_the_others_go_on() {
     );
     let greedy = results[3].as_ref().unwrap_err().to_string();
     assert!(greedy.contains("failed to allocate memory"), "{greedy}");
+    assert_eq!(
+        results[5].as_ref().unwrap_err().to_string(),
+        "sections/long couldn't be rendered: it prints more than 10 MB. Is there a loop that never ends?"
+    );
 }
 
 /// Ruby for WebAssembly loses memory where a block is left early or an error is rescued.

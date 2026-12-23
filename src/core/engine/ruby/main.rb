@@ -49,6 +49,8 @@ end
 
 def answer(templates, line)
   JSON.generate(render(templates, JSON.parse(line)))
+rescue OutputTooLong => error
+  JSON.generate({ failed: error.message })
 # The last two aren't covered by StandardError.
 rescue StandardError, NoMemoryError, SystemStackError => error
   JSON.generate({ failed: "#{error.class}: #{error.message}" })
