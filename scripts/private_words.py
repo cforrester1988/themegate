@@ -1,15 +1,18 @@
 """Searches the files and the whole Git history for the words that must stay private.
 
 The words come from .agents/local.md, which Git ignores. Without that file, as
-in CI, the search is skipped. The words themselves are never printed.
+in CI, the search is skipped. It prints where a word is, not the text around it,
+but a file's own name can hold one.
 """
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 HEADING = "## Words that must not appear"
+# Git puts this before each commit. No commit message can hold the zero byte.
 COMMIT_MARK = b"\x00commit "
 
 
@@ -24,14 +27,18 @@ def word_list() -> Path:
 
 
 def read_words(path: Path) -> list[bytes]:
-    """The comma-separated words under the heading."""
+    """The words under the heading, separated by commas or lines."""
     words: list[bytes] = []
     in_list = False
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if line.startswith("#"):
             in_list = line.startswith(HEADING)
-        elif in_list:
-            words += [word.strip().lower().encode() for word in line.split(",") if word.strip()]
+        elif in_list and line.strip():
+            for word in line.split(","):
+                # A sentence or a bullet would be searched for as it stands and never found.
+                if not re.fullmatch(r"[\w.-]*\w", word.strip()):
+                    sys.exit(f"Private words: line {number} of {path} isn't a plain list of words.")
+                words.append(word.strip().lower().encode())
     return words
 
 
@@ -60,6 +67,7 @@ def places() -> dict[str, bytes]:
     )  # fmt: skip
     for commit in history.split(COMMIT_MARK)[1:]:
         commit_id = commit[:12].decode()
+        # A merge comes once for each parent, so its parts are put together.
         found[f"commit {commit_id}"] = found.get(f"commit {commit_id}", b"") + commit
     return found
 

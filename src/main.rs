@@ -1,4 +1,4 @@
-//! The `gate` command: reads the command line and starts the right module.
+//! The `gate` command: reads the command line. The modules get their commands here.
 
 mod check;
 mod core;
@@ -15,7 +15,8 @@ use clap::{CommandFactory, Parser};
 struct Cli {}
 
 fn main() -> ExitCode {
-    // Answers --version and --help, and ends with code 2 on an unknown option.
+    // There are no commands to read yet. This answers --version and --help, and
+    // ends with code 2 on an unknown option.
     Cli::parse();
 
     // Clap can print help by itself when there's no command, but then ends with code 2.
