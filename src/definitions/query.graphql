@@ -1,0 +1,66 @@
+# Reads the definitions of metafields and metaobjects. It changes nothing and reads no values.
+# docs/definitions.md in Themegate says how to run it and import the result.
+#
+# Remove a line that starts with a kind, such as `order:`, if the login may not read that kind.
+# Remove its variable as well. The imported file then says that the kind wasn't read.
+query Definitions(
+  $pageSize: Int = 25
+  $article: String
+  $blog: String
+  $collection: String
+  $company: String
+  $company_location: String
+  $location: String
+  $market: String
+  $order: String
+  $page: String
+  $product: String
+  $shop: String
+  $variant: String
+  $metaobjects: String
+) {
+  store: shop { myshopifyDomain }
+  article: metafieldDefinitions(ownerType: ARTICLE, first: $pageSize, after: $article) { ...Metafields }
+  blog: metafieldDefinitions(ownerType: BLOG, first: $pageSize, after: $blog) { ...Metafields }
+  collection: metafieldDefinitions(ownerType: COLLECTION, first: $pageSize, after: $collection) { ...Metafields }
+  company: metafieldDefinitions(ownerType: COMPANY, first: $pageSize, after: $company) { ...Metafields }
+  company_location: metafieldDefinitions(ownerType: COMPANY_LOCATION, first: $pageSize, after: $company_location) { ...Metafields }
+  location: metafieldDefinitions(ownerType: LOCATION, first: $pageSize, after: $location) { ...Metafields }
+  market: metafieldDefinitions(ownerType: MARKET, first: $pageSize, after: $market) { ...Metafields }
+  order: metafieldDefinitions(ownerType: ORDER, first: $pageSize, after: $order) { ...Metafields }
+  page: metafieldDefinitions(ownerType: PAGE, first: $pageSize, after: $page) { ...Metafields }
+  product: metafieldDefinitions(ownerType: PRODUCT, first: $pageSize, after: $product) { ...Metafields }
+  shop: metafieldDefinitions(ownerType: SHOP, first: $pageSize, after: $shop) { ...Metafields }
+  variant: metafieldDefinitions(ownerType: PRODUCTVARIANT, first: $pageSize, after: $variant) { ...Metafields }
+  metaobjects: metaobjectDefinitions(first: $pageSize, after: $metaobjects) { ...Metaobjects }
+}
+
+fragment Metafields on MetafieldDefinitionConnection {
+  pageInfo { hasPreviousPage hasNextPage }
+  edges {
+    cursor
+    node {
+      id
+      namespace
+      key
+      type { name }
+      validations { name value }
+    }
+  }
+}
+
+fragment Metaobjects on MetaobjectDefinitionConnection {
+  pageInfo { hasPreviousPage hasNextPage }
+  edges {
+    cursor
+    node {
+      id
+      type
+      fieldDefinitions {
+        key
+        type { name }
+        validations { name value }
+      }
+    }
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "data": {
+    "store": {
+      "myshopifyDomain": "example.myshopify.com"
+    },
+    "page": {
+      "pageInfo": {
+        "hasPreviousPage": false,
+        "hasNextPage": false
+      },
+      "edges": []
+    },
+    "product": {
+      "pageInfo": {
+        "hasPreviousPage": false,
+        "hasNextPage": true
+      },
+      "edges": [
+        {
+          "cursor": "cursor-1",
+          "node": {
+            "id": "gid://shopify/MetafieldDefinition/1",
+            "namespace": "custom",
+            "key": "color",
+            "type": {
+              "name": "single_line_text_field"
+            },
+            "validations": [
+              {
+                "name": "choices",
+                "value": "[\"red\", \"blue\"]"
+              }
+            ]
+          }
+        },
+        {
+          "cursor": "cursor-2",
+          "node": {
+            "id": "gid://shopify/MetafieldDefinition/2",
+            "namespace": "custom",
+            "key": "writer",
+            "type": {
+              "name": "metaobject_reference"
+            },
+            "validations": [
+              {
+                "name": "metaobject_definition_id",
+                "value": "gid://shopify/MetaobjectDefinition/11"
+              }
+            ]
+          }
+        },
+        {
+          "cursor": "cursor-3",
+          "node": {
+            "id": "gid://shopify/MetafieldDefinition/3",
+            "namespace": "my-app",
+            "key": "tips",
+            "type": {
+              "name": "list.mixed_reference"
+            },
+            "validations": [
+              {
+                "name": "metaobject_definition_ids",
+                "value": "[\"gid://shopify/MetaobjectDefinition/11\",\"gid://shopify/MetaobjectDefinition/12\"]"
+              },
+              {
+                "name": "list.min",
+                "value": "1"
+              },
+              {
+                "name": "list.max",
+                "value": "5"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "metaobjects": {
+      "pageInfo": {
+        "hasPreviousPage": false,
+        "hasNextPage": false
+      },
+      "edges": [
+        {
+          "cursor": "cursor-11",
+          "node": {
+            "id": "gid://shopify/MetaobjectDefinition/11",
+            "type": "author",
+            "fieldDefinitions": [
+              {
+                "key": "name",
+                "type": {
+                  "name": "single_line_text_field"
+                },
+                "validations": [
+                  {
+                    "name": "max",
+                    "value": "60"
+                  }
+                ]
+              },
+              {
+                "key": "books",
+                "type": {
+                  "name": "list.metaobject_reference"
+                },
+                "validations": [
+                  {
+                    "name": "metaobject_definition_type",
+                    "value": "book"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "cursor": "cursor-12",
+          "node": {
+            "id": "gid://shopify/MetaobjectDefinition/12",
+            "type": "book",
+            "fieldDefinitions": [
+              {
+                "key": "title",
+                "type": {
+                  "name": "single_line_text_field"
+                },
+                "validations": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "extensions": {
+    "cost": {
+      "requestedQueryCost": 100
+    }
+  }
+}
