@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::core::model::typing::follow::PropertyRead;
 use crate::core::objects::list::Property;
-use crate::core::objects::reason::Reason;
+use crate::core::objects::types::Type;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct TypeCoverage {
@@ -17,20 +17,20 @@ impl TypeCoverage {
     pub fn count(reads: &[PropertyRead]) -> TypeCoverage {
         let mut coverage = TypeCoverage::default();
         for read in reads {
+            // An item of a list isn't a property, and nothing has none to read.
+            if read.key.is_number || read.owner == Type::Nothing {
+                continue;
+            }
             match read.property {
-                Property::Unknown(reason) if read.key.name.is_some() => coverage.add(reason),
-                // `product[name]` counts, though its name isn't known.
-                Property::Unknown(Reason::ComputedName) => coverage.add(Reason::ComputedName),
-                // An item of a list, as in `images[0]`, isn't a property.
+                Property::Unknown(reason) => {
+                    *coverage.undecided.entry(reason.text()).or_default() += 1;
+                }
+                // `images[index]` is an item of a list as well.
                 _ if read.key.name.is_none() => {}
                 _ => coverage.decided += 1,
             }
         }
         coverage
-    }
-
-    fn add(&mut self, reason: Reason) {
-        *self.undecided.entry(reason.text()).or_default() += 1;
     }
 }
 
@@ -47,15 +47,18 @@ mod tests {
 
     #[test]
     fn counts_named_properties_and_computed_names() {
-        // `title`, `titel`, `images` and `width` are decided.
+        // `title`, `titel`, `images`, `width` and `metafields` are decided.
         let code = "{{ product.title }}{{ product.titel }}{{ product.images[0].width }}\
-                    {{ product[key] }}{{ card.title.size }}";
+                    {{ product[key] }}{{ card.title.size }}\
+                    {{ card[key] }}{{ card[0] }}{{ product.metafields.custom[key] }}\
+                    {% assign x = nil %}{{ x.titel }}";
         let reads = reads_in(&[("layout/theme.liquid", code)], &reference_objects());
         let coverage = TypeCoverage::count(&reads);
-        assert_eq!(coverage.decided, 4);
+        assert_eq!(coverage.decided, 5);
         let undecided = [
-            (Reason::Undeclared.text(), 2),
+            (Reason::Undeclared.text(), 3),
             (Reason::ComputedName.text(), 1),
+            (Reason::StoreDefinition.text(), 2),
         ];
         assert_eq!(coverage.undecided, undecided.into());
     }

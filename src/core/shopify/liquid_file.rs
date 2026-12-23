@@ -84,6 +84,8 @@ pub struct Lookup {
 pub struct Key {
     /// Nothing for a key that isn't written out, such as `[name]` or `[0]`.
     pub name: Option<String>,
+    /// Whether it's a number, as in `images[0]`.
+    pub is_number: bool,
     /// Without the quotes, if it has any.
     pub span: Span,
 }
@@ -356,6 +358,7 @@ fn to_key(key: &Node) -> Key {
     let Node::String(text) = key else {
         return Key {
             name: None,
+            is_number: matches!(key, Node::Number(_)),
             span: key.span(),
         };
     };
@@ -363,6 +366,7 @@ fn to_key(key: &Node) -> Key {
     let quotes = if text.single.is_some() { 1 } else { 0 };
     Key {
         name: Some(text.value.to_string()),
+        is_number: false,
         span: Span::new(text.span.start + quotes, text.span.end - quotes),
     }
 }
