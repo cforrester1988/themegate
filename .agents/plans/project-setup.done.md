@@ -1,7 +1,7 @@
 # Project setup (roadmap 1)
 
-Status: in progress
-Repository: themegate (this folder, not a Git repository yet) · Branch: `chore/project-setup` from `main`
+Status: done
+Repository: themegate · Branch: `chore/project-setup` from `main`
 Verified against: the folder as it was on 2026-12-23: `plan.md`, `research/` and `.agents/`, no Git, no Rust on the machine
 Specs: architecture.md
 Integrate: automatically, once the checks and review pass
@@ -23,15 +23,15 @@ A repository where the next session can write code straight away: the planning f
 - R10 Licence: `LICENSE` is MIT (the AGPL since 2026-12-24, D7), and `THIRD-PARTY-NOTICES` exists for code ported later.
 
 ## Acceptance criteria
-- [ ] A1 Clean history (R1): no private word from `.agents/local.md` occurs in any commit, and the first commit doesn't contain `research/scratch` or `local.md`. Shown by: the private-word search over `git log -p --all`, and `git ls-tree -r --name-only` of the first commit.
-- [ ] A2 Private-word search works (R6): it fails when a listed word is put in a tracked file, in a commit that a later one undoes, or in a commit message, and says it was skipped, without failing, where `.agents/local.md` doesn't exist, as in CI. Shown by: trying both.
-- [ ] A3 Command (R4): the three cases print what's described, with codes 0, 0 and 2. Shown by: tests.
-- [ ] A4 Boundaries hold (R5): naming `theme_check` outside the adapter, or one module inside another, fails the test. Shown by: trying each once and undoing it.
-- [ ] A5 Fresh clone (R3, R6): the check command passes in a new clone with only rustup and `cargo-deny` installed. Shown by: running it in a temporary clone.
-- [ ] A6 CI (R7): the Linux job passes on the branch, and the macOS job on `main` after the merge. Shown by: the run links.
-- [ ] A7 Right account (R9): the repository belongs to `cforrester1988`, is private, and every commit is signed with the personal key. Shown by: `gh repo view` and `git log --format='%G? %ae %s'`.
-- [ ] A9 Code rules (R11): an `unwrap`, a macro of our own and a function of 101 lines each fail the check command outside tests. Shown by: trying each once.
-- [ ] A8 Files in place (R2, R8, R10): the first commit holds the plans and research, unchanged but for any private word that was reworded, `AGENTS.md` covers every point under References, and the licence, notices and README exist. Shown by: reading them against the list.
+- [x] A1 Clean history (R1): no private word from `.agents/local.md` occurs in any commit, and the first commit doesn't contain `research/scratch` or `local.md`. Shown by: the private-word search over `git log -p --all`, and `git ls-tree -r --name-only` of the first commit.
+- [x] A2 Private-word search works (R6): it fails when a listed word is put in a tracked file, in a commit that a later one undoes, or in a commit message, and says it was skipped, without failing, where `.agents/local.md` doesn't exist, as in CI. Shown by: trying both.
+- [x] A3 Command (R4): the three cases print what's described, with codes 0, 0 and 2. Shown by: tests.
+- [x] A4 Boundaries hold (R5): naming `theme_check` outside the adapter, or one module inside another, fails the test. Shown by: trying each once and undoing it.
+- [x] A5 Fresh clone (R3, R6): the check command passes in a new clone with only rustup and `cargo-deny` installed. Shown by: running it in a temporary clone.
+- [x] A6 CI (R7): the Linux job passes on the branch, and the macOS job on `main` after the merge. Shown by: the run links.
+- [x] A7 Right account (R9): the repository belongs to `cforrester1988`, is private, and every commit is signed with the personal key. Shown by: `gh repo view` and `git log --format='%G? %ae %s'`.
+- [x] A9 Code rules (R11): an `unwrap`, a macro of our own and a function of 101 lines each fail the check command outside tests. Shown by: trying each once.
+- [x] A8 Files in place (R2, R8, R10): the first commit holds the plans and research, unchanged but for any private word that was reworded, `AGENTS.md` covers every point under References, and the licence, notices and README exist. Shown by: reading them against the list.
 
 ## Out of scope
 - Any use of Shopify's crates, which comes next.
@@ -64,7 +64,7 @@ None.
 5. Create the private remote, push `main` and the branch, add CI and get it green (R7, R9, A6, A7).
 
 ## Progress
-Steps 1 to 4 are done; step 5 is next.
+Done and merged into `main` as 65796e3 on 2026-12-23. The checks passed on that tree on this machine, and in CI on [the branch](https://github.com/cforrester1988/themegate/actions/runs/51396698569) (Linux) and on [`main`](https://github.com/cforrester1988/themegate/actions/runs/51396888187) (Linux and macOS). GitHub shows every commit as verified.
 
 - The check command is `python3 scripts/check.py`. The bans on macros and on forbidden paths are one test, `tests/source_rules.rs`.
 - `cargo-deny` is the project's own prebuilt release, checked against its published checksum, in `~/.cargo/bin`.
