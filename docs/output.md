@@ -31,12 +31,12 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `shopifyChecksVerified` | Always `false`, see [below](#what-finished-doesnt-promise) |
 | `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. It's also `false` when the run stopped before it read the config, as with `wrong-options` and `no-theme`. |
 | `findings` | See below |
-| `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
-| `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when the run isn't finished, because they can be in what wasn't looked at. |
+| `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
+| `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when that isn't known, because the run isn't finished or a file can't be parsed and hides them. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
 
-Its `fingerprint` stays the same when the code moves up or down in the file. Two findings with the same one are alike in everything but their place. `ambiguous` is `true` when the baseline accepts some findings with this fingerprint, but fewer than there are now. All of them are listed then, because nothing tells which are new.
+Its `fingerprint` stays the same when the code moves up or down in the file, and changes with the code it marks. Two findings with the same one are alike in everything but their place. `ambiguous` is `true` when the baseline accepts some findings with this fingerprint, but fewer than there are now. All of them are listed then, because nothing tells which are new.
 
 The `code` of a problem is one of these. The texts of messages and reasons are for reading and can change.
 

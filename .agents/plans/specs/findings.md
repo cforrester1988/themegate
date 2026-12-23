@@ -12,7 +12,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 ## Finished or not
 
 - **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available and whole, every theme file we list was read, every schema our checks need could be read, and so could the baseline, unless `--no-baseline` leaves it aside.
-- **FN6 A file with a syntax error** counts as read. Our checks count what they'd look at in it as unchecked. Shopify's rules report the error, unless the theme's config turns them off. Without a finding about it, `unreadCode` and the text output name the place when something was left unchecked, and a schema in the file that can't be read is a problem as FN5 says. With one, the finding is enough.
+- **FN6 A file with a syntax error** counts as read. Our checks count what they'd look at in it as unchecked. Shopify's rules report the error, unless the theme's config turns them off. Without a finding about it, `unreadCode` and the text output name the place when something was left unchecked, and a schema in the file that can't be read is a problem as FN5 says. With one, the finding is enough, unless the baseline accepts it: then `unreadCode` names the place again.
 - **FN7 What can't be promised.** Shopify's library hides failures inside its own rules. The JSON says so in a field, and the documentation says so in one sentence. No output may claim that Shopify's rules all finished. One known case: the two rules for the size of remote files find nothing without a network.
 - **FN8 Unchecked** is a count per check of the places our check met and couldn't decide, with the reasons.
 
@@ -46,7 +46,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 | `customChecksSkipped` | Whether the theme's config loads custom JavaScript checks, which gate doesn't run. `false` too when the run stopped before the config was read. |
 | `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
 | `unchecked` | Per check: `{count, reasons, unreadCode}`. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
-| `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only. The last two count findings, not entries, and `staleBaseline` is `null` when the run isn't finished |
+| `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only. The last two count findings, not entries, and `staleBaseline` is `null` when it isn't known (FN21) |
 
 - **FN15** Adding a field keeps the version. Removing one, renaming one or changing what it means raises it.
 - **FN16** `fingerprint` is a hash of what FN18 matches on, without the count. It stays the same when the code moves.
@@ -54,12 +54,15 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 ## Baseline
 
 - **FN17 File.** `.themegate-baseline.json` in the folder that is checked, beside `.theme-check.yml`, meant to be committed. That's the theme's root, unless the config's `root` points to another folder, which a build may make again each time. Sorted, one entry per line, so Git merges it well.
-- **FN18 Match.** The check, the path, the message, and a hash of the first flagged line with the spaces at both ends removed, plus how many times that combination occurs. The message is there because one line can hold two different mistakes. Two of Shopify's habits need an exception: the line number in the message of `LiquidComplexity` is left out, and for rules about a whole file (`OrphanedSnippet`, `MaxFileSize`, `AppBlockMissingSchema`) the line doesn't count, since they mark line 1 whatever is in it.
-- **FN19 Moving code** up or down in a file matches still. Editing the first flagged line or renaming the file brings the finding back, and so does an update of Shopify's crates that rewords the message, or a change of the measurement in a message, such as a file's size.
+- **FN18 Match.** The check, the path, the message, and a hash of all the marked lines, with the spaces at both ends of each removed and empty lines left out, plus how many times that combination occurs. The message is there because one line can hold two different mistakes. All the lines count because many mistakes start alike: every `<img` in Dawn is alone on its line.
+  - When no marked line holds a word, as for the `{` of an object, the lines after it count too, until two with a word are in.
+  - Rules that mark code which isn't the mistake go by check, path and message only, because the message names what's missing or there's one finding in a file: `AppBlockMissingSchema`, `LiquidComplexity`, `MatchingTranslations`, `MaxFileSize`, `OrphanedSnippet` and `RequiredLayoutThemeObject`.
+  - The line number in the message of `LiquidComplexity` is left out.
+- **FN19 Moving code** up or down in a file matches still. Editing one of the marked lines or renaming the file brings the finding back, and so does an update of Shopify's crates that rewords the message or marks other code, or a change of the measurement in a message, such as a file's size.
 - **FN20 Too many alike.** When a combination occurs more often than was accepted, all of that group is printed and marked ambiguous, because there's no telling which one is new.
-- **FN21 Accepted findings that aren't there any more** are counted in the summary and never fail the run. When fewer of a combination are left than were accepted, the difference counts.
+- **FN21 Accepted findings that aren't there any more** are counted in the summary and never fail the run. When fewer of a combination are left than were accepted, the difference counts. It isn't known in an unfinished run, or while a checked file or a schema in it can't be parsed: such a file hides findings in itself and in files that use it.
 - **FN22 Adding is explicit.** Checking never writes the file. `gate baseline write` drops entries that no longer match, and refuses to accept new findings unless told to.
-- **FN30 Never accepted:** a finding about code that Shopify's parser can't read, in a Liquid file, a JSON file or a schema. No rule looks at the rest of that file, so accepting it would hide new mistakes. What was accepted in the file before stays accepted, and isn't counted under FN21, until the file can be read again.
+- **FN30 Never accepted:** a finding about the place where Shopify's parser stopped, in a Liquid file, a JSON file or a schema. No rule looks at the rest of that file, so accepting it would hide new mistakes. While there is such a file, whether or not a rule reports it, `gate baseline write` keeps everything that was accepted before.
 
 ## Rendering
 

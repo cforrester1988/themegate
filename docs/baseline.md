@@ -18,14 +18,18 @@ Baseline: 52 accepted findings left out
 
 ## When a finding comes back
 
-A finding is accepted by its file, its check, its message and the line of code it points to, not by its line number. So:
+A finding is accepted by its file, its check, its message and the lines of code it marks, not by its line number. So:
 
 - Code can move up or down in its file, and be indented differently.
-- Changing the line itself brings the finding back, and so does renaming the file. Look at it again, then fix or accept it.
+- Changing any of the marked lines brings the finding back, and so does renaming the file. A tag that's spread over several lines counts as a whole, so another class on an accepted `<img>` is enough. Look at it again, then fix or accept it.
+- When only a bracket is marked, as for a mistake in a schema's object, the next two lines with something in them count too.
+- A few rules mark code that isn't the mistake: a missing translation marks the key closest to where it should be. For those only the message counts.
 - Some messages hold a measurement, such as the number of settings in a schema or the size of a file. When that changes, the finding comes back too.
-- An update of gate can bring findings back, when Shopify has reworded a message.
+- An update of gate can bring findings back, when Shopify has reworded a message or marks other code.
 
-If a line with an accepted finding is copied within its file, there are two findings and nothing tells which is the new one. Then both are shown and marked as ambiguous. The other way around, when you delete such a line and add an identical one elsewhere in the file, gate can't see a difference.
+An accepted warning stays accepted when `.theme-check.yml` makes it an error later. Run `gate check --no-baseline` after such a change.
+
+If code with an accepted finding is copied within its file, there are two findings and nothing tells which is the new one. Then both are shown and marked as ambiguous. The other way around, when you delete such code and add an identical piece elsewhere in the file, gate can't see a difference.
 
 ## Keeping it up to date
 
@@ -37,9 +41,11 @@ When an accepted finding is fixed, `gate check` counts it as not found any more.
 gate baseline write --accept-new
 ```
 
-It ends with code 2 and changes nothing when the check couldn't finish, because the findings it missed would turn up as new ones later.
+It ends with code 2 and changes nothing when the check couldn't finish, because the findings it missed would turn up as new ones later. An old theme can have a schema that can't be read, and then there's no baseline before you fix it or put the file under `ignore` in `.theme-check.yml`, which leaves it unchecked on purpose.
 
-**A file that can't be parsed is never accepted.** After such a mistake Shopify's rules don't look at the rest of the file, so accepting it would hide whatever goes wrong there. `gate check` goes on showing it, and `gate baseline write` names it. Fix the file, or put it under `ignore` in `.theme-check.yml` to leave it unchecked on purpose. What was accepted in the file before it broke stays accepted.
+**A mistake that stops the parser is never accepted.** Shopify's rules don't look at the rest of such a file, so accepting the finding would hide whatever goes wrong there. `gate check` goes on showing it and ending with code 1, until you fix the file or put it under `ignore`.
+
+As long as there's such a file, `gate baseline write` takes nothing out. What was accepted in it, or in a file that uses it, can't be seen but may well be there. `gate check` then doesn't count findings as gone either.
 
 ## With a coding agent
 
