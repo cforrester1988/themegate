@@ -1,0 +1,17 @@
+# What cargo-deny accepts from the crates this project depends on.
+
+[licenses]
+# Add a licence only after checking that it allows use in an AGPL-3.0 program.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+# The program itself. A dependency under the AGPL would still be refused.
+exceptions = [{ allow = ["AGPL-3.0-only"], crate = "themegate" }]
+
+[advisories]
+yanked = "deny"
+
+[bans]
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
