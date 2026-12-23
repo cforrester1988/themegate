@@ -46,6 +46,10 @@ pub fn join(pages: &[Connection]) -> Result<Joined, Error> {
                 after: Some(before_last.cursor.clone()),
             });
         };
+        // Both pages have this definition, so it can only differ if it changed in between.
+        if next.edges[0].node != last.node {
+            return Err(mixed_results());
+        }
         for edge in next.edges.iter().skip(1) {
             nodes.push(edge.node.clone());
         }
@@ -138,6 +142,12 @@ mod tests {
         page
     }
 
+    /// The same page after its first definition got another key. Its ID stays the same.
+    fn edited_first(mut page: Connection) -> Connection {
+        page.edges[0].node.details = json!({ "key": "renamed" });
+        page
+    }
+
     #[test]
     fn results_from_different_times_are_refused_in_any_order() {
         let cases = [
@@ -147,6 +157,8 @@ mod tests {
             vec![page(1, 4), page(4, 7), changed(page(4, 7))],
             // An old page that nothing leads to.
             vec![page(1, 7), page(3, 7)],
+            // The definition both pages have was edited between them.
+            vec![page(1, 4), edited_first(page(4, 7))],
         ];
         for mut pages in cases {
             for _ in 0..2 {
