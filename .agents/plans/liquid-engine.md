@@ -1,6 +1,6 @@
 # Run Shopify's Ruby engine (roadmap 15)
 
-Status: ready
+Status: in progress
 Repository: themegate · Branch: `feature/liquid-engine` from `main`
 Verified against: `liquid` 5.14.1 on rubygems.org, `@ruby/3.3-wasm-wasi` 2.10.1, `Shopify/liquid-spec` v2.1.0 and the research's own scores, 2026-12-23
 Specs: architecture.md (Dependencies, AR8), rendering.md (RN5)
@@ -55,7 +55,36 @@ None.
 4. The scoring job and the record (A1, A7).
 
 ## Progress
-Not started.
+Step 1 is done, steps 2 to 4 remain.
+
+**No renderer from Shopify (P1).** On 2026-12-23 its repositories hold the gem, the spec suite and the Rust parser crates, and nothing that renders.
+
+**The two ways, measured.** Both ran the same Ruby program and the same input on 8 cores: Ruby 3.3.3, `liquid` 5.14.1, `wasmtime` 52.0.1, Node 26.13.1. Another project kept the machine at a load of 2 to 4, so each time is the fastest of at least five runs and can only be better on a quiet machine.
+
+| | Inside `gate`, compiled in advance | Inside `gate`, compiled at each start | Through Node | Target |
+| --- | --- | --- | --- | --- |
+| Ready to render | 0.25 s | 1.6 s with the quick compiler, 6 s with the good one | 0.5 s | 1 s |
+| Memory, ready / after Horizon | 59 / 74 MB | 425 / 434 MB, or 645 MB | 199 / 211 MB | 300 MB |
+| 100 small renders | 0.12 s | 0.12 s | 0.14 s | |
+| Parsing all of Horizon's Liquid (285 files, 1.0 MB) | 2.6 s | 2.2 s | 1.6 s | 3 s |
+| Largest snippet, `icon` (133 KB, 2 bytes of output) | 0.01 s | 0.01 s | 0.01 s | |
+| Largest output, `header-drawer` (57 KB) | 0.13 s | 0.12 s | 0.11 s | |
+| Download for a user | 16 MB (55 MB on disk), one file per system | 5 MB | 5 MB, and Node | |
+| Added to the program | 1.8 MB | 15.8 MB | nothing | |
+| Clean release build with 4 jobs | 1 min 50 s | 3 min 30 s | nothing | |
+
+**Chosen: inside `gate`, compiled in advance.** It's the only one inside `gate` that stays within A2's limits, so R2 decides. It starts in half of Node's time with a third of the memory, nothing has to be installed, and a render can be limited by counted steps, which end at the same point on every machine.
+
+What that costs:
+- One `unsafe` call, because loading compiled code means trusting the file. CR4 forbids `unsafe`, so this needs an exception: one function, with its reason, held to that by `tests/source_rules.rs`. The safe calls all compile at the start, which breaks the limits.
+- One file per system and processor. The official `wasmtime` program makes all four on one machine, in about 10 seconds each, so contributors never build the compiler.
+
+**R8:** Rust hands over all of a theme's Liquid, and the engine parses a file when a render first uses it. Sending the texts costs next to nothing, parsing them is what takes the time.
+
+Decided while building (implementer):
+- The engine's file lies beside the program, not inside it. `gate check` then stays small, builds without the engine and never touches it. An npm package can hold both files.
+- `wasmtime-wasi` isn't used, because it brings an async runtime. Ruby asks for about ten system functions, which are written here. There is none for files or connections, which is what makes R3 hold.
+- `liquid-spec` has no tag v2.1.0. Its version file says 2.1.0 at commit `dac7f18`, which is used instead. The gem of that name on rubygems.org isn't Shopify's.
 
 ## Review
 Not reviewed.
