@@ -13,22 +13,24 @@ A theme developer runs `npm install --save-dev themegate` and has a working `gat
 - R1 Packages: `themegate`, a small wrapper with the commands `gate` and `themegate`, and one package per system: Linux x64 and arm64 (static), macOS x64 and arm64. The wrapper asks for them as optional dependencies. No package has an install script.
 - R2 On a system without a package, Windows included, the command says that it isn't supported yet and suggests WSL, with code 2.
 - R3 The wrapper passes on arguments, output, exit code and Ctrl+C unchanged.
-- R4 Contents: each package holds the licence and the third-party notices, and each system package the program.
+- R4 Contents: each package holds the licence and the third-party notices, and each system package the program and the Liquid engine's three files in `liquid-engine/` beside it: `ruby.cwasm`, `library` and `made-by`.
 - R5 Workflow: a version tag builds all four, tests each on its own system, and stops before publishing until a person approves.
 - R6 Versions: the wrapper and the system packages always have the same version, and the wrapper asks for exactly that one.
 - R7 Documentation: what it does, how to install it, its checks, its JSON format, the baseline, what it can't see, a changelog, and how to report a wrong finding. It says that it isn't affiliated with Shopify.
 - R8 Version 0.1.0, with a short statement of what may still change before 1.0: findings may change in any version, the JSON format only as FN15 says.
+- R9 The engine is compiled for a baseline processor of each system (`wasmtime compile --target`), not for the one of the machine that builds it. Otherwise it wouldn't load on an older computer.
 
 ## Acceptance criteria
 - [ ] A1 Installed without scripts (R1): `npm ci --ignore-scripts` from the packed files, then `npx gate --version`, on all four systems, on Debian and on Alpine. Shown by: the CI jobs.
 - [ ] A2 Wrapper (R2, R3): codes 0, 1 and 2, output into a pipe, Ctrl+C, and a faked unsupported system. Shown by: tests.
 - [ ] A3 Same program (R1): the packaged one gives the recorded findings on Horizon and Dawn, and stays within the speed limits. Compare the static build's speed with an ordinary one, since its memory handling can be slower. Shown by: CI and timed runs.
-- [ ] A4 Notices (R4): every dependency's licence is in the notices, including the separate notices inside the `theme-check` crate, which its own licence field doesn't mention. Shown by: the generated file, and the check that fails when one is missing.
+- [ ] A4 Notices (R4): every dependency's licence is in the notices, including the separate notices inside the `theme-check` crate, which its own licence field doesn't mention. So are those of the engine: the `liquid` gem (MIT), Ruby and its library (BSD-2-Clause or Ruby's licence), and the `NOTICE` of the npm package `@ruby/3.3-wasm-wasi` 2.10.1, which lists what is built into Ruby, such as OpenSSL and zlib. Shown by: the generated file, and the check that fails when one is missing.
 - [ ] A5 Dry run (R5, R6): the whole workflow runs for a test version and publishes nothing. Shown by: the run's link.
 - [ ] A6 Nothing private (R7): the private-word search passes over every commit, branch, tag, issue and CI log that would become public. Shown by: its output, just before the repository is made public.
 - [ ] A7 A stranger's first try (R7): someone following only the README, on a clean machine, gets findings on Horizon. Shown by: a fresh container, with each unclear point fixed.
 - [ ] A8 Released: `npx themegate check` works from the registry, and the package page shows where it was built. Shown by: running it, after the user's approvals.
 - [ ] A9 Version promise (R8): the README and changelog say what may change before 1.0. Shown by: reading them on the package page.
+- [ ] A10 Engine on other computers (R4, R9): on all four systems, the installed package renders a snippet, on x64 also with a processor of the baseline only, such as `qemu-x86_64 -cpu` with that one. Shown by: the CI jobs.
 
 ## Out of scope
 - Windows, crates.io, Homebrew, signed downloads for macOS and Windows, a website, and an editor extension.
@@ -59,7 +61,7 @@ Never handle the user's npm password, codes or tokens. No long-lived token is st
 - The release workflow's dry run passes.
 
 ## Steps
-1. Build and test the four programs in CI (R1, R4, A3, A4).
+1. Build and test the four programs and their engine files in CI (R1, R4, R9, A3, A4, A10).
 2. The packages and the wrapper, tried from local files (R1 to R3, R6, A1, A2).
 3. The workflow with its approval step, as a dry run (R5, A5).
 4. The documentation, tried by a newcomer (R7, R8, A7, A9). Merge the branch here.
