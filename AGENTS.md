@@ -17,6 +17,8 @@ python3 scripts/check.py
 
 It runs formatting, lints, tests, licences and advisories (`cargo-deny`), and a search of the files and the whole history for the words in `.agents/local.md`. It needs rustup, which installs the version pinned in `rust-toolchain.toml` by itself, and `cargo-deny`. CI runs the same command, but skips the word search because the list isn't there, so only a local run protects the history. A word that got into an unpushed commit has to be removed from that commit, not in a later one.
 
+It first downloads the reference themes and the fixed object list into `reference-themes/`, unless they're there. Before a merge that touches `src/core/shopify`, also run `python3 scripts/parity.py <theme folder>` on Horizon, Dawn and the private theme. It lists every finding where `gate` and Shopify's CLI differ.
+
 ## Code
 The person who maintains this is new to Rust and works alone, so code a newcomer can follow wins over shorter, cleverer or slightly faster code.
 
