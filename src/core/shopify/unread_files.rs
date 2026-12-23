@@ -2,7 +2,8 @@
 //! without a word, so this looks for the same files and compares.
 
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, DirEntry};
+use std::io;
 use std::path::Path;
 
 use theme_check::path::file_uri;
@@ -62,7 +63,10 @@ struct Found {
 /// `src/node/mod.rs` does: hidden files and folders are skipped, and a linked
 /// folder is looked into, but not the folders inside it.
 fn add_folder(theme_root: &Path, folder: &str, with_subfolders: bool, found: &mut Found) {
-    let entries = match fs::read_dir(theme_root.join(folder)) {
+    let entries = fs::read_dir(theme_root.join(folder));
+    // One entry that can't be read counts as the whole folder.
+    let entries: io::Result<Vec<DirEntry>> = entries.and_then(Iterator::collect);
+    let entries = match entries {
         Ok(entries) => entries,
         Err(error) => {
             let reason = error.to_string();
@@ -70,7 +74,7 @@ fn add_folder(theme_root: &Path, folder: &str, with_subfolders: bool, found: &mu
             return;
         }
     };
-    for entry in entries.flatten() {
+    for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         if name.starts_with('.') {
             continue;
@@ -80,10 +84,12 @@ fn add_folder(theme_root: &Path, folder: &str, with_subfolders: bool, found: &mu
         } else {
             format!("{folder}/{name}")
         };
-        if entry.path().is_dir() {
+        // The first says no for a link to a folder. The second says no in a folder
+        // whose names can be listed but not opened.
+        let is_real_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if is_real_folder || entry.path().is_dir() {
             if with_subfolders {
-                let is_link = entry.path().is_symlink();
-                add_folder(theme_root, &path, !is_link, found);
+                add_folder(theme_root, &path, is_real_folder, found);
             }
         } else if path.ends_with(".liquid") || path.ends_with(".json") {
             found.files.push(path);

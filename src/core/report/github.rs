@@ -70,7 +70,7 @@ fn escape_message(text: &str) -> String {
         .replace('\n', "%0A")
 }
 
-/// In a property, a colon would end the list and a comma this one.
+/// In a property, a comma would start the next one, and two colons the message.
 fn escape_property(text: &str) -> String {
     escape_message(text).replace(':', "%3A").replace(',', "%2C")
 }
