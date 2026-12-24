@@ -189,7 +189,9 @@ mod tests {
 
     const STORE: &str = r#"{
         "version": 1, "source": "example.myshopify.com", "reduced": false,
-        "read": { "metafields": ["product", "variant"], "metaobjects": true },
+        "read": {
+            "metafields": ["product", "variant"], "namespaces": ["my-app"], "metaobjects": true
+        },
         "metafields": {
             "product": {
                 "custom": {
@@ -292,8 +294,8 @@ mod tests {
         let computed = "the property's name is only known when the page is built";
         for (code, reason) in [
             ("{{ customer.metafields.custom.x }}", not_covered),
-            // Data of an app has no definitions, so no file can cover it.
-            ("{{ app.metafields.custom.x }}", not_covered),
+            // An app's own data has no definitions, so no file can cover it.
+            ("{{ app.metafields.my-app.x }}", not_covered),
             ("{{ product.metafields.custom[key] }}", computed),
             ("{{ product.metafields[space].x.value }}", computed),
             (

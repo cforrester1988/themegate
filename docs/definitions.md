@@ -2,7 +2,7 @@
 
 Checks on metafields and metaobjects compare a theme's code with the definitions in a store. Gate reads those from files in the project and never contacts a store, so a check gives the same result on every machine and in CI.
 
-**Importing hasn't been tried on a real saved result yet.** It was built from Shopify's documentation and tested with examples written by hand. The permissions, the page size and the exact form of the saved file may turn out different. No check uses the definitions yet either.
+**Importing hasn't been tried on a real saved result yet.** It was built from Shopify's documentation and tested with examples written by hand. The permissions, the page size and the exact form of the saved file may turn out different.
 
 ## From a store
 
@@ -42,6 +42,23 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 ## From Shopify's metafields file
 
 `gate definitions import .shopify/metafields.json --output shopify-definitions.json` imports what `shopify theme metafields pull` wrote. Without `--output` it would replace what you imported from a store. That file has no metaobjects, choices or reference targets. An empty kind in it counts as not read, because Shopify's CLI also writes an empty list when it couldn't fetch one.
+
+## Which files the checks read
+
+Name them in the theme's `.theme-check.yml`. The paths start from the folder that this file is in:
+
+```yaml
+Definitions:
+  files:
+    - .themegate-definitions.json
+    - example-app-definitions.json
+```
+
+Several files are read as one. When two of them give a name different types, that name isn't checked, and the run ends with code 2 and names both files.
+
+Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
+
+The files are only read when a check needs them: `UndefinedMetafield`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
 
 ## Definitions that apps own
 
