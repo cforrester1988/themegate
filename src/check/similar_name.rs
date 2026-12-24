@@ -9,21 +9,33 @@ pub fn closest_spelling(name: &str, names: &[&str]) -> Option<String> {
         return None;
     }
     // One letter added, removed, replaced or swapped with the next.
-    let candidates = names.iter().filter(|other| osa_distance(name, other) == 1);
+    let candidates = names
+        .iter()
+        .filter(|other| osa_distance(name, other) == 1 && !differs_only_in_digits(name, other));
     candidates.min().map(|name| name.to_string())
+}
+
+/// `text_1` and `text_3` are two names from a row, not one name with a mistake.
+fn differs_only_in_digits(name: &str, other: &str) -> bool {
+    let without_digits = |text: &str| text.replace(|letter: char| letter.is_ascii_digit(), "");
+    without_digits(name) == without_digits(other)
 }
 
 /// The same, or else a name that begins with the other one, as after `size` was split
 /// into `size_mobile` and `size_desktop`.
 pub fn similar_name(name: &str, names: &[&str]) -> Option<String> {
-    let longer_or_shorter = || {
-        let candidates = names
-            .iter()
-            .filter(|other| other.starts_with(name) || name.starts_with(**other));
-        let closest = candidates.min_by_key(|other| (osa_distance(name, other), **other));
-        closest.map(|name| name.to_string())
-    };
-    closest_spelling(name, names).or_else(longer_or_shorter)
+    if let Some(closest) = closest_spelling(name, names) {
+        return Some(closest);
+    }
+    let mut candidates: Vec<&str> = names.to_vec();
+    candidates.retain(|other| other.starts_with(name) || name.starts_with(other));
+    candidates.retain(|other| !differs_only_in_digits(name, other));
+    // The closest one, and the first in the alphabet when two are as close.
+    candidates.sort();
+    let closest = candidates
+        .iter()
+        .min_by_key(|other| osa_distance(name, other));
+    closest.map(|name| name.to_string())
 }
 
 #[cfg(test)]
@@ -38,6 +50,7 @@ mod tests {
             "heading",
             "gap",
             "range_max",
+            "text_1",
         ];
         for (name, similar) in [
             ("button_text_case", Some("button_text_case_primary")),
@@ -47,6 +60,9 @@ mod tests {
             ("map", None),
             ("range_min", None),
             ("social_link", None),
+            ("text_3", None),
+            ("text_12", None),
+            ("test_1", Some("text_1")),
         ] {
             assert_eq!(similar_name(name, &names).as_deref(), similar, "{name}");
         }

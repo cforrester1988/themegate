@@ -8,6 +8,7 @@ use crate::core::model::settings::Defined;
 use crate::core::model::settings::Scope;
 use crate::core::model::settings::Settings;
 use crate::core::model::theme::ThemeModel;
+use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::theme_types::PlacedRead;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::list::Property;
@@ -45,15 +46,21 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
 /// Whether a property is read, and not something else that looks like one.
 fn is_counted(placed: &PlacedRead) -> bool {
     let read = &placed.read;
-    // `images[index]` is an item of the list, just like `images[0]`.
-    let is_item = read.key.is_number
-        || (read.key.name.is_none() && !matches!(read.property, Property::Unknown(_)));
     // `UndefinedSetting` counts what is read from settings.
     let is_setting = possible_types(&read.owner)
         .iter()
         .any(|one| matches!(one, Type::Settings(_)));
     // There's nothing to read from `nil`.
-    !is_item && !is_setting && read.owner != Type::Nothing
+    !is_item_of_list(read) && !is_setting && read.owner != Type::Nothing
+}
+
+/// Such as `images[0]` or `images[index]`.
+fn is_item_of_list(read: &PropertyRead) -> bool {
+    let is_variable = read.key.name.is_none();
+    // It isn't known which property `product[key]` is. For a list the key doesn't matter,
+    // because every item has the same type.
+    let is_known = !matches!(read.property, Property::Unknown(_));
+    read.key.is_number || (is_variable && is_known)
 }
 
 fn owners_of(owner: &Type) -> Owners {
@@ -69,10 +76,10 @@ fn owners_of(owner: &Type) -> Owners {
 }
 
 /// The types in a `OneOf`, or else the owner alone.
-fn possible_types(owner: &Type) -> &[Type] {
+fn possible_types(owner: &Type) -> Vec<Type> {
     match owner {
-        Type::OneOf(types) => types,
-        _ => std::slice::from_ref(owner),
+        Type::OneOf(types) => types.clone(),
+        _ => vec![owner.clone()],
     }
 }
 
@@ -132,12 +139,14 @@ fn setting_hint(name: &str, owner: &Type, path: &str, settings: &Settings) -> Op
     let is_setting = defined
         .flat_map(Defined::settings)
         .any(|setting| setting.id == name);
-    is_setting.then(|| format!("Did you mean `{object}.settings.{name}`?"))
+    // Without the variable, because a block can have another name in a loop.
+    is_setting.then(|| format!("`{name}` is a setting: read it with `.settings.{name}`."))
 }
 
 fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
+    let types = possible_types(owner);
     let mut names = Vec::new();
-    for one in possible_types(owner) {
+    for one in &types {
         match one {
             Type::Object(object) => names.extend(objects.property_names(object)),
             Type::Text | Type::List(_) => names.extend(["first", "last", "size"]),
@@ -147,13 +156,14 @@ fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
     if let Some(similar) = closest_spelling(name, &names) {
         return Some(format!("Did you mean `{similar}`?"));
     }
-    match describe(owner).as_str() {
-        "a text" => Some("A text only has `first`, `last` and `size`.".to_string()),
-        "a list" => {
-            Some("A list only has `first`, `last` and `size`. Its items can have more.".to_string())
-        }
-        _ => None,
+    if types.iter().all(|one| *one == Type::Text) {
+        return Some("A text only has `first`, `last` and `size`.".to_string());
     }
+    if types.iter().all(|one| matches!(one, Type::List(_))) {
+        let hint = "A list only has `first`, `last` and `size`. Its items can have more.";
+        return Some(hint.to_string());
+    }
+    None
 }
 
 #[cfg(test)]
@@ -289,14 +299,14 @@ mod tests {
                 "sections/a.liquid",
                 "section",
                 "width",
-                "Did you mean `section.settings.width`?",
+                "`width` is a setting: read it with `.settings.width`.",
             ),
             ("sections/a.liquid", "section", "heading", ""),
             (
                 "blocks/a.liquid",
                 "block",
                 "width",
-                "Did you mean `block.settings.width`?",
+                "`width` is a setting: read it with `.settings.width`.",
             ),
             ("snippets/a.liquid", "section", "width", ""),
         ] {
@@ -310,7 +320,7 @@ mod tests {
         }
         let code =
             format!("{{% for b in section.blocks %}}{{{{ b.heading }}}}{{% endfor %}}{schema}");
-        let hint = "Did you mean `block.settings.heading`?";
+        let hint = "`heading` is a setting: read it with `.settings.heading`.";
         let expected = mistake("heading", "the object `block`", hint);
         assert_eq!(mistakes_in("sections/a.liquid", &code), [expected, vec![]]);
     }
@@ -354,20 +364,19 @@ mod tests {
 
     #[test]
     fn each_read_is_counted_by_one_check_at_most() {
-        // Settings belong to `UndefinedSetting`, also when it isn't clear whose they are.
-        // An item isn't a property, and `nil` has none.
-        let not_counted = "{{ settings.a }}{{ section.settings.b }}\
-                           {% assign s = section.settings %}\
-                           {% if a %}{% assign s = block.settings %}{% endif %}{{ s.missing }}\
-                           {% assign x = nil %}{{ x.titel }}{{ card[0] }}";
-        // `section.settings` twice, `block.settings`, `product.title.size` and the reads
-        // from `card`, which could be anything.
+        // `UndefinedSetting` counts these, also when it isn't clear whose settings they are.
+        let settings = "{{ settings.a }}{{ section.settings.b }}\
+                        {% assign s = section.settings %}\
+                        {% if a %}{% assign s = block.settings %}{% endif %}{{ s.missing }}";
+        // `nil` has no properties, and an item of a list isn't one.
+        let not_counted = "{% assign x = nil %}{{ x.titel }}{{ card[0] }}";
+        // `card` could be anything.
         let well_known = "{{ product.title.size }}{{ card.title.size }}{{ card[key] }}";
         let other_objects = "{{ product.titel }}{{ product.images[index] }}{{ product[key] }}\
                              {{ product.metafields.custom[key] }}";
         let theme = typed_theme_of(&[(
             "blocks/a.liquid",
-            &format!("{not_counted}{well_known}{other_objects}"),
+            &format!("{settings}{not_counted}{well_known}{other_objects}"),
         )]);
 
         let count = |owners| {
@@ -383,6 +392,7 @@ mod tests {
         };
         let from_card = (Reason::Undeclared.text(), 3);
         let below_metafields = (Reason::StoreDefinition.text(), 1);
+        // `.settings` itself is read three times, and then there's `size`.
         assert_eq!(count(WellKnown), (4, [from_card, below_metafields].into()));
         // `product.title`, `titel`, `images` and `metafields`.
         let computed = (Reason::ComputedName.text(), 1);
