@@ -17,6 +17,8 @@ mod color_and_font_tests;
 #[cfg(test)]
 mod filter_tests;
 #[cfg(test)]
+mod product_filter_tests;
+#[cfg(test)]
 mod sample_tests;
 #[cfg(test)]
 mod shopify_specs;
@@ -41,12 +43,13 @@ use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 28] = [
+const RUBY_FILES: [(&str, &str); 29] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     ("early_exits.rb", include_str!("ruby/early_exits.rb")),
     ("filter_calls.rb", include_str!("ruby/filter_calls.rb")),
     ("filters/assets.rb", include_str!("ruby/filters/assets.rb")),
+    ("filters/cart.rb", include_str!("ruby/filters/cart.rb")),
     ("filters/colors.rb", include_str!("ruby/filters/colors.rb")),
     ("filters/dates.rb", include_str!("ruby/filters/dates.rb")),
     ("filters/fonts.rb", include_str!("ruby/filters/fonts.rb")),

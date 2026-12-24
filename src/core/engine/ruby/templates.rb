@@ -7,8 +7,9 @@ class Templates
   MOST_OUTPUT_BYTES = 10_000_000
 
   FILTERS = [
-    AssetFilters, ColorFilters, DateFilters, FontFilters, HandleFilters, ImageFilters,
-    JsonFilters, MoneyFilters, PlaceholderFilters, TranslationFilters,
+    AssetFilters, CartFilters, ColorFilters, DateFilters, FontFilters,
+    HandleFilters, ImageFilters, JsonFilters, MoneyFilters,
+    PlaceholderFilters, TranslationFilters,
   ].freeze
 
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|

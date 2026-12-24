@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::store::Store;
 use super::tests::{engine, files, strict};
@@ -11,71 +11,7 @@ use super::unknown_tests::reference_list;
 use super::{Rendered, Shared};
 use crate::core::shopify::source_text::SourceText;
 
-const DATA: &str = r##"{
-    "product": {
-        "shirt": {
-            "id": 1, "title": "Shirt", "price": 1000, "featured_image": { "$handle": "shirt" }
-        },
-        "plain": { "title": "Plain" },
-        "mug": {
-            "id": 7, "title": "Mug", "handle": "mug", "description": "",
-            "published_at": "2024-04-22 11:55:58 -0400", "created_at": "2024-04-22 11:55:56 -0400",
-            "vendor": "A \"good\" maker", "type": "", "tags": ["blue"],
-            "price": 5600, "price_min": 5600, "price_max": 5600, "available": false,
-            "price_varies": false, "compare_at_price": null, "compare_at_price_min": 0,
-            "compare_at_price_max": 0, "compare_at_price_varies": false,
-            "has_only_default_variant": true,
-            "variants": [{
-                "id": 8, "title": "Default Title", "sku": "", "requires_shipping": true,
-                "taxable": true, "featured_image": null, "available": false, "price": 5600,
-                "weight": 0, "compare_at_price": null, "inventory_management": "shopify",
-                "barcode": null, "requires_selling_plan": false,
-                "quantity_rule": { "min": 1, "max": null, "increment": 1 }
-            }],
-            "images": [], "featured_image": null, "options": ["Title"], "media": [],
-            "requires_selling_plan": false, "selling_plan_groups": [], "content": ""
-        }
-    },
-    "image": {
-        "partial": { "src": null, "width": null, "height": 100, "alt": "Partial" },
-        "shirt": {
-            "src": "files/shirt.jpg", "width": 4500, "height": 3000, "alt": "",
-            "presentation": { "focal_point": { "x": 50, "y": 50 } }
-        },
-        "header": {
-            "src": "files/header.png", "width": 3000, "height": 1500, "alt": "Header",
-            "presentation": { "focal_point": { "x": 1.9231, "y": 9.7917 } }
-        }
-    },
-    "country": { "canada": { "name": "Canada", "iso_code": "CA" } },
-    "color": {
-        "partial": { "red": null, "green": 79, "blue": 180, "alpha": 1.0 },
-        "blue": { "red": 51, "green": 79, "blue": 180, "alpha": 1.0 },
-        "glass": { "red": 51, "green": 79, "blue": 180, "alpha": 0.5 }
-    },
-    "font": {
-        "assistant": {
-            "family": "Assistant", "style": "normal", "weight": 400, "system?": false,
-            "variants": [
-                { "$handle": "assistant" }, { "$handle": "assistant-bold" },
-                { "family": "Assistant", "style": "italic", "weight": 400, "system?": false }
-            ]
-        },
-        "assistant-bold": {
-            "family": "Assistant", "style": "normal", "weight": 700, "system?": false,
-            "variants": [{ "$handle": "assistant" }, { "$handle": "assistant-bold" }]
-        },
-        "two-words": {
-            "family": "\"DM Sans\"", "style": "normal", "weight": 400, "system?": false,
-            "variants": null
-        },
-        "arial": { "family": "Arial", "style": "normal", "weight": 400, "system?": true }
-    },
-    "globals": {
-        "shop": { "money_format": "${{amount}}", "money_with_currency_format": "${{amount}} CAD" },
-        "request": { "host": "shop.example", "locale": { "iso_code": "en" } }
-    }
-}"##;
+const DATA: &str = include_str!("filter_tests_data.json");
 
 const IMAGE: &str = "//shop.example/cdn/shop/files/shirt.jpg";
 
@@ -110,7 +46,15 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
             .insert(name.to_string(), Some("a".repeat(size)));
     }
     change(&mut shared);
-    let object = |kind, handle| shared.data.object(kind, handle).unwrap();
+    let object = |kind: &str, handle: &str| shared.data.object(kind, handle).unwrap();
+    let data: Value = serde_json::from_str(DATA).unwrap();
+    // Every object of a kind, by its handle.
+    let all = |kind: &str| -> Value {
+        let handles = data[kind].as_object().unwrap().keys();
+        handles
+            .map(|handle| (handle.clone(), object(kind, handle)))
+            .collect()
+    };
     let questions: Vec<_> = names
         .iter()
         .map(|name| {
@@ -130,6 +74,10 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
                 ("font".to_string(), object("font", "assistant")),
                 ("two_words".to_string(), object("font", "two-words")),
                 ("arial".to_string(), object("font", "arial")),
+                ("carts".to_string(), all("cart")),
+                ("lists".to_string(), all("collection")),
+                ("videos".to_string(), all("external_video")),
+                ("metafields".to_string(), all("metafield")),
             ]);
             question
         })
