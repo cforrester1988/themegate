@@ -1,6 +1,6 @@
 # Shopify's filters, objects and a sample store (roadmap 24)
 
-Status: steps 1 and 2 done, merged in f1a80b6; step 3 in review
+Status: done, steps 1 and 2 merged in f1a80b6, step 3 in a2563b5
 Repository: themegate · Branch: `feature/rendering-base` from `main`, step 3 on `feature/more-filters`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. No filter was tried
 Specs: rendering.md (RN2 to RN8, RN10), checks.md (CK14), architecture.md (AR8)

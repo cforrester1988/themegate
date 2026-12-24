@@ -31,7 +31,7 @@ Integrate: automatically, once the checks and review pass
 
 ## Out of scope
 - Writing an engine, or using one kept by a single hobby author (D31).
-- Shopify's own filters, tags, objects and sample data: [rendering-base](rendering-base.md).
+- Shopify's own filters, tags, objects and sample data: [rendering-base](rendering-base.done.md).
 
 ## Decisions
 D31 from the decisions log.

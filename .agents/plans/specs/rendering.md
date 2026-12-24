@@ -1,6 +1,6 @@
 # Rendering
 
-What `gate render` and tests in Vitest (D40) share: what gets rendered, with which data, and how both treat what they can't know. [rendering-base](../rendering-base.md) builds the shared part, [page-rendering](../page-rendering.md) and [theme-tests](../theme-tests.md) use it. The counts behind it are in [research/corpus/pages.md](../../../research/corpus/pages.md).
+What `gate render` and tests in Vitest (D40) share: what gets rendered, with which data, and how both treat what they can't know. [rendering-base](../rendering-base.done.md) builds the shared part, [page-rendering](../page-rendering.md) and [theme-tests](../theme-tests.md) use it. The counts behind it are in [research/corpus/pages.md](../../../research/corpus/pages.md).
 
 ## What a render proves
 
