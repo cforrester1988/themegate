@@ -6,8 +6,8 @@ What `gate render` and `gate test` share: what gets rendered, with which data, a
 
 - **RN1 A first pass.** A local render can show that something is broken, never that it's right. The summary says so in one line, and Shopify's own preview keeps the last word.
 - **RN2 No silent imitation.** A filter, tag or object that isn't built as Shopify documents it gives an unknown value. Nothing is approximated, and nothing is passed through unchanged.
-- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present, so that the code behind it still runs. An error in a tag that read one isn't reported, but counted. A name assigned behind such a condition stays known, so the render lists each condition that an unknown value decided.
-- **RN4 The share is printed.** Every run says how many of the output tags it ran had a known value, and lists what caused the rest, most frequent first. It also says how many conditions an unknown value decided, because the page isn't complete with those either, even when every value is known.
+- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present and a loop over it runs once, so that the code behind it still runs. An error in a tag that read one isn't reported, but counted. A name assigned behind such a condition or in such a loop stays known, so the render lists each condition and loop that an unknown value decided.
+- **RN4 The share is printed.** Every run says how many of the output tags it ran had a known value, and lists what caused the rest, most frequent first. It also says how many conditions and loops an unknown value decided, because the page isn't complete with those either, even when every value is known.
 - **RN5 One failure stays small.** An error in one tag is reported, and the rest of the section still renders, as it does on Shopify.
 
 ## Data

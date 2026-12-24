@@ -223,7 +223,7 @@ fn print_share(theme: &str, questions: &[Render], results: &[Result<Rendered, Er
             .collect();
         known += usize::from(own.is_empty());
         complete += usize::from(rendered.unknown_values.is_empty() && rendered.errors.is_empty());
-        undecided += usize::from(!rendered.unknown_conditions.is_empty());
+        undecided += usize::from(!rendered.undecided_places.is_empty());
         for value in &rendered.unknown_values {
             *causes.entry(&value.cause).or_default() += 1;
         }
@@ -231,7 +231,9 @@ fn print_share(theme: &str, questions: &[Render], results: &[Result<Rendered, Er
     let count = questions.len();
     let share = known * 100 / count;
     println!("{theme}: {known} of {count} snippets ({share}%) without a gap in filters and tags,");
-    println!("{complete} without any unknown value or error, {undecided} with unknown conditions");
+    println!(
+        "{complete} without any unknown value or error, {undecided} with undecided conditions or loops"
+    );
     let mut causes: Vec<_> = causes.into_iter().collect();
     causes.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
     for (cause, times) in causes.iter().take(45) {

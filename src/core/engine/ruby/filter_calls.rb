@@ -44,10 +44,12 @@ module FilterCalls
     # The option takes the place of nothing, so an input that is there is known.
     return if filter == "default"
 
+    # Here only an argument that is unknown as a whole counts, and not an item of `concat`'s.
+    return options.grep(Unknown).first if WITH_ANY_ITEMS.include?(filter)
+
     found = Unknown.in(options)
     return found if found
     return unknown_object(filter, [input, *options]) unless WITH_LISTS.include?(filter)
-    return if WITH_ANY_ITEMS.include?(filter)
 
     Unknown.in(input) || unknown_property(filter, input, options)
   end
@@ -76,10 +78,13 @@ module FilterCalls
 
     items = Liquid::StandardFilters::InputIterator.new(input, self).to_a
     values = items.map { |item| item.respond_to?(:key?) ? item[property] : nil }
-    if !expected.nil? && !expected.is_a?(ThemeObject) && values.any?(ThemeObject)
-      return unknown("how the objects in #{property} compare with something else")
-    end
+    found = Unknown.in(values)
+    return found if found || expected.nil?
 
-    Unknown.in(values)
+    values.each do |value|
+      found = unknown_comparison(value, expected)
+      return found if found
+    end
+    nil
   end
 end

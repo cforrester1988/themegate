@@ -44,7 +44,7 @@ Decided by the orchestrator during the review, without the user:
 - P4 `image_url` without a size stays unknown. Its page calls it an error, but Horizon and Dawn rely on it.
 - P5 `t` leaves an apostrophe as it is and escapes `<`, `>`, `&` and `"`. The page contradicts itself: its sentence says that any HTML character is escaped, its example prints `You've`. The example is printed output, and both look the same in a browser.
 - P6 In a `case` on an unknown value the first `when` that can match runs, once, and the rest is skipped.
-- P7 A name assigned behind a condition that an unknown value decided stays known (RN3). The render lists those conditions with their places.
+- P7 A name assigned behind a condition or in a loop that an unknown value decided stays known (RN3). The render lists those conditions and loops with their places.
 - P8 What the documentation settles is built, with its address in the test. Where it leaves a part open, that part stays unknown.
 - P9 Data is checked against the object list when it's read, and a mistake names the data file and line, never the theme.
 - P10 `loading` is unknown in a snippet that's rendered alone.
@@ -80,7 +80,7 @@ Steps 1 and 2 are built. Step 3 goes on `feature/more-filters`.
 - A3, A4: `unknown_tests.rs`.
 - A5: a number given to `image_url` is tested. `external_video_tag` is one of R5's, so this stays open.
 - A6: `texts_in_two_languages`.
-- A7: `sample_tests.rs`. 114 of Horizon's 146 snippets (78%) have no unknown value from a filter or tag, and 109 have none at all and no error. Dawn: 20 of 40 (50%), and 17. An unknown value decides a condition in 18 and 6. Rendered in reverse order they give the same. The test fills each `{% doc %}` parameter by its name or type, and takes the settings from the theme's own file without types. A gap behind a condition that the sample store doesn't meet isn't seen.
+- A7: `sample_tests.rs`. 114 of Horizon's 146 snippets (78%) have no unknown value from a filter or tag, and 109 have none at all and no error. Dawn: 20 of 40 (50%), and 17. An unknown value decides a condition or loop in 18 and 6. Rendered in reverse order they give the same. The test fills each `{% doc %}` parameter by its name or type, and takes the settings from the theme's own file without types. A gap behind a condition that the sample store doesn't meet isn't seen.
 - Most frequent causes on Horizon: `color_brightness` 13, `line_item.index` 9, `font_modify` 8, `money_without_currency` 5, `section` 5, `color_contrast` 4, `standard_event_data` 4. On Dawn: `item_count_for_variant` 11, `money_with_currency` 9, `image_url` without a size 6, `line_item.index` 6, `line_items_for` 6, `section` 5.
 - A8: open for R5's, and for the review.
 - `gate check` prints the same as before on Horizon and Dawn, in the same time.
@@ -110,7 +110,7 @@ Calls made by the implementer:
 - A part of a tag that can't be known shows the marker in its place, as in `srcset="[unknown: ...]"`, and the rest of the tag still prints.
 
 Known limits, for [page-rendering](page-rendering.md) and [snippet-tests](snippet-tests.md):
-- Conditions decided by an unknown value are listed once per line, so two on one line count as one.
+- Conditions and loops decided by an unknown value are listed once per line, so two on one line count as one. A tag that fails because of one is listed too, as what it would have run is missing.
 - A collection or page that the data doesn't have counts as there, so `{% if collections.x == empty %}` takes the branch for one that exists. The condition is listed.
 - `{% paginate %}` isn't built, so a list inside it has all its items.
 - `LiquidError` doesn't say which kind of finding it is, and nothing counts the known output tags yet (RN4).
@@ -129,7 +129,7 @@ Not changed:
 
 `render_context.rb`, `unknown_in_tags.rb` and `filter_calls.rb` say which method of the gem each part stands in for, and which test fails without it. Each part was switched off once to see that test fail.
 
-The second round is open.
+Second round on 684f425: all of that fixed. Six smaller findings, fixed as well: filters compared an object with a text as if the answer were known, `null` in the data was printed or blamed on the theme, `cart == nil` asked whether the cart is empty, loops over an unknown list weren't listed, one unknown item in `concat`'s list hid the others, and a byte order mark inside a data file's text was replaced.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for the counts, `research/corpus/engine.md` and `kit.rb` for typed data in the prototype.

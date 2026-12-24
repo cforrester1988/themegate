@@ -48,9 +48,25 @@ class RenderContext < Liquid::Context
     unknown("#{object.type_name}.#{property}, which is nothing in the data")
   end
 
-  # Notes that an unknown value has decided the condition which was just worked out.
-  def note_unknown_condition
-    registers[:unknown_conditions] << { name: template_name, line: line_number }
+  # nil when it's known whether the two are equal. Shopify's documentation doesn't say how
+  # an object compares with a text or a number.
+  def unknown_comparison(left, right)
+    left_object, right_object = [left, right].map { |side| [side].flatten.grep(ThemeObject).first }
+    object = left_object || right_object
+    return if object.nil?
+
+    if left_object && right_object
+      return if left_object.comparable_with?(right_object)
+    else
+      other = left_object ? right : left
+      return if [nil, true, false, []].include?(other)
+    end
+    unknown("how #{object.type_name} compares with something else")
+  end
+
+  # Notes that an unknown value has decided whether the code of a tag runs, or how often.
+  def note_undecided
+    registers[:undecided_places] << { name: template_name, line: line_number }
   end
 
   def mistake(message)
@@ -94,6 +110,8 @@ class RenderContext < Liquid::Context
 
     if unknown_in_tag && !NAME_ERRORS.include?(error.class)
       errors.clear
+      # What the tag would have run or assigned is missing.
+      note_undecided
       return unknown_in_tag.to_s
     end
     # Not `error`: when Ruby code failed, the gem notes an error of its own instead.
@@ -162,7 +180,7 @@ Liquid::Variable.prepend(VariableForContext)
 
 # Stands in for `evaluate` in variable_lookup.rb, which reads names such as `product.title`.
 # It sets the line for all that goes wrong while the name is read.
-# Test: conditions_that_an_unknown_value_decides_are_listed
+# Test: conditions_and_loops_that_an_unknown_value_decides_are_listed
 module PathForContext
   def evaluate(context)
     context.line_number = context.registers[:file_system].line_of(self) || context.line_number

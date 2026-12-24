@@ -131,9 +131,10 @@ pub struct Rendered {
     /// Where the text may differ from Shopify's, each place and cause once. Whatever
     /// depends on such a value isn't listed again.
     pub unknown_values: Vec<UnknownValue>,
-    /// Where an unknown value has decided a condition, each place once. Another branch may
-    /// run on Shopify, and what the branch here has set looks known.
-    pub unknown_conditions: Vec<Place>,
+    /// The conditions and loops that an unknown value has decided, each place once. On
+    /// Shopify another branch may run, or a loop more often, and what the code here has
+    /// set looks known.
+    pub undecided_places: Vec<Place>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

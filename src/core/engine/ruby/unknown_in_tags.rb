@@ -8,7 +8,7 @@
 
 # Stands in for `evaluate` and `interpret_condition` in condition.rb, for `if`, `unless`
 # and `case`. Tests: an_unknown_value_leaves_the_rest_and_is_counted_once, and
-# conditions_that_an_unknown_value_decides_are_listed.
+# conditions_and_loops_that_an_unknown_value_decides_are_listed.
 module UnknownInConditions
   # `nil`, and the words `blank` and `empty`, which the gem keeps as objects of their own.
   ABSENT = [nil, *Liquid::Condition.class_variable_get(:@@method_literals).values].freeze
@@ -18,7 +18,7 @@ module UnknownInConditions
   def evaluate(context)
     context.assumed_answers = []
     answer = super
-    context.note_unknown_condition if context.assumed_answers.include?(answer ? true : false)
+    context.note_undecided if context.assumed_answers.include?(answer ? true : false)
     answer
   end
 
@@ -29,6 +29,7 @@ module UnknownInConditions
     left = context.evaluate(left)
     right = context.evaluate(right)
     answer = answer_for_unknown(left, right, operator, context)
+    # The gem evaluates both again. That is harmless, because a value gives itself.
     return super(left, right, operator, context) if answer.nil?
 
     context.assumed_answers << (answer ? true : false)
@@ -38,36 +39,23 @@ module UnknownInConditions
   # nil when neither side is unknown, and the gem can answer.
   def answer_for_unknown(left, right, operator, context)
     return (left if left.is_a?(Unknown)) if operator.nil?
-    return answer_for_absent(right, operator) if ABSENT.include?(left)
-    return answer_for_absent(left, operator) if ABSENT.include?(right)
+    return answer_for_absent(right, left, operator) if ABSENT.include?(left)
+    return answer_for_absent(left, right, operator) if ABSENT.include?(right)
     # `list contains 'a'` is known as soon as one of the known items is an `a`.
     return if operator == "contains" && left.is_a?(Array) && left.include?(right)
 
-    Unknown.in([left, right]) || unknown_comparison(left, right, context)
+    Unknown.in([left, right]) || context.unknown_comparison(left, right)
   end
 
-  # Whether `value` is nothing. An unknown value is taken for something that's there.
-  def answer_for_absent(value, operator)
+  # Whether `value` is `absent`, one of ABSENT. An unknown value is taken for something
+  # that's there.
+  def answer_for_absent(value, absent, operator)
     return ["!=", "<>"].include?(operator) if value.is_a?(Unknown)
 
-    # `cart == empty`, when the data doesn't say whether the cart is empty.
-    is_empty = value.empty? if value.is_a?(ThemeObject)
+    # `cart == empty`, when the data doesn't say whether the cart is empty. For `cart == nil`
+    # that doesn't matter.
+    is_empty = value.empty? if value.is_a?(ThemeObject) && !absent.nil?
     is_empty if is_empty.is_a?(Unknown)
-  end
-
-  # Shopify's documentation doesn't say how an object compares with a text or a number.
-  def unknown_comparison(left, right, context)
-    left_object, right_object = [left, right].map { |side| [side].flatten.grep(ThemeObject).first }
-    object = left_object || right_object
-    return if object.nil?
-
-    if left_object && right_object
-      return if left_object.comparable_with?(right_object)
-    else
-      other = left_object ? right : left
-      return if [true, false, []].include?(other)
-    end
-    context.unknown("how #{object.type_name} compares with something else")
   end
 end
 Liquid::Condition.prepend(UnknownInConditions)
@@ -97,13 +85,16 @@ end
 Liquid::Case.prepend(UnknownInCases)
 
 # Stands in for `render_to_output_buffer` in tags/for.rb. The gem would count one item, and
-# so take `forloop.last` for known, and `offset: 1` would skip the only turn.
-# Test for this and the next two: loops_over_an_unknown_value_run_once
+# so take `forloop.last` for known, and `offset: 1` would skip the only turn. How often the
+# loop runs is noted as undecided, because what it assigns looks known.
+# Tests for this and the next three: loops_over_an_unknown_value_run_once, and
+# conditions_and_loops_that_an_unknown_value_decides_are_listed
 module UnknownInLoops
   def render_to_output_buffer(context, output)
     list = context.evaluate(collection_name)
     return super unless list.is_a?(Unknown)
 
+    context.note_undecided
     # A loop inside this one looks here for `forloop.parentloop`.
     outer_loops = context.registers[:for_stack] ||= []
     outer_loops.push(list)
@@ -124,6 +115,7 @@ module UnknownInTableRows
     list = context.evaluate(collection_name)
     return super unless list.is_a?(Unknown)
 
+    context.note_undecided
     output << "<tr class=\"row1\">\n<td class=\"col1\">"
     context.stack({ "tablerowloop" => list, variable_name => list }) do
       @body.render_to_output_buffer(context, output)
@@ -134,8 +126,23 @@ module UnknownInTableRows
 end
 Liquid::TableRow.prepend(UnknownInTableRows)
 
+# Stands in for `render_to_output_buffer` in tags/render.rb and tags/include.rb, which render
+# a snippet once for each item of a list. Without this, nothing would say that an unknown list
+# has decided how often.
+module UnknownInSnippetLoops
+  def render_to_output_buffer(context, output)
+    # `include` also goes through a list that is given as `with list`.
+    may_loop = variable_name_expr && (for_loop? || is_a?(Liquid::Include))
+    context.note_undecided if may_loop && context.evaluate(variable_name_expr).is_a?(Unknown)
+    super
+  end
+end
+Liquid::Render.prepend(UnknownInSnippetLoops)
+Liquid::Include.prepend(UnknownInSnippetLoops)
+
 # Stands in for `to_liquid` in forloop_drop.rb, which gives the `forloop` that a file
-# reads. In `{% render 'card' for list %}` the length is unknown when the list is.
+# reads. In `{% render 'card' for list %}` the gem takes the length from `list.count`, and
+# `Unknown#count` gives the unknown list itself. A length is never unknown in another way.
 module UnknownInForloops
   def to_liquid
     length.is_a?(Unknown) ? length : super

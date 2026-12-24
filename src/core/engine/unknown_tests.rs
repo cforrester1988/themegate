@@ -171,7 +171,7 @@ fn loops_over_an_unknown_value_run_once() {
 
 /// A caller can't take a page for complete when one of these is in it.
 #[test]
-fn conditions_that_an_unknown_value_decides_are_listed() {
+fn conditions_and_loops_that_an_unknown_value_decides_are_listed() {
     let text = "{% assign x = 1 | payment_terms %}\n\
                 {% if x %}{% endif %}\n\
                 {% unless x == blank %}{% endunless %}\n\
@@ -180,15 +180,24 @@ fn conditions_that_an_unknown_value_decides_are_listed() {
                 {% case x %}{% when 'a' %}{% endcase %}\n\
                 {% if x and false %}{% endif %}\n\
                 {% if product or x %}{% endif %}\n\
-                {% if x == nil or product %}{% endif %}";
-    let rendered = render(&[("sections/a.liquid", text)], SHIRT);
+                {% if x == nil or product %}{% endif %}\n\
+                {% for i in x %}{% assign n = n | plus: 1 %}{% endfor %}\n\
+                {% for i in (1..2) limit: x %}{% endfor %}\n\
+                {% tablerow i in x %}{% endtablerow %}\n\
+                {% tablerow i in (1..2) cols: x %}{% endtablerow %}\n\
+                {% render 'b' for x as y %}\n\
+                {% include 'b' for x as y %}\n\
+                {% render 'b' with x as y %}";
+    let theme = [("sections/a.liquid", text), ("snippets/b.liquid", "b")];
+    let rendered = render(&theme, SHIRT);
     let lines: Vec<Option<usize>> = rendered
-        .unknown_conditions
+        .undecided_places
         .iter()
         .map(|one| one.line)
         .collect();
-    // The last three have the same answer, whatever `x` is.
-    assert_eq!(lines, [2, 3, 4, 5, 6].map(Some));
+    // Those from 7 to 9 have the same answer, whatever `x` is. The rest are loops,
+    // except the last line, which renders its snippet once either way.
+    assert_eq!(lines, [2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15].map(Some));
 }
 
 /// The gem's filters would make a text or a number of an object, or take an unknown item
@@ -205,11 +214,18 @@ fn filters_do_not_hide_what_is_unknown() {
         ("{{ 'a' | replace: 'a', product }}", "what product prints"),
         ("{{ product | plus: 1 }}", "plus with product"),
         (
+            "{{ product.media | reject: 'src', product | size }}",
+            "how product compares with something else",
+        ),
+        (
             "{{ collections | map: 'title' | compact | size }}",
             "collection.title isn't in the data",
         ),
     ];
-    let data = r#"{ "product": { "shirt": {} }, "collection": { "a": {} } }"#;
+    let data = r#"{
+        "product": { "shirt": { "media": [{ "$type": "image", "src": "a.jpg" }] } },
+        "collection": { "a": {} }
+    }"#;
     for (text, cause) in cases {
         let rendered = render(&[("sections/a.liquid", text)], data);
         assert_eq!(rendered.text, format!("[unknown: {cause}]"), "{text}");
@@ -221,7 +237,8 @@ fn filters_do_not_hide_what_is_unknown() {
 #[test]
 fn a_cart_can_be_empty() {
     let text = "{% if cart == empty %}yes{% else %}no{% endif %}\
-                {% if cart != empty %}yes{% else %}no{% endif %}";
+                {% if cart != empty %}yes{% else %}no{% endif %}\
+                {% if cart == nil %}yes{% endif %}";
     for (cart, printed, conditions) in [
         (r#"{ "empty?": true }"#, "yesno", 0),
         (r#"{ "empty?": false }"#, "noyes", 0),
@@ -231,7 +248,7 @@ fn a_cart_can_be_empty() {
             format!(r#"{{ "product": {{ "shirt": {{}} }}, "globals": {{ "cart": {cart} }} }}"#);
         let rendered = render(&[("sections/a.liquid", text)], &data);
         assert_eq!(rendered.text, printed, "{cart}");
-        assert_eq!(rendered.unknown_conditions.len(), conditions, "{cart}");
+        assert_eq!(rendered.undecided_places.len(), conditions, "{cart}");
     }
 }
 
@@ -350,17 +367,18 @@ fn lists_of_objects_with_unknown_properties() {
                 {{ collections | where: 'title', 'Summer' | size }}\n\
                 {{ collections | sort: 'title' | size }}\n\
                 {{ collections | where: 'handle', 'b' | map: 'handle' }}\n\
-                {{ collections | size }}{{ collections.first.handle }}";
+                {{ collections | size }}{{ collections.first.handle }}\
+                {% assign titles = collections | map: 'title' %}{{ titles | concat: titles | size }}";
     let data = r#"{
         "product": { "shirt": {} },
         "collection": { "a": { "title": "Summer" }, "b": {} }
     }"#;
     let rendered = render(&[("sections/a.liquid", text)], data);
     let mark = "[unknown: collection.title isn't in the data]";
-    let expected = format!("Summer,{mark}\n{mark}\n{mark}\nb\n2a");
+    let expected = format!("Summer,{mark}\n{mark}\n{mark}\nb\n2a4");
     assert_eq!(rendered.text, expected);
     let expected =
-        [1, 2, 3].map(|line| unknown("sections/a", line, "collection.title isn't in the data"));
+        [1, 2, 3, 5].map(|line| unknown("sections/a", line, "collection.title isn't in the data"));
     assert_eq!(rendered.unknown_values, expected);
 }
 
