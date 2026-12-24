@@ -32,7 +32,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 22 | [definition-changes](definition-changes.md) | What a changed definition or another store would break | 19 | ready |
 | 10 | [snippet-arguments](snippet-arguments.md) | Variables of the wrong type passed to a documented snippet | 8 | ready |
 | | **Stage 5: rename** | | | |
-| 11 | [rename-setting](rename-setting.md) | Rename a setting in schemas, Liquid and JSON, with a preview | 5 | ready |
+| 11 | [rename-setting](rename-setting.md) | Rename a setting in schemas, Liquid and JSON, with a preview | 5, 21 | on hold until 21; preview built, not merged |
 | | **Stage 6: apps** | | | |
 | 12 | [app-extensions](app-extensions.md) | Check the theme app extensions inside an app project | 5 | ready |
 | 13 | [app-definitions](app-definitions.md) | Check extension Liquid against the definitions in `shopify.app.toml` | 12, 19 | ready |
