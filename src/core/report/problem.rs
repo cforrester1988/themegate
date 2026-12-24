@@ -10,6 +10,8 @@ pub enum ProblemCode {
     BadConfig,
     /// The file with the accepted findings can't be used.
     BadBaseline,
+    /// A definitions file is missing or can't be used, or two of them disagree.
+    BadDefinitions,
     /// Something that a check needs, a check or Shopify's library as a whole.
     Crashed,
     /// Shopify's list of filters, objects and tags is missing or damaged.

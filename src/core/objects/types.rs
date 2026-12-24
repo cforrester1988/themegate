@@ -13,6 +13,15 @@ pub enum Type {
     /// One of Shopify's objects, by its name in Shopify's list, such as `product`.
     Object(String),
     Settings(SettingsOf),
+    /// `product.metafields`, with the kind of owner: `product`.
+    Metafields(String),
+    /// `product.metafields.custom`
+    MetafieldNamespace {
+        kind: String,
+        namespace: String,
+    },
+    /// A defined metafield, with the type of its `value`.
+    Metafield(Box<Type>),
     List(Box<Type>),
     /// A list whose items can also be read by their handle, as in `collections['sale']`.
     ListByHandle(Box<Type>),
@@ -104,7 +113,12 @@ impl Type {
             Type::Text => Type::Text,
             Type::Number | Type::Boolean | Type::Nothing => Type::Nothing,
             Type::OneOf(types) => Type::one_of(types.iter().map(Type::item).collect()),
-            Type::Object(_) | Type::Settings(_) => Type::Unknown(Reason::NotAList),
+            Type::Metafields(_) | Type::MetafieldNamespace { .. } => {
+                Type::Unknown(Reason::StoreDefinition)
+            }
+            Type::Object(_) | Type::Settings(_) | Type::Metafield(_) => {
+                Type::Unknown(Reason::NotAList)
+            }
             Type::Unknown(reason) => Type::Unknown(*reason),
         }
     }

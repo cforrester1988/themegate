@@ -8,6 +8,8 @@ use crate::core::model::setting_reads::Undecided;
 use crate::core::model::settings::Defined;
 use crate::core::model::settings::Scope;
 use crate::core::model::typing::context::Context;
+use crate::core::model::typing::metafields::metafield;
+use crate::core::model::typing::metafields::property_of_metafield;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::SettingsOf;
@@ -36,17 +38,25 @@ pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Prope
 /// The property is missing only when none of the types has it.
 fn property_of_any(types: &[Type], name: Option<&str>, context: &Context) -> Property {
     let mut found = Vec::new();
+    let mut undefined = None;
     for one_type in types {
         match property_of(one_type, name, context) {
             Property::Exists(its_type) => found.push(its_type),
             Property::Missing => {}
+            // A metafield that one kind of owner lacks can still be defined for another.
+            Property::Unknown(Reason::NoDefinition) => {
+                undefined = undefined.or(Some(Reason::NoDefinition));
+            }
+            Property::Unknown(Reason::NotInReducedFile) => {
+                undefined = Some(Reason::NotInReducedFile);
+            }
             Property::Unknown(reason) => return Property::Unknown(reason),
         }
     }
-    if found.is_empty() {
-        Property::Missing
-    } else {
-        Property::Exists(Type::one_of(found))
+    match undefined {
+        _ if !found.is_empty() => Property::Exists(Type::one_of(found)),
+        Some(reason) => Property::Unknown(reason),
+        None => Property::Missing,
     }
 }
 
@@ -72,6 +82,12 @@ fn named_property(owner: &Type, name: &str, context: &Context) -> Property {
         },
         Type::Number if name == "size" => Property::Exists(Type::Number),
         Type::Object(object) => property_of_object(object, name, context),
+        Type::Metafields(kind) => Property::Exists(Type::MetafieldNamespace {
+            kind: kind.clone(),
+            namespace: name.to_string(),
+        }),
+        Type::MetafieldNamespace { kind, namespace } => metafield(kind, namespace, name, context),
+        Type::Metafield(value) => property_of_metafield(value, name, context),
         Type::Settings(settings_of) => property_of_settings(*settings_of, name, context),
         _ => Property::Missing,
     }
@@ -90,6 +106,10 @@ fn property_of_object(object: &str, name: &str, context: &Context) -> Property {
         }
         // What stands between `{% block %}` and `{% endblock %}`.
         ("block", "content") if kind == FileKind::Block => Property::Exists(Type::Text),
+        // Shopify's list has one type for the metafields of all objects.
+        (_, "metafields") if context.objects.has_property(object, name) => {
+            Property::Exists(Type::Metafields(object.to_string()))
+        }
         _ => context.objects.property(object, name),
     }
 }

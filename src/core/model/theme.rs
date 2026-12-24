@@ -4,6 +4,9 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
 
+#[cfg(test)]
+use crate::core::model::definitions::Definitions;
+use crate::core::model::json_reads::add_json_reads;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
@@ -12,10 +15,11 @@ use crate::core::model::typing::context::Context;
 #[cfg(test)]
 use crate::core::model::typing::test_themes::reference_objects;
 use crate::core::model::typing::theme_types::ThemeTypes;
+use crate::core::model::typing::theme_types::TypeSources;
 use crate::core::model::typing::theme_types::find_placed_reads;
-use crate::core::objects::list::ObjectList;
 #[cfg(test)]
 use crate::core::project::files::liquid_path;
+use crate::core::project::files::list_json_files;
 use crate::core::project::files::list_liquid_files;
 use crate::core::project::files::read_text;
 use crate::core::report::Place;
@@ -62,15 +66,24 @@ impl ThemeModel {
 /// others mean: it can render them and pass its own values.
 ///
 /// `reported_files` are those whose syntax error is among the findings already. Types are
-/// only worked out when there are `objects`, because it takes time.
+/// only worked out when there are `sources` for them, because it takes time.
 pub fn read_theme(
     theme_root: &Path,
     reported_files: &HashSet<String>,
-    objects: Option<ObjectList>,
+    sources: Option<TypeSources>,
 ) -> Result<ThemeModel, Problem> {
     let files = read_liquid_files(theme_root)?;
     let theme_settings = read_settings_schema(theme_root);
-    Ok(build_model(files, theme_settings, reported_files, objects))
+    let has_types = sources.is_some();
+    let mut model = build_model(files, theme_settings, reported_files, sources);
+    if has_types {
+        for path in list_json_files(theme_root)? {
+            let text = read_text(theme_root, &path)
+                .map_err(|reason| Problem::unreadable(&path, &reason))?;
+            add_json_reads(&mut model, &SourceText::new(&path, text));
+        }
+    }
+    Ok(model)
 }
 
 pub fn read_liquid_files(theme_root: &Path) -> Result<Vec<LiquidFile>, Problem> {
@@ -88,7 +101,7 @@ fn build_model(
     files: Vec<LiquidFile>,
     theme_settings: Result<Vec<Setting>, String>,
     reported_files: &HashSet<String>,
-    objects: Option<ObjectList>,
+    sources: Option<TypeSources>,
 ) -> ThemeModel {
     let mut broken_schemas = Vec::new();
     if let Err(reason) = &theme_settings {
@@ -101,10 +114,7 @@ fn build_model(
 
     let settings = Settings::new(theme_settings.ok(), &files);
     let mut setting_reads = Vec::new();
-    let mut types = objects.map(|objects| ThemeTypes {
-        objects,
-        reads: Vec::new(),
-    });
+    let mut types = sources.map(ThemeTypes::new);
     let mut unread_code = Vec::new();
     for (file, meanings) in files.iter().zip(find_meanings(&files)) {
         setting_reads.extend(find_setting_reads(file, &meanings, &settings));
@@ -114,6 +124,7 @@ fn build_model(
                 meanings: &meanings,
                 settings: &settings,
                 objects: &types.objects,
+                definitions: &types.definitions,
             }));
         }
         // Such a finding already says that the file needs a look.
@@ -168,13 +179,24 @@ pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
 /// The same with the types of all names.
 #[cfg(test)]
 pub fn typed_theme_of(texts: &[(&str, &str)]) -> ThemeModel {
+    theme_with_definitions(texts, Definitions::default())
+}
+
+/// The same with definitions of metafields.
+#[cfg(test)]
+pub fn theme_with_definitions(texts: &[(&str, &str)], definitions: Definitions) -> ThemeModel {
     let (files, theme_settings) = files_of(texts);
-    build_model(
-        files,
-        theme_settings,
-        &HashSet::new(),
-        Some(reference_objects()),
-    )
+    let sources = TypeSources {
+        objects: reference_objects(),
+        definitions,
+    };
+    let mut model = build_model(files, theme_settings, &HashSet::new(), Some(sources));
+    for (path, text) in texts {
+        if path.ends_with(".json") && *path != SETTINGS_SCHEMA {
+            add_json_reads(&mut model, &SourceText::new(path, text.to_string()));
+        }
+    }
+    model
 }
 
 /// The same files before the model is made from them.
@@ -185,7 +207,7 @@ pub fn files_of(texts: &[(&str, &str)]) -> (Vec<LiquidFile>, Result<Vec<Setting>
     for (path, text) in texts {
         if *path == SETTINGS_SCHEMA {
             theme_settings = read_theme_settings(&SourceText::new(path, text.to_string()));
-        } else {
+        } else if path.ends_with(".liquid") {
             files.push(read_liquid_file(
                 liquid_path(path).unwrap(),
                 text.to_string(),

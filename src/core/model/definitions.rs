@@ -1,18 +1,29 @@
 //! Answers what a metafield or metaobject field is, from all definitions files together.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::Path;
 
 use crate::core::error::Error;
 use crate::core::model::definition_file::Definition;
 use crate::core::model::definition_file::DefinitionFile;
+use crate::core::model::definition_file::is_owner_kind;
+use crate::core::model::shopify_metafields::from_shopify_metafields;
+use crate::core::project::files::read_text;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
 
+/// What `shopify theme metafields pull` writes.
+pub const SHOPIFY_FILE: &str = ".shopify/metafields.json";
+
+/// Without any file, nothing is known about any name.
+#[derive(Default)]
 pub struct Definitions {
     files: Vec<LoadedFile>,
 }
 
 struct LoadedFile {
-    path: PathBuf,
+    /// As the config names it, so messages are the same on every machine.
+    name: String,
     contents: DefinitionFile,
 }
 
@@ -21,8 +32,9 @@ pub enum Answer {
     Defined(Definition),
     /// A file covers this name, and it isn't there.
     NotDefined,
-    /// This file holds only some names, so the name may exist: the file needs a refresh.
-    NotInReducedFile(PathBuf),
+    /// A file that covers this name holds only some of them, so the name may exist: the file
+    /// needs a refresh.
+    NotInReducedFile,
     /// No file covers this name, so nothing is known.
     NotRead,
     /// Two files give it different types. `conflicts` says which.
@@ -30,14 +42,26 @@ pub enum Answer {
 }
 
 impl Definitions {
-    /// Fails on the first file that is missing or can't be read.
-    pub fn load(paths: &[PathBuf]) -> Result<Definitions, Error> {
+    /// `names` are paths from the folder. Without any it's Shopify's own file, which doesn't
+    /// have to be there. Fails on the first file that is missing or can't be used.
+    pub fn load(folder: &Path, names: &[String]) -> Result<Definitions, Problem> {
+        let mut names = names.to_vec();
+        if names.is_empty() && folder.join(SHOPIFY_FILE).exists() {
+            names.push(SHOPIFY_FILE.to_string());
+        }
         let mut files = Vec::new();
-        for path in paths {
-            files.push(LoadedFile {
-                path: path.clone(),
-                contents: DefinitionFile::from_path(path)?,
-            });
+        for name in names {
+            let contents = read_file(folder, &name).map_err(|reason| Problem {
+                path: Some(name.clone()),
+                ..Problem::new(
+                    ProblemCode::BadDefinitions,
+                    format!(
+                        "The definitions in {name} can't be used, so what depends on them wasn't \
+                         checked: {reason}"
+                    ),
+                )
+            })?;
+            files.push(LoadedFile { name, contents });
         }
         Ok(Definitions { files })
     }
@@ -45,19 +69,48 @@ impl Definitions {
     pub fn metafield(&self, kind: &str, namespace: &str, key: &str) -> Answer {
         let mut answers = Vec::new();
         for file in &self.files {
-            let read = &file.contents.read;
-            let kind_was_read = read.metafields.contains(kind) && !belongs_to_an_app(namespace);
-            let was_read = kind_was_read || read.namespaces.contains(namespace);
-            let namespaces = file.contents.metafields.get(kind);
-            let keys = namespaces.and_then(|namespaces| namespaces.get(namespace));
-            answers.push(match keys.and_then(|keys| keys.get(key)) {
+            answers.push(match file.keys(kind, namespace).get(key) {
                 Some(definition) => Answer::Defined(definition.clone()),
-                None => file.answer_for_missing(was_read),
+                None => file.answer_for_missing(file.covers(kind, namespace)),
             });
         }
         combine(answers)
     }
 
+    /// The files that a missing name should have been in, such as
+    /// `definitions.json (from example.myshopify.com)`.
+    pub fn files_covering(&self, kind: &str, namespace: &str) -> Vec<String> {
+        let covering = self
+            .files
+            .iter()
+            .filter(|file| file.covers(kind, namespace));
+        covering
+            .map(|file| match &file.contents.source {
+                Some(source) => format!("{} (from {source})", file.name),
+                None => file.name.clone(),
+            })
+            .collect()
+    }
+
+    /// Every metafield as its kind of owner, namespace and key.
+    pub fn metafield_names(&self) -> Vec<(&str, &str, &str)> {
+        let mut names = Vec::new();
+        for file in &self.files {
+            for (kind, namespaces) in &file.contents.metafields {
+                for (namespace, keys) in namespaces {
+                    for key in keys.keys() {
+                        names.push((kind.as_str(), namespace.as_str(), key.as_str()));
+                    }
+                }
+            }
+        }
+        names
+    }
+
+    #[allow(
+        dead_code,
+        reason = "the check on metaobjects will be the first to use it"
+    )]
     pub fn metaobject_field(&self, metaobject: &str, field: &str) -> Answer {
         let mut answers = Vec::new();
         for file in &self.files {
@@ -85,9 +138,7 @@ impl Definitions {
                 if *first_type != definition.type_name {
                     messages.push(format!(
                         "`{name}` is `{first_type}` in {} but `{}` in {}",
-                        first_file.path.display(),
-                        definition.type_name,
-                        file.path.display()
+                        first_file.name, definition.type_name, file.name
                     ));
                 }
             }
@@ -96,12 +147,37 @@ impl Definitions {
     }
 }
 
+fn read_file(folder: &Path, name: &str) -> Result<DefinitionFile, String> {
+    let text = read_text(folder, name)?;
+    let contents = if Path::new(name).ends_with(SHOPIFY_FILE) {
+        from_shopify_metafields(&text)
+    } else {
+        DefinitionFile::from_text(&text)
+    };
+    contents.map_err(|error: Error| error.to_string())
+}
+
 impl LoadedFile {
+    /// Whether a metafield that isn't in the file doesn't exist, as far as the file knows.
+    fn covers(&self, kind: &str, namespace: &str) -> bool {
+        let read = &self.contents.read;
+        // Not everything with metafields has definitions: `app` and `shop.brand` don't.
+        is_owner_kind(kind)
+            && (read.namespaces.contains(namespace)
+                || read.metafields.contains(kind) && !belongs_to_an_app(namespace))
+    }
+
+    fn keys(&self, kind: &str, namespace: &str) -> BTreeMap<String, Definition> {
+        let namespaces = self.contents.metafields.get(kind);
+        let keys = namespaces.and_then(|namespaces| namespaces.get(namespace));
+        keys.cloned().unwrap_or_default()
+    }
+
     fn answer_for_missing(&self, was_read: bool) -> Answer {
         if !was_read {
             Answer::NotRead
         } else if self.contents.reduced {
-            Answer::NotInReducedFile(self.path.clone())
+            Answer::NotInReducedFile
         } else {
             Answer::NotDefined
         }
@@ -110,7 +186,7 @@ impl LoadedFile {
 
 /// Shopify gives the names an app reserved this form. The app can hide those definitions from
 /// other logins, and Shopify then answers as if they don't exist.
-fn belongs_to_an_app(name: &str) -> bool {
+pub fn belongs_to_an_app(name: &str) -> bool {
     name.starts_with("app--")
 }
 
@@ -132,8 +208,8 @@ fn combine(answers: Vec<Answer>) -> Answer {
                 Answer::Defined(definition)
             }
             // "May exist" is weaker than "doesn't exist", so it wins.
-            (Answer::NotInReducedFile(path), _) | (_, Answer::NotInReducedFile(path)) => {
-                Answer::NotInReducedFile(path)
+            (Answer::NotInReducedFile, _) | (_, Answer::NotInReducedFile) => {
+                Answer::NotInReducedFile
             }
             (Answer::NotRead, other) => other,
             (other, _) => other,
@@ -160,6 +236,18 @@ fn shared_rules(first: Definition, second: Definition) -> Definition {
     shared
 }
 
+/// For the tests of what uses definitions, from pairs of a file's name and its text.
+#[cfg(test)]
+pub fn definitions_of(texts: &[(&str, &str)]) -> Definitions {
+    let files = texts.iter().map(|(name, text)| LoadedFile {
+        name: name.to_string(),
+        contents: DefinitionFile::from_text(text).unwrap(),
+    });
+    Definitions {
+        files: files.collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -168,16 +256,16 @@ mod tests {
     use super::*;
 
     /// Writes one file per text into a folder of its own and loads them together.
-    fn load(test: &str, texts: &[&str]) -> Result<Definitions, Error> {
+    fn load(test: &str, texts: &[&str]) -> Result<Definitions, Problem> {
         let folder = std::env::temp_dir().join(format!("gate-{test}-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
-        let mut paths = Vec::new();
+        let mut names = Vec::new();
         for (index, text) in texts.iter().enumerate() {
-            let path = folder.join(format!("{index}.json"));
-            fs::write(&path, text).unwrap();
-            paths.push(path);
+            let name = format!("{index}.json");
+            fs::write(folder.join(&name), text).unwrap();
+            names.push(name);
         }
-        let definitions = Definitions::load(&paths);
+        let definitions = Definitions::load(&folder, &names);
         fs::remove_dir_all(&folder).unwrap();
         definitions
     }
@@ -266,26 +354,23 @@ mod tests {
             partial.metafield("page", "custom", "x"),
             partial.metaobject_field("author", "x"),
         ] {
-            assert!(matches!(answer, Answer::NotInReducedFile(_)), "{answer:?}");
+            assert!(answer == Answer::NotInReducedFile, "{answer:?}");
         }
-        let nothing = Definitions::load(&[]).unwrap();
+        let nothing = Definitions::default();
         assert_eq!(nothing.metaobject_field("author", "name"), Answer::NotRead);
     }
 
     #[test]
     fn a_name_missing_from_a_full_and_a_reduced_file_may_be_in_the_reduced_one() {
         let reduced = APP.replace("\"reduced\": false", "\"reduced\": true");
-        for (test, files, reduced_file) in [
-            ("full-first", [STORE, &reduced], "1.json"),
-            ("reduced-first", [&reduced, STORE], "0.json"),
+        for (test, files) in [
+            ("full-first", [STORE, &reduced]),
+            ("reduced-first", [&reduced, STORE]),
         ] {
             let definitions = load(test, &files).unwrap();
 
-            let Answer::NotInReducedFile(path) = definitions.metafield("product", "custom", "x")
-            else {
-                panic!("the reduced file doesn't count");
-            };
-            assert!(path.ends_with(reduced_file), "{path:?}");
+            let missing = definitions.metafield("product", "custom", "x");
+            assert_eq!(missing, Answer::NotInReducedFile);
             // The reduced file never read these, so the full one decides.
             assert_eq!(
                 definitions.metafield("page", "custom", "x"),
@@ -346,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_be_trusted_is_an_error_that_says_why() {
-        let missing = Definitions::load(&[Path::new("no-such-file.json").to_path_buf()]);
+        let missing = Definitions::load(Path::new("."), &["no-such-file.json".to_string()]);
         let cases = [
             (missing, "no-such-file.json"),
             (
@@ -370,7 +455,7 @@ mod tests {
             ),
         ];
         for (result, expected) in cases {
-            let message = result.err().unwrap().to_string();
+            let message = result.err().unwrap().message;
             assert!(message.contains(expected), "{message}");
         }
     }

@@ -49,8 +49,8 @@ fn each_kind_of_unknown_has_its_own_answer() {
             Property::Unknown(Reason::NoTypeInList),
         ),
         (
-            "{{ product.metafields.custom }}",
-            Property::Unknown(Reason::StoreDefinition),
+            "{{ product.metafields.custom.x }}",
+            Property::Unknown(Reason::DefinitionNotRead),
         ),
         (
             "{{ metaobjects.author }}",

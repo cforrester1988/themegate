@@ -16,7 +16,8 @@
 //!   Its types are in `a_default_can_give_either_type`.
 //! - "should convert metafield definitions into types", "should group metafield
 //!   definitions by namespace" and "should have `metafield_x_array` return_type for
-//!   array of references" are for the plan on metafield definitions.
+//!   array of references" look at the object map that Shopify's code builds, which gate
+//!   doesn't. What those types are is tested in `metafields.rs`.
 //!
 //! "should support narrowing the type of blocks" is switched off in Shopify's file too.
 

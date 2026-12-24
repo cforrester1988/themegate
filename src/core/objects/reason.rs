@@ -33,6 +33,22 @@ pub enum Reason {
     NoPropertiesInList,
     /// Metafields and metaobjects are defined in each store.
     StoreDefinition,
+    /// No definitions file covers the metafield.
+    DefinitionNotRead,
+    /// The same for a namespace that an app reserved. The app can hide its definitions.
+    AppDefinition,
+    /// The metafield isn't in a file that should have it. Its check reports that.
+    NoDefinition,
+    /// The same, but that file holds only the names that some code used.
+    NotInReducedFile,
+    /// Two definitions files give the metafield different types.
+    ConflictingDefinitions,
+    /// `product.metafields.custom.size` is a metafield, or else the number of metafields.
+    BuiltInName,
+    /// Shopify doesn't say exactly what a metafield of this type holds.
+    MetafieldType,
+    /// Nothing compares the fields of metaobjects with their definitions yet.
+    MetaobjectField,
     /// `product.titel.size`: there is no `titel` to read from.
     AfterMissingProperty,
     /// A loop over something that isn't a list.
@@ -62,6 +78,15 @@ impl Reason {
             Reason::Undocumented => "Shopify doesn't document whether the property exists",
             Reason::NoPropertiesInList => "Shopify's list doesn't say which properties it has",
             Reason::StoreDefinition => "metafields and metaobjects are defined in each store",
+            Reason::DefinitionNotRead => "no definitions file covers these metafields",
+            Reason::AppDefinition => "an app can hide its definitions, and no file covers them",
+            Reason::NoDefinition | Reason::NotInReducedFile => "the metafield isn't defined",
+            Reason::ConflictingDefinitions => "definitions files give the metafield two types",
+            Reason::BuiltInName => {
+                "`size`, `first` and `last` also work without a metafield of that name"
+            }
+            Reason::MetafieldType => "Shopify doesn't say what this type of metafield holds",
+            Reason::MetaobjectField => "gate doesn't check the fields of metaobjects yet",
             Reason::AfterMissingProperty => "the property before it doesn't exist",
             Reason::NotAList => "it comes from a loop over something that isn't a list",
             Reason::SettingType => "Shopify doesn't say what this type of setting holds",

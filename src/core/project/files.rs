@@ -50,6 +50,22 @@ pub fn list_liquid_files(theme_root: &Path) -> Result<Vec<LiquidPath>, Problem> 
     Ok(files)
 }
 
+/// The paths of the JSON templates and section groups, which hold the settings of sections.
+pub fn list_json_files(theme_root: &Path) -> Result<Vec<String>, Problem> {
+    let mut paths = Vec::new();
+    for (folder, kind) in FOLDERS {
+        if !matches!(kind, FileKind::Template | FileKind::Section) {
+            continue;
+        }
+        let names = file_names(&theme_root.join(folder))
+            .map_err(|error| Problem::unreadable(folder, &error.to_string()))?;
+        let names = names.iter();
+        let names = names.filter(|name| name.ends_with(".json") && !name.starts_with('.'));
+        paths.extend(names.map(|name| format!("{folder}/{name}")));
+    }
+    Ok(paths)
+}
+
 /// Nothing when the path isn't that of a Liquid file which Shopify uses.
 pub fn liquid_path(path: &str) -> Option<LiquidPath> {
     let (folder, file_name) = path.rsplit_once('/')?;
