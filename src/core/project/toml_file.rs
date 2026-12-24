@@ -12,6 +12,14 @@ pub fn read_toml(folder: &Path, path: &str) -> Result<Value, String> {
     parse(&read_text(folder, path)?)
 }
 
-fn parse(_text: &str) -> Result<Value, String> {
-    Err("this version of gate can't read TOML files yet, so apps aren't supported".to_string())
+fn parse(text: &str) -> Result<Value, String> {
+    toml::from_str(text).map_err(|error| {
+        // The error's own text quotes the line.
+        let Some(span) = error.span() else {
+            return "it isn't valid TOML".to_string();
+        };
+        let before = text.bytes().take(span.start);
+        let line = before.filter(|byte| *byte == b'\n').count() + 1;
+        format!("line {line} isn't valid TOML")
+    })
 }

@@ -24,6 +24,8 @@ pub struct Search {
     pub problems: Vec<Problem>,
     /// Links can lead back to a folder above them.
     visited: HashSet<PathBuf>,
+    /// The folder that a link may not leave.
+    boundary: PathBuf,
 }
 
 /// `directory` is a path or a pattern, such as `extensions/*`. Nothing when it names a
@@ -31,7 +33,15 @@ pub struct Search {
 pub fn search(app: &Path, directory: &str) -> Option<Search> {
     let pattern = simplify(directory);
     let start = part_without_wildcards(&pattern);
-    let mut search = Search::default();
+    let mut search = Search {
+        boundary: app.to_path_buf(),
+        ..Search::default()
+    };
+    if start.starts_with("..") {
+        // The app itself names a folder outside its own.
+        let outside = absolute(app, &start);
+        search.boundary = fs::canonicalize(&outside).unwrap_or(outside);
+    }
     if absolute(app, &start).is_dir() {
         search.add_folder(app, &start);
     } else if start != USUAL_FOLDER {
@@ -45,7 +55,13 @@ impl Search {
     fn add_folder(&mut self, app: &Path, folder: &str) {
         let full_path = absolute(app, folder);
         let real_path = fs::canonicalize(&full_path).unwrap_or(full_path.clone());
-        if !self.visited.insert(real_path) {
+        if !self.visited.insert(real_path.clone()) {
+            return;
+        }
+        if !real_path.starts_with(&self.boundary) {
+            let reason = "it's a link to a folder outside the app, which gate doesn't follow. An \
+                          extension there has to be checked by its own path";
+            self.problems.push(Problem::unreadable(folder, reason));
             return;
         }
         let names = match names_in(&full_path) {

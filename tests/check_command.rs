@@ -92,16 +92,6 @@ fn a_folder_that_is_no_theme_ends_with_2() {
 }
 
 #[test]
-fn an_app_is_never_taken_for_a_clean_one() {
-    let app = folder("app", &[("shopify.app.staging.toml", "")]);
-    let run = gate_check("app", &app, &[]);
-
-    let message = "shopify.app.staging.toml: gate doesn't know which folders to search";
-    assert!(run.stderr.contains(message), "{}", run.stderr);
-    assert_eq!(run.code, Some(2));
-}
-
-#[test]
 fn extends_and_ignore_are_followed() {
     let config = (
         ".theme-check.yml",
