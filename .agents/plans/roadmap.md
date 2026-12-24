@@ -19,8 +19,8 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 3: rendering** | | | |
 | 15 | [liquid-engine](liquid-engine.done.md) | Run Shopify's own Ruby engine inside `gate` | 5 | done, 0586a7e |
 | 24 | [rendering-base](rendering-base.md) | Shopify's filters and objects and a sample store, shared by pages and tests | 8, 15 | steps 1 and 2 done, f1a80b6; more filters in review |
-| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | draft, two open decisions |
-| 16 | [snippet-tests](snippet-tests.md) | `gate test`: a snippet, block or section with its test data and approved output | 23, 24 | draft, waits for the order in 23 |
+| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | ready |
+| 16 | [snippet-tests](snippet-tests.md) | `gate test`: a snippet, block or section with its test data and approved output | 23, 24 | ready |
 | 25 | [sample-store](sample-store.md) | Sold out, empty cart, a second language, metafields, and a theme's own data | 18, 23 | ready |
 | 26 | [rendered-html](rendered-html.md) | Text escaped twice, broken nesting, empty CSS values, repeated IDs | 23, judged | ready |
 | | **Stage 4: definitions and arguments** | | | |
@@ -32,7 +32,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 22 | [definition-changes](definition-changes.md) | What a changed definition or another store would break | 19 | ready |
 | 10 | [snippet-arguments](snippet-arguments.md) | Variables of the wrong type passed to a documented snippet | 8 | ready |
 | | **Stage 5: rename** | | | |
-| 11 | [rename-setting](rename-setting.md) | Rename a setting in schemas, Liquid and JSON, with a preview | 5 | ready |
+| 11 | [rename-setting](rename-setting.md) | Rename a setting in schemas, Liquid and JSON, with a preview | 5, 21 | on hold until 21; preview built, not merged |
 | | **Stage 6: apps** | | | |
 | 12 | [app-extensions](app-extensions.md) | Check the theme app extensions inside an app project | 5 | ready |
 | 13 | [app-definitions](app-definitions.md) | Check extension Liquid against the definitions in `shopify.app.toml` | 12, 19 | ready |
