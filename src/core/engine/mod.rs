@@ -22,6 +22,8 @@ mod filter_tests;
 #[cfg(test)]
 mod further_use_tests;
 #[cfg(test)]
+mod page_tag_tests;
+#[cfg(test)]
 mod product_filter_tests;
 #[cfg(test)]
 mod sample_tests;
@@ -48,7 +50,7 @@ use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 39] = [
+const RUBY_FILES: [(&str, &str); 44] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     (
@@ -66,6 +68,7 @@ const RUBY_FILES: [(&str, &str); 39] = [
         include_str!("ruby/filters/external_videos.rb"),
     ),
     ("filters/fonts.rb", include_str!("ruby/filters/fonts.rb")),
+    ("filters/forms.rb", include_str!("ruby/filters/forms.rb")),
     (
         "filters/handles.rb",
         include_str!("ruby/filters/handles.rb"),
@@ -81,6 +84,10 @@ const RUBY_FILES: [(&str, &str); 39] = [
         include_str!("ruby/filters/metafields.rb"),
     ),
     ("filters/money.rb", include_str!("ruby/filters/money.rb")),
+    (
+        "filters/pagination.rb",
+        include_str!("ruby/filters/pagination.rb"),
+    ),
     (
         "filters/placeholders.rb",
         include_str!("ruby/filters/placeholders.rb"),
@@ -101,10 +108,13 @@ const RUBY_FILES: [(&str, &str); 39] = [
         "filters/translations.rb",
         include_str!("ruby/filters/translations.rb"),
     ),
+    ("form_tag.rb", include_str!("ruby/form_tag.rb")),
     ("guessed_names.rb", include_str!("ruby/guessed_names.rb")),
     ("links_in_menus.rb", include_str!("ruby/links_in_menus.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
     ("page_parts.rb", include_str!("ruby/page_parts.rb")),
+    ("page_tags.rb", include_str!("ruby/page_tags.rb")),
+    ("paginate_tag.rb", include_str!("ruby/paginate_tag.rb")),
     ("parse_context.rb", include_str!("ruby/parse_context.rb")),
     ("render_context.rb", include_str!("ruby/render_context.rb")),
     ("render_tag.rb", include_str!("ruby/render_tag.rb")),
@@ -177,6 +187,9 @@ pub struct Rendered {
     /// set looks known.
     pub undecided_places: Vec<Place>,
     pub outputs: Outputs,
+    /// The sections and section groups that the file puts on the page, such as
+    /// `sections/header`, and whether an unknown value has decided that it does.
+    pub asked_for: BTreeMap<String, bool>,
 }
 
 /// How many output tags such as `{{ title }}` ran. One in a loop counts on each turn.

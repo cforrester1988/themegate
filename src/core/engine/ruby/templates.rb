@@ -8,8 +8,8 @@ class Templates
 
   FILTERS = [
     AssetFilters, CartFilters, ColorFilters, DateFilters, ExternalVideoFilters, FontFilters,
-    HandleFilters, ImageFilters, JsonFilters, MetafieldFilters, MoneyFilters,
-    PlaceholderFilters, StandardEventFilters, TranslationFilters,
+    FormFilters, HandleFilters, ImageFilters, JsonFilters, MetafieldFilters, MoneyFilters,
+    PaginationFilters, PlaceholderFilters, StandardEventFilters, TranslationFilters,
   ].freeze
 
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|
@@ -17,6 +17,10 @@ class Templates
     environment.register_tag("style", StyleTag)
     environment.register_tag("content_for", ContentForTag)
     environment.register_tag("render", RenderTag)
+    environment.register_tag("form", FormTag)
+    environment.register_tag("paginate", PaginateTag)
+    ["section", "sections"].each { |name| environment.register_tag(name, SectionTag) }
+    environment.register_tag("layout", LayoutTag)
     FILTERS.each { |filters| environment.register_filter(filters) }
     environment.default_resource_limits = { render_length_limit: MOST_OUTPUT_BYTES }
   end

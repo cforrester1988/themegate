@@ -51,6 +51,13 @@ class ThemeData
     @made[id] ||= read(written) if written
   end
 
+  # An object that a tag makes, such as `form`.
+  def object_of(type_name, properties)
+    # Without Shopify's list, nothing is known about the properties that are missing.
+    type = @types.fetch(type_name) { Type.new(Set.new, Set.new, true) }
+    ThemeObject.new(type_name, type, properties, self)
+  end
+
   def all_of(kind)
     ids = @objects.keys.select { |id| id.start_with?("#{kind}/") }
     ids.map { |id| object(id) }
@@ -65,6 +72,8 @@ class ThemeData
       ObjectsByHandle.new(value["$all"], self)
     elsif value.key?("$setting")
       read_setting(value["$setting"], value["value"])
+    elsif value.key?("$rendered_apart")
+      RenderedApart.new(value["$rendered_apart"], value["around"])
     elsif value.key?("$unknown")
       UnknownInData.new(value["$unknown"])
     elsif value.key?("$type")
@@ -109,6 +118,15 @@ class ThemeObject < Liquid::Drop
 
     cause = cause_without_value(name)
     RenderContext.running.unknown(cause) if cause
+  end
+
+  # For as long as the block runs, this list has only these items (paginate_tag.rb).
+  def with_only(name, items)
+    before = @read
+    @read = before.merge(name => items)
+    yield
+  ensure
+    @read = before
   end
 
   # `cart == empty`: https://shopify.dev/docs/api/liquid/objects/cart#cart-empty?
@@ -231,23 +249,37 @@ class ObjectsByHandle < Liquid::Drop
   end
 
   def each(&block)
-    @data.all_of(@kind).each(&block)
+    all.each(&block)
   end
 
   # The gem's filters of these names ask for them.
   def size
-    @data.all_of(@kind).size
+    all.size
   end
 
   def first
-    @data.all_of(@kind).first
+    all.first
   end
 
   def last
-    @data.all_of(@kind).last
+    all.last
+  end
+
+  # As in ThemeObject. A list has no name for its items.
+  def with_only(_name, items)
+    @items = items
+    yield
+  ensure
+    @items = nil
   end
 
   def to_s
     RenderContext.running.unknown("what a list of every #{@kind} prints").to_s
+  end
+
+  private
+
+  def all
+    @items || @data.all_of(@kind)
   end
 end

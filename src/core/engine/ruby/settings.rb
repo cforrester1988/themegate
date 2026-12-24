@@ -31,6 +31,15 @@ class Settings
     UnknownInData.known(@read[id])
   end
 
+  # As in ThemeObject (theme_data.rb).
+  def with_only(id, items)
+    before = @read
+    @read = before.merge(id => ChosenList.new(items))
+    yield
+  ensure
+    @read = before
+  end
+
   # Whether a schema defines the setting. It can still be without a value.
   def key?(id)
     id.is_a?(Unknown) || @values.key?(id)
