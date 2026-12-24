@@ -147,6 +147,10 @@ fn colors_that_stay_unknown() {
             "red of a color from color_modify",
         ),
         (
+            "{% assign new = '#fff' | color_modify: 'red', 20 %}{{ new.oklch }}",
+            "oklch of a color from color_modify",
+        ),
+        (
             "{{ 'rgb(1, 2, 3)' | color_lighten: 20 }}",
             "the format that color_lighten gives this color",
         ),

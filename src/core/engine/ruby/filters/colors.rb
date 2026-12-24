@@ -63,7 +63,11 @@ end
 # What `color_modify` gives. The documentation calls it a text. As Dawn reads `.red` from the
 # result of `color_lighten`, whether this one has it too isn't known.
 class ModifiedColor < String
-  PROPERTIES = ["red", "green", "blue", "alpha", "rgb", "rgba", "hue", "saturation", "lightness"].freeze
+  # All that a color has: https://shopify.dev/docs/api/liquid/objects/color
+  PROPERTIES = [
+    "alpha", "blue", "chroma", "color_space", "green", "hue", "lightness", "oklch", "oklcha", "red",
+    "rgb", "rgba", "saturation",
+  ].freeze
 
   def key?(name)
     PROPERTIES.include?(name)

@@ -43,7 +43,8 @@ module FilterCalls
     # The option takes the place of nothing, so an input that is there is known.
     return values.first.is_a?(Unknown) ? values.first : nil if filter == "default"
 
-    # A result that this filter is made for doesn't count.
+    # A result that this filter is made for doesn't count, so nothing stands in its place
+    # while the unknown ones are looked for.
     input, *options = values.map { |value| known_here?(value, filter) ? nil : value }
     found = Unknown.of(input)
     return found if found

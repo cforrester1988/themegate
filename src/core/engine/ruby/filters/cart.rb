@@ -33,6 +33,7 @@ module CartFilters
     items = @context.required(cart, "items")
     return items if items.is_a?(Unknown)
 
+    # All IDs are read first, because one that's unknown could belong to the items.
     ids = items.map { |item| @context.required(item, name) }
     Unknown.in(ids) || items.select.with_index { |_, place| ids[place] == id }
   end

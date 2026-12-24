@@ -205,6 +205,11 @@ fn tags_for_times() {
     let cases = [
         ("'%B %d, %Y' }}", tag("2022-04-14T20:56:02Z")),
         ("'%B %d, %Y', datetime: '%Y-%m-%d' }}", tag("2022-04-14")),
+        // The same as the input.
+        (
+            "'%Y-%m-%d %H:%M:%S %z' }}",
+            "<time datetime=\"2022-04-14T20:56:02Z\">2022-04-14 16:56:02 -0400</time>".to_string(),
+        ),
     ];
     let cases = cases.map(|(options, expected)| (format!("{time} {options}"), expected));
     let cases: Vec<(&str, String)> = cases

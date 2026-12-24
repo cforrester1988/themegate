@@ -30,14 +30,13 @@ module DateFilters
     format = formats.first
     is_known = formats.size == 1 && format.is_a?(String) && (options.keys - ["format", "datetime"]).empty?
     return unknown("time_tag with these options") unless is_known
+    # The gem would give the input back. In a theme's own format, `format_of_theme` sees to it.
+    return unknown("time_tag without a format") if format.empty?
 
     time = exact_time(input)
     return time if time.is_a?(Unknown)
 
     text = options.key?("format") ? date(input, { "format" => format }) : date_in_english(input, format)
-    # The gem gives the input back for an empty format.
-    return unknown("time_tag without a format") if text == input
-
     datetime = time.getutc.strftime("%Y-%m-%dT%H:%M:%SZ")
     datetime = own_datetime(time, options["datetime"]) if options.key?("datetime")
     found = Unknown.in([text, datetime])
@@ -96,6 +95,8 @@ module DateFilters
     # Liquid error is rendered":
     # https://shopify.dev/docs/storefronts/themes/architecture/locales/storefront-locale-files#custom-formats
     fail_with("the date format #{name} is missing in #{language}") if format.nil?
+    return unknown("a date with the empty format #{name}") if format.empty?
+
     return format if language.start_with?("en") || !format.match?(WITH_WORDS)
 
     unknown("the words of a date in #{language}")

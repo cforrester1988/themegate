@@ -27,7 +27,7 @@ The engine knows plain Liquid. A theme also needs Shopify's filters, objects and
 - [x] A5 Wrong kinds (R6): a text given to `external_video_tag`, and a number given to `image_url`. Shown by: tests.
 - [x] A6 Languages (R7): the same text in English and French, with plurals, a value that needs escaping, an `_html` key and a missing key. Shown by: tests.
 - [x] A7 Snippets (R3, R4, R8): at least 70% of Horizon's snippets render with sample data and no unknown value from a filter or tag, and a second run gives the same bytes. Shown by: a count and a comparison.
-- [ ] A8 Readable (AR8): one file per family of filters, and a reviewer new to Ruby can say in two sentences what each does. Shown by: the review.
+- [x] A8 Readable (AR8): one file per family of filters, and a reviewer new to Ruby can say in two sentences what each does. Shown by: the review.
 
 ## Out of scope
 - Sections, blocks, settings, forms and pages: [page-rendering](page-rendering.md).
@@ -91,7 +91,7 @@ All three steps are built, step 3 on `feature/more-filters`. `video_tag` and `sh
 
   The test fills each `{% doc %}` parameter by its name or type, and since step 3 a color with the sample store's. Without that Horizon has 116 and 111. It takes the settings from the theme's own file without types, so a font or a color that comes from a setting is a text there. A gap behind a condition that the sample store doesn't meet isn't seen. The private theme, counted once the same way: 173 of 209 (165), 163 (156), 27 (31).
 - Most frequent causes on Horizon: `line_item.index` 9, `font_modify` with a text from the settings 8, `section` 5, and `block`, `color_contrast` and `money_without_currency` with nothing 4 each. On Dawn: `image_url` without a size 6, `line_item.index` 6, `section` 5.
-- A8: open for the review.
+- A8: the reviewer called every file clear and safe to extend.
 - `gate check` prints the same as before on Horizon and Dawn, in the same time.
 
 Where Shopify's documentation is silent, the value is unknown:
@@ -165,6 +165,8 @@ Review of step 3 on c597cc7: a reviewer, and a verifier who tried about 3,850 in
 - Results with a class of their own went on into the gem, which took them for an empty object or a number, so `size` gave 0 and a condition took a branch that nobody was told about. P11 is the answer. The gem's error for an unknown `limit`, `offset`, `cols` or range is no longer blamed on the theme.
 - Values were printed that the documentation doesn't show: a brightness that is only whole after rounding, `alpha` as `1`, very small and very long decimals, February 30, an empty format, English months in another language's `datetime`, a handle that is nothing, another value for Shopify's own video options, and oblique font files.
 - `list_format: "unordered"` and colors with eight digits were unknown, although they're documented.
+
+A second look on e21c2f3 left three small points, fixed: four properties of a changed color weren't marked as unknown, a misspelled name after a changed color's `red` was reported for `red`, and `time_tag` took a text that didn't change for an empty format.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for the counts, `research/corpus/engine.md` and `kit.rb` for typed data in the prototype.
