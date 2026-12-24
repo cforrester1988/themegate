@@ -14,14 +14,14 @@ The engine knows plain Liquid. A theme also needs Shopify's filters, objects and
 - R2 Unknown values as RN2, RN3 and RN5. Each one is handed to the caller with its cause, file and line, so that `gate render` can count it and `gate test` can fail on it.
 - R3 The sample store in its usual state (RN7): shop, languages, two menus, products with variants, collections, a cart with two lines, a blog with an article, a page, search results, a customer who isn't logged in, a gift card. It covers the properties that the reference themes read, about 217 names.
 - R4 The first filters and tags: `t`, `money`, `asset_url`, `image_url`, `image_tag`, `inline_asset_content`, `placeholder_svg_tag`, `stylesheet_tag`, `handleize`, `handle`, `json`, `{% style %}`, and `{% render %}` at any depth.
-- R5 The next filters, in this order: `color_brightness`, `color_contrast`, `color_to_hex`, `color_modify`, `color_lighten`, `color_darken`, `font_face`, `font_modify`, `font_url`, `money_with_currency`, `money_without_currency`, `metafield_tag`, `standard_event_data`, `item_count_for_variant`, `time_tag`, `external_video_url`, `external_video_tag`, `video_tag`, `shopify_asset_url`. The colours come first because nearly every section needs one.
+- R5 The next filters, in this order: `color_brightness`, `color_contrast`, `color_to_hex`, `color_modify`, `color_lighten`, `color_darken`, `font_face`, `font_modify`, `font_url`, `money_with_currency`, `money_without_currency`, `metafield_tag`, `standard_event_data`, `item_count_for_variant`, `time_tag`, `external_video_url`, `external_video_tag`, `video_tag`, `shopify_asset_url`. The colours come first because nearly every section needs one. Added during the review: `line_items_for`.
 - R6 A filter checks what it's given. A value of the wrong kind is an error where Shopify's documentation names the kinds it accepts, and unknown where it doesn't say.
 - R7 `t` follows Shopify's rules for plurals, values, escaping and `_html` keys, reads Shopify's own strings from its published list, and reports a missing key.
 - R8 The same everywhere as RN10.
 
 ## Acceptance criteria
 - [x] A1 Filters match Shopify (R4 to R6): each has the cases from its documentation page, with the address in the test. A case that can't match, such as an address with a version number, says why. Shown by: tests.
-- [ ] A2 Share (R4, R5): the filters built make up at least 95% of the uses of Shopify filters in the files each reference theme uses. Shown by: a count, against the research's 86 to 92% for R4 alone.
+- [x] A2 Share (R4, R5): the filters built make up at least 95% of the uses of Shopify filters in the files each reference theme uses. Shown by: a count, against the research's 86 to 92% for R4 alone.
 - [x] A3 Misspellings (R1, R2): one in the data, one in a snippet and one in a nested snippet each give the right file and line. A property that exists but isn't in the data is unknown, and not a misspelling. Shown by: tests.
 - [x] A4 Unknown values (R2): an unsupported filter in an output, in an `assign`, in a condition, in a loop, in a sum and as an argument to `{% render %}`. In each case the rest renders, nothing is reported as a mistake, and the cause is counted once per place. Shown by: tests.
 - [x] A5 Wrong kinds (R6): a text given to `external_video_tag`, and a number given to `image_url`. Shown by: tests.
@@ -48,6 +48,8 @@ Decided by the orchestrator during the review, without the user:
 - P8 What the documentation settles is built, with its address in the test. Where it leaves a part open, that part stays unknown.
 - P9 Data is checked against the object list when it's read, and a mistake names the data file and line, never the theme.
 - P10 `loading` is unknown in a snippet that's rendered alone.
+- P11 A result that the documentation shows only in some places, such as the brightness of white, is unknown everywhere else: printed, in another filter, comparison, loop or range. The rule is in one file, `partly_known.rb`.
+- P12 `color_lighten` and `color_darken` work in HSL with exact fractions and give a color. `color_brightness` is rounded to hundredths. Results past white or black, halves, and whole numbers in print stay unknown.
 
 ## Open decisions
 None.
@@ -68,14 +70,14 @@ If it doesn't fit one session, merge after step 2 and finish step 3 on a second 
 ## Progress
 All three steps are built, step 3 on `feature/more-filters`. `video_tag` and `shopify_asset_url` are left out, see below.
 
-- A1: `filter_tests.rs`, `color_and_font_tests.rs` and `product_filter_tests.rs`. A case from a page that can't match says why.
-- A2 is met on Dawn and the private theme. Horizon is just below, because `video_tag` has 7 uses there and `shopify_asset_url` 2. `line_items_for`, which isn't in R5, has 3 and would bring it to 95.0%. Counted over every Liquid file of a theme, not only the ones it uses, as the research did:
+- A1: `filter_tests.rs`, `color_and_font_tests.rs`, `product_filter_tests.rs`, and `further_use_tests.rs` for P11. A case from a page that can't match says why, and an expectation that isn't on a page says how it was worked out.
+- A2: at least 95% on all three. What's missing on Horizon is mostly `video_tag`, with 7 uses. Counted over every Liquid file of a theme, not only the ones it uses, as the research did:
 
 | Theme | Uses of Shopify's filters | After step 2 | After step 3 |
 | --- | --- | --- | --- |
-| Horizon | 563 | 76.9% | 94.5% |
-| Dawn | 965 | 86.7% | 97.2% |
-| The private theme | 673 | 79.9% | 95.2% |
+| Horizon | 563 | 76.9% | 95.0% |
+| Dawn | 965 | 86.7% | 97.6% |
+| The private theme | 673 | 79.9% | 95.7% |
 
 - A3, A4: `unknown_tests.rs`.
 - A5: `addresses_of_images` and `external_videos`.
@@ -88,7 +90,7 @@ All three steps are built, step 3 on `feature/more-filters`. `video_tag` and `sh
 | Dawn | 40 | 21, 52% (20) | 18 (17) | 6 (6) |
 
   The test fills each `{% doc %}` parameter by its name or type, and since step 3 a color with the sample store's. Without that Horizon has 116 and 111. It takes the settings from the theme's own file without types, so a font or a color that comes from a setting is a text there. A gap behind a condition that the sample store doesn't meet isn't seen. The private theme, counted once the same way: 173 of 209 (165), 163 (156), 27 (31).
-- Most frequent causes on Horizon: `line_item.index` 9, `font_modify` with a text from the settings 8, `section` 5, and `block`, `color_contrast` and `money_without_currency` with nothing 4 each. On Dawn: `image_url` without a size 6, `line_item.index` 6, `line_items_for` 6, `section` 5.
+- Most frequent causes on Horizon: `line_item.index` 9, `font_modify` with a text from the settings 8, `section` 5, and `block`, `color_contrast` and `money_without_currency` with nothing 4 each. On Dawn: `image_url` without a size 6, `line_item.index` 6, `section` 5.
 - A8: open for the review.
 - `gate check` prints the same as before on Horizon and Dawn, in the same time.
 
@@ -97,14 +99,14 @@ Where Shopify's documentation is silent, the value is unknown:
 - `color_contrast`: a ratio that would be rounded up. The example fits rounding and cutting off.
 - `color_lighten` and `color_darken`: a result beyond white or black, and a part that ends in exactly one half, such as white darkened by 10.
 - `color_modify`: hue, saturation and lightness, an alpha of 0 or 1 or with more than two places, and reading `.red` from the result.
-- Colors as text: only `#abc`, `#aabbcc`, `rgb()` and `rgba()` with commas are read. Changing one that isn't written with `#` is unknown, except for its alpha. So is anything but `color_to_hex` and the alpha for a transparent one.
-- `font_face` and `font_url`: fonts of the system, and those with more than one word in their name, because the pages show no such file.
+- Colors as text: only `#abc`, `#aabbcc`, `#aabbccdd`, `rgb()` and `rgba()` with commas are read. Changing one that isn't written with `#` is unknown, except for its alpha. So is anything but `color_to_hex` and the alpha for a transparent one.
+- `font_face` and `font_url`: fonts of the system, those with more than one word in their name, and oblique ones, because the pages show no such file.
 - `font_modify`: `lighter` and `bolder`, and a weight that isn't a text.
 - `money_without_currency`: a format with HTML.
-- `metafield_tag`: `file_reference`, since the page contradicts itself, `date_time`, `money`, `json`, rich text and metaobjects. Also special characters, a whole number as a decimal or a rating, more than two places in a measurement, and dates in other languages than English.
+- `metafield_tag`: `file_reference`, since the page contradicts itself, `date_time`, `money`, `json`, rich text and metaobjects. Also special characters, a whole number as a decimal or a rating, a number with more than 15 digits or 9 places, more than two places in a measurement, and dates in other languages than English.
 - `standard_event_data`: the cart, a product with a selected variant, a filtered collection, special characters.
-- `time_tag`: a time without a time zone, a `datetime` that differs between that zone and UTC, the names of months and days in other languages, and Shopify's own formats by name, which are the only ones that Horizon and Dawn use.
-- `external_video_url`: Vimeo, `true` and `false` as options, options whose place could depend on how Shopify sorts them, and the address on its own.
+- `time_tag`: a time without a time zone or with fractions of a second, a `datetime` that differs between that zone and UTC, the names of months and days in other languages, and Shopify's own formats by name, which are the only ones that Horizon and Dawn use.
+- `external_video_url`: Vimeo, `true` and `false` as options, another value for an option that Shopify sets itself, options whose place could depend on how Shopify sorts them, and the address on its own.
 - `external_video_tag`: more than one attribute, and the title of a video without an alt text. Horizon and Dawn use options that aren't documented in every place, so their videos stay unknown.
 - `video_tag` isn't built: no video would be known as a whole. The page says that `loading` is added by itself for sections further down, but no example shows it or its place among the attributes, whether it's added or given by the theme.
 - `shopify_asset_url` isn't built: the page shows the address of one of its six files, `option_selection.js`, and neither theme uses that one.
@@ -127,9 +129,9 @@ Calls made by the implementer:
 - Shopify's texts are read from `shopify_system_translations.json` beside the object list when a render starts. The list has the MIT licence; nothing of it is in the program.
 - The rules for plurals are written from Unicode's CLDR, which the documentation names. They cover the languages that Shopify translates its own messages into; in any other a text with `count` is unknown.
 
-- White, black and every gray have a whole number as brightness, and themes only compare it. So `color_brightness` gives them a number that can be compared but is unknown when printed. `color_contrast` prints `3.0` and `brightness_difference` prints `134`, so neither form can be taken.
-- `color_lighten` and `color_darken` work in HSL with exact fractions. Their pages don't name the way, but it gives both examples, and rounding hue, saturation or lightness to whole numbers first doesn't. Brightness is rounded to the nearest hundredth, as 143.886 is 143.89.
-- They give a color and not a text, as the corrected list says, because Dawn reads `.red` from the result.
+- White, black and every gray have a whole number as brightness, and themes only compare it, so P11 applies. `color_contrast` prints `3.0` and `brightness_difference` prints `134`, so neither form can be taken.
+- The pages of `color_lighten` and `color_darken` don't name HSL, but exact HSL gives both examples and rounding hue, saturation or lightness to whole numbers first doesn't. Dawn reads `.red` from the result, so it's a color.
+- The result of `color_modify` is a text, as its page says. Reading `.red` from it is unknown.
 - The part of a font's address that comes from the file's content is always 1.
 - An option that isn't documented is unknown. Only a value of the wrong kind is an error (R6), in `external_video_tag` and `standard_event_data`, whose pages name the kinds. Nothing at all is unknown there.
 - The sample store got a color. Fonts, metafields and videos are only in the tests' own data, because nothing in the sample store could refer to them yet.
@@ -158,6 +160,11 @@ Not changed:
 `render_context.rb`, `unknown_in_tags.rb` and `filter_calls.rb` say which method of the gem each part stands in for, and which test fails without it. Each part was switched off once to see that test fail.
 
 Second round on 684f425: all of that fixed. Six smaller findings, fixed as well: filters compared an object with a text as if the answer were known, `null` in the data was printed or blamed on the theme, `cart == nil` asked whether the cart is empty, loops over an unknown list weren't listed, one unknown item in `concat`'s list hid the others, and a byte order mark inside a data file's text was replaced.
+
+Review of step 3 on c597cc7: a reviewer, and a verifier who tried about 3,850 inputs. No example of a page came out differently. All findings were reproduced and fixed:
+- Results with a class of their own went on into the gem, which took them for an empty object or a number, so `size` gave 0 and a condition took a branch that nobody was told about. P11 is the answer. The gem's error for an unknown `limit`, `offset`, `cols` or range is no longer blamed on the theme.
+- Values were printed that the documentation doesn't show: a brightness that is only whole after rounding, `alpha` as `1`, very small and very long decimals, February 30, an empty format, English months in another language's `datetime`, a handle that is nothing, another value for Shopify's own video options, and oblique font files.
+- `list_format: "unordered"` and colors with eight digits were unknown, although they're documented.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for the counts, `research/corpus/engine.md` and `kit.rb` for typed data in the prototype.
