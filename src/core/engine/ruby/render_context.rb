@@ -1,27 +1,119 @@
-# What the gem needs to know while it renders one file, and what gate adds to it.
+# What the gem needs to know while it renders one file, and what gate adds to it: the line
+# that runs, the lists of mistakes and unknown values, and which errors count.
+#
+# The classes here stand in for some of the gem's methods. `super` calls the gem's own.
+# Each says which method it is, what goes wrong without it, and which test shows it. The
+# tests are in unknown_tests.rs and tests.rs.
 
+# Stands in for methods in context.rb. The gem makes one context for each file:
+# - `evaluate` gives the value of a name or a text. It notes who asked, so that errors and
+#   unknown values get the right file and line.
+#   Test: a_property_is_misspelled_or_only_left_out_of_the_data
+# - `find_variable` looks up a name. Without it, a variable that the data lacks would pass
+#   for nothing. Test: what_shopifys_list_may_lack_is_unknown
+# - `new_isolated_subcontext` makes the context of a snippet. Without it, a misspelled
+#   filter in a snippet would print its input. Test: snippets_know_the_same_filters
+# - `handle_error` gets each error. Without it, an error that only comes from an unknown
+#   value would be reported against the theme.
+#   Tests: an_unknown_value_leaves_the_rest_and_is_counted_once, and
+#   mistakes_beside_an_unknown_value_are_reported
 class RenderContext < Liquid::Context
-  # The line of the output tag or `assign` whose filters are running.
-  attr_accessor :line_number
+  include FilterCalls
 
-  # Extends the gem's context.rb: each filter is called through this method.
-  def invoke(filter, *arguments)
-    result = super
-    input, property = arguments
-    registers[:names]&.check_filter(filter, input, property, self)
-    result
+  class << self
+    # The one that evaluated something last. The objects of the store are shared by all
+    # files, so they ask here who is reading them.
+    attr_accessor :running
   end
 
-  # The gem calls this for each `{% render %}`, and leaves the setting out.
+  # The line of what is evaluated now.
+  attr_accessor :line_number
+  # The last unknown value that was read since the tag began which runs now, if any.
+  attr_accessor :unknown_in_tag
+  # For the condition that is worked out now: the answers taken for its unknown parts.
+  attr_accessor :assumed_answers
+
+  # Makes an unknown value and notes the place, for gate to count.
+  def unknown(cause)
+    registers[:unknown_values] << { name: template_name, line: line_number, cause: cause }
+    Unknown.because(cause)
+  end
+
+  # A property that an object on Shopify always has a value for. The data can still have
+  # `null` or an empty text there, and that isn't the theme's mistake.
+  def required(object, property)
+    value = object[property]
+    return value unless value.nil? || value == ""
+
+    unknown("#{object.type_name}.#{property}, which is nothing in the data")
+  end
+
+  # nil when it's known whether the two are equal. Shopify's documentation doesn't say how
+  # an object compares with a text or a number.
+  def unknown_comparison(left, right)
+    left_object, right_object = [left, right].map { |side| [side].flatten.grep(ThemeObject).first }
+    object = left_object || right_object
+    return if object.nil?
+
+    if left_object && right_object
+      return if left_object.comparable_with?(right_object)
+    else
+      other = left_object ? right : left
+      return if [nil, true, false, []].include?(other)
+    end
+    unknown("how #{object.type_name} compares with something else")
+  end
+
+  # Notes that an unknown value has decided whether the code of a tag runs, or how often.
+  def note_undecided
+    registers[:undecided_places] << { name: template_name, line: line_number }
+  end
+
+  def mistake(message)
+    registers[:mistakes] << { name: template_name, line: line_number, message: message }
+  end
+
+  def path_of_page
+    request = static_environments.first["request"]
+    request ? request["path"] : unknown("request isn't in the data")
+  end
+
+  def evaluate(expression)
+    RenderContext.running = self
+    value = super
+    self.unknown_in_tag = value if value.is_a?(Unknown)
+    value
+  end
+
+  # Whether Shopify gives the name to every file, but the data doesn't have it.
+  def missing_global?(name)
+    registers[:global_names].include?(name) && !variable_defined?(name)
+  end
+
+  def find_variable(name, **options)
+    missing_global?(name) ? unknown("#{name} isn't in the data") : super
+  end
+
+  # The gem leaves this setting out.
   def new_isolated_subcontext
     super.tap { |inner| inner.strict_filters = strict_filters }
   end
 
-  # The gem calls this for each error, and prints what it gives back.
+  # Mistakes also in a tag that has read an unknown value. Any other error in such a tag
+  # may come from that value.
+  NAME_ERRORS = [Liquid::UndefinedVariable, Liquid::UndefinedFilter].freeze
+
+  # The gem prints what this gives back.
   def handle_error(error, line = nil)
     text = super
     raise OutputTooLong if error.is_a?(Liquid::MemoryError)
 
+    if unknown_in_tag && !NAME_ERRORS.include?(error.class)
+      errors.clear
+      # What the tag would have run or assigned is missing.
+      note_undecided
+      return unknown_in_tag.to_s
+    end
     # Not `error`: when Ruby code failed, the gem notes an error of its own instead.
     registers[:mistakes] << describe(errors.last)
     # The gem's own list would keep every single error of a tag in a loop.
@@ -45,7 +137,10 @@ class OutputTooLong < Exception
   end
 end
 
-# Extends the gem's block_body.rb, which catches the errors of each tag.
+# Stands in for `render_node` in block_body.rb, which renders one tag or output, and
+# catches its error. Without the first line, an unknown value read by one tag would hide the
+# errors of all tags after it. Test: mistakes_beside_an_unknown_value_are_reported
+# For the frames see early_exits.rb.
 class ThemeBlockBody < Liquid::BlockBody
   # They can contain others, and only about 65 frames fit inside each other.
   NESTED = [Liquid::Block, Liquid::Render, Liquid::Include].freeze
@@ -53,13 +148,19 @@ class ThemeBlockBody < Liquid::BlockBody
   private
 
   def render_node(context, output, node)
-    return super if NESTED.any? { |type| node.is_a?(type) }
-
-    in_own_frame { super }
+    context.unknown_in_tag = nil
+    if NESTED.any? { |type| node.is_a?(type) }
+      super
+    else
+      in_own_frame { super }
+    end
   end
 end
 
-# Extends the gem's variable.rb, which holds a value with its filters.
+# Stands in for methods in variable.rb, which holds a value with its filters. Without
+# `render`, an unknown value would have the line of an output before it.
+# Tests: an_unknown_value_leaves_the_rest_and_is_counted_once, and
+# a_byte_that_is_not_text_leaves_the_rest_of_the_file
 module VariableForContext
   def render(context)
     context.line_number = line_number
@@ -76,3 +177,22 @@ module VariableForContext
   end
 end
 Liquid::Variable.prepend(VariableForContext)
+
+# Stands in for `evaluate` in variable_lookup.rb, which reads names such as `product.title`.
+# It sets the line for all that goes wrong while the name is read.
+# Test: conditions_and_loops_that_an_unknown_value_decides_are_listed
+module PathForContext
+  def evaluate(context)
+    context.line_number = context.registers[:file_system].line_of(self) || context.line_number
+    value = super
+    value.nil? ? unknown_key(context) : value
+  end
+
+  private
+
+  # `list[key]` gives nil when the key is unknown.
+  def unknown_key(context)
+    Unknown.in([name, *lookups].map { |part| context.evaluate(part) })
+  end
+end
+Liquid::VariableLookup.prepend(PathForContext)
