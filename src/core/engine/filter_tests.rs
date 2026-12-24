@@ -328,6 +328,8 @@ fn addresses_of_images() {
             "{{ product | image_url: width: 450 }}",
             address("v=1&width=450"),
         ),
+        // The page says that a size is required, but Dawn and Horizon do this on every page.
+        ("{{ product | image_url }}", address("v=1")),
         (
             "{{ product.featured_image | image_url: height: 450 }}",
             address("height=450&v=1"),
@@ -354,6 +356,7 @@ fn addresses_of_images() {
             address("quality=80&v=1&width=450"),
         ),
     ]);
+    // Seen by users: https://github.com/0xtlt/local-storefront/issues/124
     assert_errors(&[
         (
             "{{ 5 | image_url: width: 100 }}",
@@ -361,10 +364,20 @@ fn addresses_of_images() {
         ),
         (
             "{{ nil | image_url: width: 100 }}",
-            "image_url needs an image, not nothing",
+            "invalid url input (image_url got nothing)",
+        ),
+        (
+            "{{ mug | image_url: width: 100 }}",
+            "invalid url input (image_url got a product without a picture)",
         ),
     ]);
+    // Horizon asks like this for a picture that may be missing. The variable isn't set.
+    assert_prints(&[(
+        "{% assign image = nil | image_url: width: 100 %}{{ image }}",
+        String::new(),
+    )]);
     assert_unknown(&[
+        ("{{ '' | image_url: width: 100 }}", "image_url with a text"),
         (
             "{{ product | image_url: width: 5000 }}",
             "image_url with a width larger than the picture",
@@ -377,10 +390,13 @@ fn addresses_of_images() {
             "{{ product | image_url: width: 400, crop: 'middle' }}",
             "image_url with crop: middle",
         ),
-        // The page calls this an error, but Dawn and Horizon rely on it.
         (
-            "{{ product | image_url }}",
-            "image_url without a width or a height",
+            "{{ product | image_url: crop: 'top' }}",
+            "image_url with a crop, but without a size",
+        ),
+        (
+            "{{ product | image_url | image_tag: srcset: nil, loading: 'lazy' }}",
+            "the size that image_tag gives a picture whose address has none",
         ),
         // The page allows it, but the text alone doesn't tell the size of the picture.
         (
@@ -564,7 +580,6 @@ fn placeholders() {
     let texts = [
         "{{ 'collection-1' | placeholder_svg_tag }}",
         "{{ 'collection-1' | placeholder_svg_tag: 'custom-class' }}",
-        "{{ 'collection-9' | placeholder_svg_tag }}",
     ];
     let rendered = render_each(&texts, |_| {});
     let cause = "the drawing of placeholder_svg_tag";
@@ -574,10 +589,11 @@ fn placeholders() {
         assert_eq!(rendered.text, expected);
         assert_eq!(rendered.unknown_values[0].cause, cause);
     }
-    assert_eq!(
-        rendered[2].errors[0].message,
-        "placeholder_svg_tag has no drawing with this name: collection-9"
-    );
+    // Dawn does it, and the page doesn't say what comes out.
+    assert_unknown(&[(
+        "{{ 'page' | placeholder_svg_tag }}",
+        "placeholder_svg_tag with a name that isn't documented",
+    )]);
 }
 
 /// <https://shopify.dev/docs/api/liquid/filters/json>

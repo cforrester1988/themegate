@@ -10,9 +10,15 @@ require "unknown_tags"
 require "parse_context"
 require "partly_known"
 require "unknown"
+require "content_for_tag"
+require "render_tag"
 require "links_in_menus"
 require "theme_data"
+require "settings"
+require "setting_values"
+require "page_parts"
 require "unknown_in_tags"
+require "guessed_names"
 require "filter_calls"
 require "render_context"
 require "names"
@@ -42,7 +48,7 @@ class Theme
   # `shared` is the first line from gate.
   def initialize(shared)
     @templates = Templates.new(shared["files"])
-    @data = ThemeData.new(shared["data"])
+    @data = ThemeData.new(shared["data"], shared["settings"], shared["theme_blocks"])
     @for_context = {
       shopify_filters: shared["shopify_filters"],
       shopify_tags: shared["shopify_tags"],
@@ -60,7 +66,7 @@ def render(theme, question)
   mistakes = context.registers[:mistakes]
   theme.templates.misspelled_tags(context.registers[:shopify_tags]).each { |error| mistakes << describe(error) }
   { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a,
-    undecided_places: context.registers[:undecided_places].to_a }
+    undecided_places: context.registers[:undecided_places].to_a, outputs: context.registers[:outputs] }
 end
 
 def context_for(theme, question)
@@ -68,6 +74,9 @@ def context_for(theme, question)
     mistakes: Set.new,
     unknown_values: Set.new,
     undecided_places: Set.new,
+    outputs: { known: 0, unknown: 0 },
+    # Errors inside a `{% capture %}`, by the text that they put there.
+    captured_errors: {},
     names: (Names.new(theme.templates) if question["strict_names"]),
     global_names: theme.data.global_names,
     # The gem looks for snippets under these names.
@@ -75,24 +84,36 @@ def context_for(theme, question)
     template_factory: theme.templates,
     **theme.for_context,
   }
+  page = theme.data.globals(question["globals"])
+  section = PagePart.new(question["section"], page, theme.data) if question["section"]
   context = RenderContext.build(
     environment: Templates::ENVIRONMENT,
-    static_environments: theme.data.globals(question["globals"]),
+    static_environments: section ? section.variables : page,
     outer_scope: theme.data.read(question["variables"]),
     registers: registers,
   )
   context.strict_filters = true
+  context.part = section
   context
 end
 
 def text_of(templates, name, context)
-  text = templates.parsed(name).render(context)
+  text = +""
+  if context.part
+    context.part.print_in_element(text) { print_file(templates, name, context, text) }
+  else
+    print_file(templates, name, context, text)
+  end
   # `base64_decode` can print bytes that aren't text. `scrub` replaces them, as a browser does.
   text.force_encoding("UTF-8").scrub
+end
+
+def print_file(templates, name, context, text)
+  templates.parsed(name).render(context, output: text)
 rescue Liquid::Error => error
   # The file itself is broken. Shopify prints the message in its place.
   context.template_name = name
-  context.handle_error(error)
+  text << context.handle_error(error)
 end
 
 def answer(theme, line)

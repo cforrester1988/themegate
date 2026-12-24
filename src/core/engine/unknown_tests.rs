@@ -6,8 +6,8 @@ use serde_json::json;
 
 use super::store::DataMistake;
 use super::store::Store;
-use super::tests::{engine, error, files, strict};
-use super::{Rendered, Shared, UnknownValue};
+use super::tests::{engine, error, files, missing_property, strict};
+use super::{ErrorKind, Rendered, Shared, UnknownValue};
 use crate::core::objects::list::ObjectList;
 use crate::core::shopify::source_text::SourceText;
 
@@ -275,7 +275,7 @@ fn snippets_know_the_same_filters() {
 fn mistakes_beside_an_unknown_value_are_reported() {
     let text = "{% assign x = 1 | payment_terms %}{% if x and levle %}{% endif %}\n\
                 {{ x | shout }}\n\
-                {% if x %}{{ x }}{{ 1 | divided_by: 0 }}{% endif %}";
+                {{ x }}{{ 1 | divided_by: 0 }}";
     let rendered = render(&[("sections/a.liquid", text)], SHIRT);
     let expected = [
         error("sections/a", 1, "undefined variable levle"),
@@ -283,6 +283,130 @@ fn mistakes_beside_an_unknown_value_are_reported() {
         error("sections/a", 3, "divided by 0"),
     ];
     assert_eq!(rendered.errors, expected);
+}
+
+/// Shopify may never come there with the values that the page has here. What doesn't depend on
+/// a value is a mistake anyway.
+#[test]
+fn errors_behind_an_undecided_condition() {
+    let unknown_x = "{% assign x = 1 | payment_terms %}";
+    let bad = "{{ 1 | divided_by: 0 }}";
+    let cases = [
+        "{% if x %}BAD{% endif %}",
+        "{% if x == nil %}{% else %}BAD{% endif %}",
+        "{% unless x == nil %}{% if true %}BAD{% endif %}{% endunless %}",
+        "{% case x %}{% when 1 %}BAD{% endcase %}",
+        "{% for y in x %}BAD{% endfor %}",
+        "{% if x %}{% render 'b' %}{% endif %}",
+        // Through a name that was set there, also in a branch that didn't run here.
+        "{% if x %}{% assign y = 1 %}{% endif %}{% if y %}BAD{% endif %}",
+        "{% assign y = 1 %}{% if x == nil %}{% assign y = 2 %}{% endif %}{% if y == 1 %}BAD{% endif %}",
+        "{% if x %}{% assign y = 1 %}{% endif %}{% assign z = y %}{% if z %}BAD{% endif %}",
+        "{% if x %}{% capture y %}1{% endcapture %}{% endif %}{% if y == '1' %}BAD{% endif %}",
+        // The rest of the loop, when it may have ended before.
+        "{% for i in (1..2) %}{% unless x %}{% continue %}{% endunless %}BAD{% endfor %}",
+        "{% for i in (1..2) %}{% if i %}{% if x == nil %}{% break %}{% endif %}{% endif %}BAD{% endfor %}",
+    ];
+    let cause = "an error behind a condition or loop that an unknown value decided";
+    for case in cases {
+        let text = format!("{unknown_x}{}", case.replace("BAD", bad));
+        let theme = [
+            ("sections/a.liquid", text.as_str()),
+            ("snippets/b.liquid", bad),
+        ];
+        let rendered = render(&theme, SHIRT);
+        assert_eq!(rendered.errors, [], "{case}");
+        let last = rendered.unknown_values.last().unwrap();
+        assert_eq!(last.cause, cause, "{case}");
+    }
+
+    // After the condition, and with a name that is known again.
+    for case in [
+        "{% if x %}{% endif %}BAD",
+        "{% if x %}{% assign y = 1 %}{% endif %}{% assign y = 2 %}{% if y %}BAD{% endif %}",
+        "{% if true or x %}BAD{% endif %}",
+        "{% for i in (1..2) %}{% unless x %}{% break %}{% endunless %}{% endfor %}BAD",
+        "{% if x %}{% for i in (1..2) %}{% break %}{% endfor %}{% endif %}BAD",
+    ] {
+        let text = format!("{unknown_x}{}", case.replace("BAD", bad));
+        let rendered = render(&[("sections/a.liquid", &text)], SHIRT);
+        assert_eq!(
+            rendered.errors,
+            [error("sections/a", 1, "divided by 0")],
+            "{case}"
+        );
+    }
+
+    let text = format!("{unknown_x}{{% if x %}}{{{{ 1 | shout }}}}{{% render 'b' %}}{{% endif %}}");
+    let theme = [
+        ("sections/a.liquid", text.as_str()),
+        ("snippets/b.liquid", "{{ 'a }}"),
+    ];
+    let messages = render(&theme, SHIRT)
+        .errors
+        .into_iter()
+        .map(|error| error.message);
+    let messages: Vec<String> = messages.collect();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+}
+
+/// The gem leaves out the message of a tag that never prints, and Shopify runs the gem.
+#[test]
+fn errors_that_shopify_does_not_print() {
+    let silent = |name: Option<&str>| ErrorKind::Silent(name.map(str::to_string));
+    let captured = || ErrorKind::Captured("y".to_string());
+    let bad = "{{ 1 | divided_by: 0 }}";
+    let cases = [
+        (
+            "{% assign y = 5 %}{% assign y = 1 | divided_by: 0 %}{{ y }}",
+            "5",
+            silent(Some("y")),
+        ),
+        (
+            "{% if 1 > 'a' %} {% assign y = 1 %} {% endif %}",
+            "",
+            silent(None),
+        ),
+        ("{% capture y %}BAD{% endcapture %}", "", captured()),
+        (
+            "{% capture y %}{% render 'b' %}{% endcapture %}",
+            "",
+            captured(),
+        ),
+    ];
+    for (text, printed, kind) in cases {
+        let text = text.replace("BAD", bad);
+        let theme = [
+            ("sections/a.liquid", text.as_str()),
+            ("snippets/b.liquid", bad),
+        ];
+        let rendered = render(&theme, SHIRT);
+        assert_eq!(rendered.text, printed, "{text}");
+        let kinds: Vec<ErrorKind> = rendered.errors.into_iter().map(|one| one.kind).collect();
+        assert_eq!(kinds, [kind], "{text}");
+    }
+
+    for text in [
+        "{% if 1 > 'a' %}text{% endif %}",
+        "{% capture y %}BAD{% endcapture %}<p>{{ y | strip }}</p>",
+        "{% capture y %}BAD{% endcapture %}{% capture z %}{{ y }}{% endcapture %}{{ z }}",
+    ] {
+        let text = text.replace("BAD", bad);
+        let rendered = render(&[("sections/a.liquid", &text)], SHIRT);
+        assert!(rendered.text.contains("Liquid error"), "{text}");
+        let kinds: Vec<ErrorKind> = rendered.errors.into_iter().map(|one| one.kind).collect();
+        assert_eq!(kinds, [ErrorKind::Liquid], "{text}");
+    }
+
+    // With letters beyond ASCII in the message and in what is printed after it.
+    let text = "{% capture y %}{% render 'b' %}{% endcapture %}{{ 'Größe' }}";
+    let theme = [
+        ("sections/a.liquid", text),
+        ("snippets/b.liquid", "{{ 'Größe }}"),
+    ];
+    let rendered = render(&theme, SHIRT);
+    assert_eq!(rendered.text, "Größe");
+    assert_eq!(rendered.errors.len(), 1, "{:?}", rendered.errors);
 }
 
 #[test]
@@ -317,8 +441,8 @@ fn a_property_is_misspelled_or_only_left_out_of_the_data() {
     ];
     let rendered = render(&theme, SHIRT);
     let expected = [
-        error("snippets/b", 1, "undefined property titel"),
-        error("snippets/c", 3, "undefined property pirce"),
+        missing_property("snippets/b", 1, "titel", "the object `product`"),
+        missing_property("snippets/c", 3, "pirce", "the object `product`"),
     ];
     assert_eq!(rendered.errors, expected);
     let expected = [

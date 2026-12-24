@@ -33,6 +33,42 @@ pub struct JsonProperty {
     pub value: JsonValue,
 }
 
+impl JsonValue {
+    /// The value with this name in an object. When a name is there twice, JSON uses the last.
+    pub fn get(&self, name: &str) -> Option<&JsonValue> {
+        let found = self.properties().iter().rfind(|one| one.name == name)?;
+        Some(&found.value)
+    }
+
+    /// Nothing for a value that isn't a text.
+    pub fn as_text(&self) -> Option<&str> {
+        match &self.content {
+            JsonContent::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Those of an object. Any other value has none.
+    pub fn properties(&self) -> &[JsonProperty] {
+        match &self.content {
+            JsonContent::Object(properties) => properties,
+            _ => &[],
+        }
+    }
+
+    /// Those of a list. Any other value has none.
+    pub fn items(&self) -> &[JsonValue] {
+        match &self.content {
+            JsonContent::List(items) => items,
+            _ => &[],
+        }
+    }
+
+    pub fn is_true(&self) -> bool {
+        matches!(self.content, JsonContent::Boolean(true))
+    }
+}
+
 /// The error has the line and what's wrong there.
 pub fn read_json(source: &SourceText) -> Result<JsonValue, (usize, String)> {
     let root = to_json_node(&source.text).map_err(|failed| match failed.errors.first() {

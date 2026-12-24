@@ -14,6 +14,7 @@ use crate::core::report::NO_EXTENSION;
 use crate::core::report::Place;
 use crate::core::report::Report;
 use crate::core::report::Severity;
+use crate::core::report::rendered::Rendered;
 
 /// In bytes. Several times the 140 characters that the renderer shows, so that it still
 /// sees that the line goes on and writes `...` there.
@@ -34,6 +35,9 @@ pub fn format(report: &Report, colour: bool) -> String {
     text.push_str(&format_extensions(report));
     text.push_str(&format_summary(report));
     text.push('\n');
+    if let Some(rendered) = &report.rendered {
+        text.push_str(&format_rendered(rendered));
+    }
     text.push_str(&format_baseline(report));
     for coverage in &report.coverage {
         text.push_str(&format_coverage(coverage));
@@ -65,6 +69,9 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
         .element(shown_code);
     if let Some(hint) = &finding.hint {
         parts = parts.element(Level::HELP.message(hint.as_str()));
+    }
+    if !finding.seen_in.is_empty() {
+        parts = parts.element(Level::NOTE.message(seen_in(&finding.seen_in)));
     }
     if finding.ambiguous {
         parts = parts.element(Level::NOTE.message(AMBIGUOUS));
@@ -101,14 +108,85 @@ fn format_extensions(report: &Report) -> String {
     text
 }
 
+/// How many places of a finding, and how many causes, are written out.
+const MOST_LISTED: usize = 10;
+
+fn seen_in(places: &[String]) -> String {
+    let listed = places.iter().take(MOST_LISTED);
+    let listed: Vec<&str> = listed.map(String::as_str).collect();
+    let mut text = format!("seen in {}", listed.join(", "));
+    if places.len() > MOST_LISTED {
+        text.push_str(&format!(" and {} more", places.len() - MOST_LISTED));
+    }
+    text
+}
+
 fn format_summary(report: &Report) -> String {
+    let looked_at = match &report.rendered {
+        Some(rendered) => format!(
+            "Rendered {} of {}",
+            count(rendered.sections, "section"),
+            count(rendered.templates, "template")
+        ),
+        None => format!("Checked {}", count(report.files.len(), "file")),
+    };
     format!(
-        "Checked {}: {}, {}, {}",
-        count(report.files.len(), "file"),
+        "{looked_at}: {}, {}, {}",
         count(report.count(Severity::Error), "error"),
         count(report.count(Severity::Warning), "warning"),
         count(report.count(Severity::Info), "info"),
     )
+}
+
+/// What a clean run doesn't show.
+fn format_rendered(rendered: &Rendered) -> String {
+    let Rendered {
+        outputs,
+        known_outputs,
+        undecided,
+        stand_ins,
+        ..
+    } = rendered;
+    let mut text = format!(
+        "Known values: {known_outputs} of {}",
+        count(*outputs, "output")
+    );
+    if let Some(percent) = (known_outputs * 100).checked_div(*outputs) {
+        text.push_str(&format!(" ({percent}%)"));
+    }
+    text.push('\n');
+    let causes = rendered.most_frequent_causes();
+    if !causes.is_empty() {
+        text.push_str("Unknown, with the number of places in the theme:\n");
+    }
+    for (cause, places) in causes.iter().take(MOST_LISTED) {
+        text.push_str(&format!("{places:>6}  {cause}\n"));
+    }
+    if causes.len() > MOST_LISTED {
+        let more = count(causes.len() - MOST_LISTED, "other cause");
+        text.push_str(&format!("        and {more}, which --format json lists\n"));
+    }
+    if *undecided > 0 {
+        let places = count(*undecided, "place");
+        text.push_str(&format!(
+            "An unknown value decides what runs in {places}, so other code can run there on Shopify\n"
+        ));
+    }
+    if *stand_ins > 0 {
+        let objects = count(*stand_ins, "object");
+        text.push_str(&format!(
+            "{objects} of the real store replaced by one of the sample store\n"
+        ));
+    }
+    for (what, times) in &rendered.left_out {
+        text.push_str(&format!("Left out: {what} ({times})\n"));
+    }
+    text.push_str(
+        "Not rendered yet: layouts, section groups, Liquid templates, and sections that no \
+         template uses\n\
+         gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
+    );
+    text
 }
 
 /// Empty when the baseline changed nothing.

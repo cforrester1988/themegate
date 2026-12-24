@@ -19,7 +19,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | | **Stage 3: rendering** | | | |
 | 15 | [liquid-engine](liquid-engine.done.md) | Run Shopify's own Ruby engine inside `gate` | 5 | done, 0586a7e |
 | 24 | [rendering-base](rendering-base.done.md) | Shopify's filters and objects and a sample store, shared by pages and tests | 8, 15 | done, a2563b5 |
-| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | ready |
+| 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | steps 1 and 2 in review, 3 and 4 follow |
 | 16 | [theme-tests](theme-tests.md) | Tests for snippets, blocks and sections in Vitest, with `gate` rendering the Liquid | 23, 24 | ready |
 | 25 | [sample-store](sample-store.md) | Sold out, empty cart, a second language, metafields, and a theme's own data | 18, 23 | ready |
 | 26 | [rendered-html](rendered-html.md) | Text escaped twice, broken nesting, empty CSS values, repeated IDs | 23, judged | ready |

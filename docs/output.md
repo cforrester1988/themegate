@@ -1,6 +1,6 @@
 # Output and exit codes
 
-`gate check` prints for people unless `--format` says otherwise:
+`gate check` and `gate render` print for people unless `--format` says otherwise:
 
 - `--format text`, the default: each finding with its line of code, then a summary.
 - `--format json`: one JSON object for scripts and coding agents.
@@ -33,6 +33,7 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `findings` | See below |
 | `unchecked` | For each check of gate's own: how many places it could decide (`checked`), how many it couldn't (`count`), how many of those for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). `UnknownObjectProperty` counts only reads from known objects. Reads from something that isn't known count under `UnknownProperty`, so look at both to see how much was checked. A check that's turned off or couldn't run isn't in here. |
 | `extensions` | Only for an app: the theme app extensions that were checked, as a list of `{path, filesChecked}`. The path starts from the app's folder, or is `.` when you gave the extension's own folder. With `finished: true`, an empty list means that the app has none and there was nothing to check. |
+| `rendered` | Only for `gate render`, see [below](#a-render) |
 | `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when that isn't known, because the run isn't finished or a file can't be parsed and hides them. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
@@ -51,7 +52,10 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. When only gate can't use the list, because it has a new form, those findings are kept and the message names the checks of gate's own that didn't run. |
 | `unreadable-file` | A file or folder can't be read. That can also be one of an app's TOML files, a path or pattern in `extension_directories` that no folder fits, or a link that leaves the app: an extension can be missing from the report then. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
-| `crashed` | A check, or all of Shopify's, crashed |
+| `crashed` | A check, or all of Shopify's, crashed. For `gate render`, gate or Liquid itself failed at a tag, which is rarely a mistake in the theme. |
+| `broken-template` | Only for `gate render`, as the next two: a JSON template can't be read, or names a section that isn't there. One problem lists all that's wrong in a template. |
+| `render-stopped` | A section ran for too long or printed too much. The message names it. The others are still rendered. |
+| `no-engine` | The Liquid engine that is installed beside gate is missing or can't be used |
 
 For an app, every `path` starts from the app's folder instead of the theme's root.
 
@@ -217,6 +221,61 @@ A section with a mistake in its schema.
   }
 }
 ```
+
+## A render
+
+`gate render` renders every section of the theme's JSON templates with its settings and blocks, and with the products and collections of a small invented shop. It finds what `gate check` can't see in the files alone:
+
+| Check | Severity | What it finds |
+| --- | --- | --- |
+| `LiquidError` | error | An error that Shopify would print into the page |
+| `SilentLiquidError` | warning | An error that the visitor doesn't see. A failing `assign` prints nothing, and the variable stays what it was before. So does a failing `if`, `case` or `for` with nothing to print inside. An error inside a `capture` becomes a part of the variable's text, and is a `LiquidError` once that is printed. |
+| `MissingTranslation` | error | A text that is missing in the language files. The language is that of the default file, such as `fr.default.json`. |
+
+`UnknownProperty` and `UnknownObjectProperty` count only when `.theme-check.yml` turns them on. All five can be set up there, and silenced in a file, like the checks of `gate check`.
+
+`{% assign image = variant.image | image_url: width: 200 %}` isn't reported when there's no picture. It's a usual way to ask for one, and leaves `image` empty.
+
+```text
+sections/grid.liquid:1:1: warning[SilentLiquidError]: Liquid error: divided by 0. Shopify shows no message here, so `share` stays what it was before.
+  |
+1 | {% assign share = 100 | divided_by: section.settings.columns %}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: seen in templates/collection.json (main), templates/page.json (main)
+
+sections/grid.liquid:2:1: error[LiquidError]: Liquid error: divided by 0
+  |
+2 | <p>{{ 100 | divided_by: section.settings.columns }}</p>
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: seen in templates/collection.json (main), templates/page.json (main)
+
+Rendered 2 sections of 2 templates: 1 error, 1 warning, 0 infos
+Known values: 2 of 4 outputs (50%)
+Unknown, with the number of places in the theme:
+     1  an error behind a condition or loop that an unknown value decided
+     1  canonical_url of a collection page
+     1  canonical_url of a page page
+An unknown value decides what runs in 1 place, so other code can run there on Shopify
+Not rendered yet: layouts, section groups, Liquid templates, and sections that no template uses
+gate finds some mistakes. Only Shopify's preview shows whether a page is right
+```
+
+**A clean run finds no mistake, but doesn't show that a page is right.** gate doesn't know everything that Shopify's servers put into a page. It marks each such value as unknown and never guesses one, and it reports no error that such a value may have caused. Unknown values don't change the exit code. How many there are is part of the result:
+
+- `unchecked` has the entry `LiquidError`. Its `reasons` say what was unknown and in how many places of the theme.
+- An error or a missing text behind a condition or loop that an unknown value decided isn't a finding, because Shopify may never get there on that page. It's among the `reasons` as `an error behind a condition or loop that an unknown value decided`, or with `a missing translation` in place of `an error`. The same goes for what follows a `break` or `continue` behind such a condition, up to the end of the loop. A misspelled filter and a file that is missing or can't be parsed are reported anyway, since no value changes that.
+- `rendered` has the number of `templates` and `sections`, how many output tags such as `{{ title }}` ran (`outputs`), and how many of them had a known value (`knownOutputs`). One in a loop counts on each turn.
+- `undecided` is the number of conditions and loops where an unknown value decided what ran. Other code can run there on Shopify. A condition also counts when it reads a variable that was set behind another such condition in the same file.
+- `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
+- `leftOut` names other parts that weren't rendered, such as a template's changes for one market.
+
+A finding has one more field, `seenIn`: the templates, with the section, where the mistake came up. The same mistake on several pages is one finding. It marks a whole line, because the engine doesn't know the column. A mistake in a setting has the place of the setting in the JSON template.
+
+`filesChecked` is the number of section files that were rendered.
+
+Layouts, section groups, Liquid templates, and sections that no template uses aren't rendered yet.
 
 ## An app
 

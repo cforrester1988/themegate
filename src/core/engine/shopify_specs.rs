@@ -143,6 +143,7 @@ fn misses_in(engine: &Engine, group: &Group) -> Vec<String> {
     for (index, spec) in group.specs.iter().enumerate() {
         files.insert(format!("templates/{index}.liquid"), spec.template.clone());
         renders.push(Render {
+            section: None,
             name: format!("templates/{index}"),
             globals: spec.data.clone(),
             variables: Map::new(),
