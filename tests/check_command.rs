@@ -3,7 +3,11 @@
 mod common;
 
 use std::io;
+#[cfg(target_os = "linux")]
+use std::process::Command;
 
+#[cfg(target_os = "linux")]
+use common::run;
 use common::small_themes::{folder, theme};
 use common::{command, gate_check};
 
@@ -226,4 +230,30 @@ fn a_crash_in_the_library_ends_with_2() {
 
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
     assert_eq!(output.status.code(), Some(2));
+}
+
+/// As a page builder writes it. When every finding held a copy of its line, these took
+/// more than 2 GB.
+#[cfg(target_os = "linux")]
+#[test]
+fn many_findings_in_one_long_line_need_little_memory() {
+    let line = "<img src=\"a.png\">".repeat(1_000) + &"word ".repeat(200_000);
+    let theme = theme("long-line", &[("templates/page.liquid", &line)]);
+    let gate = command("long-line", &theme);
+
+    // macOS has no such limit. It's in kilobytes, and counts what is reserved but not used.
+    let mut limited = Command::new("sh");
+    limited
+        .args(["-c", "ulimit -v 1500000 && exec \"$0\" \"$@\""])
+        .arg(gate.get_program())
+        .args(gate.get_args())
+        // The only format that doesn't read each line again, which is slow in a test build.
+        .args(["--format", "github"]);
+    for (name, value) in gate.get_envs() {
+        limited.env(name, value.unwrap());
+    }
+    let run = run(&mut limited);
+
+    let findings = run.stdout.matches("title=ImgWidthAndHeight").count();
+    assert_eq!(findings, 1_000, "{}", run.stderr);
 }

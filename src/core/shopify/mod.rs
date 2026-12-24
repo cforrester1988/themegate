@@ -3,7 +3,6 @@
 //! files and settings for our own checks.
 
 pub mod broken_files;
-mod code_line;
 pub mod config;
 pub mod docset;
 mod effects;
@@ -22,6 +21,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc;
 
 use theme_check::context::Offense;
@@ -36,6 +36,7 @@ use crate::core::report::Place;
 use crate::core::report::Position;
 use crate::core::report::Severity;
 use crate::core::report::Source;
+use crate::core::report::code::Code;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::broken_files::hides_others;
@@ -145,14 +146,14 @@ fn catch_library_crash<T>(call: impl FnOnce() -> T) -> Result<T, Error> {
 }
 
 /// The file's text as Shopify's library reads it, which replaces broken characters.
-fn read_source(path: &str) -> String {
+fn read_source(path: &str) -> Rc<str> {
     // Unreadable here means that the file went away since the check. The finding
     // still stands, only without its line of code.
     let bytes = fs::read(path).unwrap_or_default();
-    String::from_utf8_lossy(&bytes).into_owned()
+    String::from_utf8_lossy(&bytes).into()
 }
 
-fn to_finding(offense: &Offense, source: &str, theme_root: &Path) -> Finding {
+fn to_finding(offense: &Offense, source: &Rc<str>, theme_root: &Path) -> Finding {
     Finding {
         check: offense.check.to_string(),
         source: Source::Shopify,
@@ -167,7 +168,7 @@ fn to_finding(offense: &Offense, source: &str, theme_root: &Path) -> Finding {
             path: relative_path(&offense.uri, theme_root),
             start: to_position(offense.start),
             end: to_position(offense.end),
-            code: code_line::code_line(source, offense.start_byte, offense.end_byte),
+            code: Code::new(source, offense.start_byte, offense.end_byte),
         },
         hides_others: hides_others(offense, source),
         ambiguous: false,
@@ -253,7 +254,7 @@ mod tests {
             suggest: None,
         };
 
-        let finding = to_finding(&offense, source, Path::new("/theme"));
+        let finding = to_finding(&offense, &source.into(), Path::new("/theme"));
 
         let (start, end) = (finding.place.start, finding.place.end);
         assert_eq!((start.line, start.column), (2, 4));

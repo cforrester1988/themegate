@@ -46,9 +46,9 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
     let Place {
         path, start, code, ..
     } = &finding.place;
-    let shown_code = Snippet::source(code.text.as_str())
+    let shown_code = Snippet::source(code.first_line())
         .line_start(start.line)
-        .annotation(AnnotationKind::Primary.span(code.marked.clone()));
+        .annotation(AnnotationKind::Primary.span(code.marked()));
 
     let mut parts = level
         .primary_title(finding.message.as_str())
@@ -120,7 +120,7 @@ fn format_coverage(coverage: &Coverage) -> String {
 }
 
 fn format_code(place: &Place) -> String {
-    let code = place.code.text.get(place.code.marked.clone()).unwrap_or("");
+    let code = &place.code.first_line()[place.code.marked()];
     format!("{}:{}: {code}", place.path, place.start.line)
 }
 
