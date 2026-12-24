@@ -1,6 +1,7 @@
 //! Adds what the settings in a JSON template or section group read from metafields and
 //! metaobjects.
 
+use std::collections::BTreeMap;
 use std::slice;
 
 use crate::core::model::meanings::find_meanings;
@@ -49,12 +50,14 @@ pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settin
                 objects: &types.objects,
                 definitions: &types.definitions,
                 metaobject: metaobject_in_template(&source.path),
+                passed: BTreeMap::new(),
             });
             types
                 .reads_in_json
                 .extend(uses.reads.into_iter().map(|read| PlacedRead {
                     place: setting.place(read.key.span, source),
                     read,
+                    from_callers: None,
                 }));
         }
     }

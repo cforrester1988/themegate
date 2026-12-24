@@ -35,6 +35,11 @@ impl Texts {
         Texts::Unknown(Reason::ComputedName)
     }
 
+    /// For what a snippet gets, before the files that render it have been looked at.
+    pub fn none_yet() -> Texts {
+        Texts::known(BTreeSet::new(), None, true)
+    }
+
     /// For a name that holds no value.
     pub fn nothing() -> Texts {
         Texts::known([None].into(), None, true)

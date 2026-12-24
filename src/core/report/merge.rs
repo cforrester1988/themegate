@@ -45,6 +45,7 @@ impl Report {
         for coverage in extension.coverage {
             self.add_coverage(coverage);
         }
+        self.unclear_arguments.extend(extension.unclear_arguments);
         self.custom_checks_skipped |= extension.custom_checks_skipped;
     }
 
@@ -59,6 +60,9 @@ impl Report {
             for place in &mut coverage.unread_code {
                 place.path = path_in(files_folder, &place.path);
             }
+        }
+        for place in &mut self.unclear_arguments {
+            place.path = path_in(files_folder, &place.path);
         }
         for problem in &mut self.problems {
             // The config names definitions files by their path from its own folder.

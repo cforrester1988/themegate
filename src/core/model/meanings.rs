@@ -180,6 +180,10 @@ impl Meanings {
         self.given.contains_key(name)
     }
 
+    pub fn given_names(&self) -> impl Iterator<Item = &String> {
+        self.given.keys()
+    }
+
     /// Whether a file that this one includes, or that includes it, can set the name.
     pub fn is_shared(&self, name: &str) -> bool {
         self.shared.contains(name)

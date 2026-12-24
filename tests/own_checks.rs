@@ -921,3 +921,55 @@ fn a_file_that_cannot_be_read_or_is_ignored_does_not_stop_the_check_on_values() 
         "\nMetafieldValue, comparisons and loops with metafields: 3 checked, 2 not checked";
     assert!(run.stdout.contains(summary), "{}", run.stdout);
 }
+
+/// The snippet only says `fit`, so the hint tells where that comes from.
+#[test]
+fn a_value_is_followed_into_the_snippet_that_gets_it() {
+    let snippet = "\
+{% if fit == 'regulr' %}{{ other.title }}{% endif %}
+{% case fit %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
+{% if large %}{% if fit == 'large' %}{% endif %}{% endif %}
+{% for size in sizes %}{{ size.width }}{% endfor %}";
+    let section = "\
+{% assign fit = product.metafields.custom.fit.value %}
+{% render 'fit', fit: fit, sizes: product.metafields.custom.sizes, other: product[key] %}";
+    let config = format!(
+        "Definitions:\n  files: [defs.json]\nMetafieldValue:\n  enabled: true\n{METAFIELD_CHECKS}"
+    );
+    let files = [
+        (".theme-check.yml", config.as_str()),
+        ("defs.json", CHOICES),
+        ("sections/fit.liquid", section),
+        ("snippets/fit.liquid", snippet),
+    ];
+    let folder = theme("own-callers", &files);
+    let run = gate_check("own-callers", &folder, &[]);
+
+    let finding = "\
+snippets/fit.liquid:1:14: warning[MetafieldValue]: `regulr` isn't one of the choices of the metafield `product.metafields.custom.fit` in defs.json. They are `regular`, `slim`.
+  |
+1 | {% if fit == 'regulr' %}{{ other.title }}{% endif %}
+  |              ^^^^^^^^
+  |
+  = help: Did you mean `regular`? If the store has it, save and import the definitions again. This is about what other files pass as `fit` (as in sections/fit.liquid:2).
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    let expected = [
+        "snippets/fit.liquid:1",
+        "snippets/fit.liquid:2",
+        "snippets/fit.liquid:4",
+    ];
+    assert_eq!(places(&run.stdout, "MetafieldValue"), expected);
+    let unclear = "\ngate can't tell what 1 argument holds for snippets, which leaves code in them \
+                   unchecked. The first is sections/fit.liquid:2: product[key]\n";
+    assert!(run.stdout.contains(unclear), "{}", run.stdout);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+
+    let json = gate_check("own-callers", &folder, &["--format", "json"]);
+    let output: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    assert_eq!(output["unclearArguments"][0]["path"], "sections/fit.liquid");
+    let unchecked = &output["unchecked"]["MetafieldValue"]["reasons"];
+    let may_not_run =
+        "it doesn't work with what other files pass now, but it may only run for something else";
+    assert_eq!(unchecked[may_not_run], 1, "{unchecked}");
+}

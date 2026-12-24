@@ -3,22 +3,28 @@
 //! In place of `buildSymbolsTable` and `inferLookupType` in Shopify's TypeSystem.ts at
 //! 2c67a54. Unlike those, it keeps every type that a branch or a loop may have given.
 
+use std::slice;
+
 use crate::core::model::steps_inside::can_leave_loop;
+use crate::core::model::typing::basis::Basis;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::expression::type_of;
-use crate::core::model::typing::first_type::first_type;
+use crate::core::model::typing::first_type::first_value;
 use crate::core::model::typing::known_names::KnownNames;
 use crate::core::model::typing::known_names::Value;
 use crate::core::model::typing::known_texts::Texts;
 use crate::core::model::typing::known_texts::joined_texts;
 use crate::core::model::typing::known_texts::texts_of;
 use crate::core::model::typing::known_texts::texts_of_lookup;
+use crate::core::model::typing::passed::SnippetCall;
 use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::model::typing::property_reads::read_keys;
+use crate::core::model::typing::snippet_call::snippet_call;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
 use crate::core::shopify::expressions::Expression;
+use crate::core::shopify::expressions::variables_in;
 use crate::core::shopify::liquid_file::Lookup;
 use crate::core::shopify::steps::Comparison;
 use crate::core::shopify::steps::Loop;
@@ -43,6 +49,7 @@ pub struct TypedComparison {
 pub struct TypedOperand {
     pub operand: Operand,
     pub its_type: Type,
+    pub basis: Basis,
 }
 
 /// What a file does with values, in the order in which the code runs.
@@ -52,6 +59,8 @@ pub struct Uses {
     pub comparisons: Vec<TypedComparison>,
     /// What each loop goes over.
     pub loops: Vec<TypedOperand>,
+    /// The snippets that it renders by a name that's written out.
+    pub calls: Vec<SnippetCall>,
 }
 
 pub fn find_uses(context: &Context) -> Uses {
@@ -62,11 +71,13 @@ pub fn find_uses(context: &Context) -> Uses {
         captures: Vec::new(),
         rounds: 0,
         gave_up: false,
+        may_not_run: false,
     };
     follower.follow(&context.file.steps, KnownNames::new());
     if follower.has_too_many_rounds() {
         // Some loops weren't repeated enough. Once more, with every name unknown.
         follower.gave_up = true;
+        follower.may_not_run = false;
         follower.uses = Uses::default();
         follower.follow(&context.file.steps, KnownNames::new());
     }
@@ -86,6 +97,8 @@ struct Follower<'a> {
     rounds: usize,
     /// Whether that was too often, so every name is unknown.
     gave_up: bool,
+    /// Whether a condition, a loop or the end of one can keep the code from running here.
+    may_not_run: bool,
 }
 
 impl Follower<'_> {
@@ -105,11 +118,7 @@ impl Follower<'_> {
                 }
                 Step::Compare(comparison) => self.compare(comparison, &names),
                 Step::Set { name, value } => {
-                    let value = Value {
-                        its_type: self.type_of(value, &names),
-                        texts: texts_of(value, &self.texts_in(&names)),
-                    };
-                    names.assign(name, value);
+                    names.assign(name, self.value_here(value, &names));
                 }
                 Step::Capture { name, body, parts } => {
                     self.captures.push(false);
@@ -120,12 +129,14 @@ impl Follower<'_> {
                     } else {
                         Type::Text
                     };
+                    let variables = parts.iter().flatten().flat_map(Expression::variables);
                     let value = Value {
                         its_type: text,
                         texts: match parts {
                             Some(parts) => joined_texts(parts, &self.texts_in(&names)),
                             None => Texts::unknown(),
                         },
+                        basis: self.basis_here(&variables.collect::<Vec<String>>(), &names),
                     };
                     names.assign(name, value);
                 }
@@ -138,22 +149,35 @@ impl Follower<'_> {
                         *has_metafield = true;
                     }
                 }
-                Step::Count(name) => names.count(name, first_type(name, self.context)),
-                Step::Include => {}
+                Step::Count(name) => {
+                    let is_parameter = self.context.meanings.is_given(name);
+                    names.count(name, first_value(name, self.context), is_parameter);
+                }
+                Step::Render(tag) => {
+                    let value_of = |expression: &Expression| self.value_here(expression, &names);
+                    let call = snippet_call(tag, self.context, !self.may_not_run, &value_of);
+                    self.uses.calls.extend(call);
+                    self.may_not_run |= can_leave_loop(slice::from_ref(step));
+                }
                 Step::LeaveLoop => {
+                    self.may_not_run = true;
                     if let Some(at_exits) = self.names_at_exits.last_mut() {
                         at_exits.push(names.clone());
                     }
                 }
                 Step::Loop(a_loop) => {
-                    let after = self.follow_loop(a_loop, &names);
+                    let item = self.item_of(a_loop, &names);
+                    let after =
+                        self.if_it_runs(step, |this| this.follow_loop(a_loop, &item, &names));
                     names = after.after_branch(&names, step);
                 }
                 Step::Branches {
                     branches,
                     one_always_runs,
                 } => {
-                    let after = self.follow_branches(branches, *one_always_runs, &names);
+                    let after = self.if_it_runs(step, |this| {
+                        this.follow_branches(branches, *one_always_runs, &names)
+                    });
                     names = after.after_branch(&names, step);
                 }
                 Step::WithObject { name, body } => {
@@ -165,6 +189,20 @@ impl Follower<'_> {
             }
         }
         names
+    }
+
+    /// Follows a step with code that may not run. That can end a loop around it, and then the
+    /// code after it may not run either.
+    fn if_it_runs(
+        &mut self,
+        step: &Step,
+        follow: impl FnOnce(&mut Self) -> KnownNames,
+    ) -> KnownNames {
+        let may_not_run = self.may_not_run;
+        self.may_not_run = true;
+        let after = follow(self);
+        self.may_not_run = may_not_run || can_leave_loop(slice::from_ref(step));
+        after
     }
 
     fn follow_branches(
@@ -185,28 +223,31 @@ impl Follower<'_> {
         after.unwrap_or(before)
     }
 
+    /// What the loop's variable is, one at a time.
+    fn item_of(&mut self, a_loop: &Loop, names: &KnownNames) -> Value {
+        let Some(list) = &a_loop.list else {
+            return Value::of_type(Type::Nothing);
+        };
+        let typed = self.type_operand(list, a_loop.is_in_snippet, names);
+        let texts = texts_of(&list.expression, &self.texts_in(names));
+        let takes_each = !a_loop.skips_items && !can_leave_loop(&a_loop.body);
+        let item = Value {
+            its_type: typed.its_type.item(),
+            texts: texts.item(takes_each),
+            basis: typed.basis.clone(),
+        };
+        self.uses.loops.push(typed);
+        item
+    }
+
     /// What a loop sets at its end can be read at its start the next time round. So
     /// this repeats the loop until its start has every type that the end can give.
-    fn follow_loop(&mut self, a_loop: &Loop, before: &KnownNames) -> KnownNames {
-        let item = match &a_loop.list {
-            Some(list) => {
-                let typed = self.type_operand(list, a_loop.is_in_snippet, before);
-                let texts = texts_of(&list.expression, &self.texts_in(before));
-                let takes_each = !a_loop.skips_items && !can_leave_loop(&a_loop.body);
-                let item = Value {
-                    its_type: typed.its_type.item(),
-                    texts: texts.item(takes_each),
-                };
-                self.uses.loops.push(typed);
-                item
-            }
-            None => Value::of_type(Type::Nothing),
-        };
+    fn follow_loop(&mut self, a_loop: &Loop, item: &Value, before: &KnownNames) -> KnownNames {
         let before = before.in_branch();
         let before_body = self.count_uses();
         let mut at_start = before.clone();
         for round in 1.. {
-            let mut next_start = self.follow_round(a_loop, &item, &at_start);
+            let mut next_start = self.follow_round(a_loop, item, &at_start);
             if round > ROUNDS_FOR_TEXTS {
                 next_start.forget_texts_changed_since(&at_start);
             }
@@ -244,12 +285,18 @@ impl Follower<'_> {
         after.in_branch()
     }
 
-    fn count_uses(&self) -> [usize; 3] {
+    fn count_uses(&self) -> [usize; 4] {
         let uses = &self.uses;
-        [uses.reads.len(), uses.comparisons.len(), uses.loops.len()]
+        [
+            uses.reads.len(),
+            uses.comparisons.len(),
+            uses.loops.len(),
+            uses.calls.len(),
+        ]
     }
 
-    fn forget_uses_after(&mut self, [reads, comparisons, loops]: [usize; 3]) {
+    fn forget_uses_after(&mut self, [reads, comparisons, loops, calls]: [usize; 4]) {
+        self.uses.calls.truncate(calls);
         self.uses.reads.truncate(reads);
         self.uses.comparisons.truncate(comparisons);
         self.uses.loops.truncate(loops);
@@ -271,14 +318,43 @@ impl Follower<'_> {
         is_in_snippet: bool,
         names: &KnownNames,
     ) -> TypedOperand {
+        if is_in_snippet {
+            return TypedOperand {
+                operand: operand.clone(),
+                its_type: Type::Unknown(Reason::InlineSnippet),
+                basis: Basis::none(),
+            };
+        }
         TypedOperand {
             operand: operand.clone(),
-            its_type: if is_in_snippet {
-                Type::Unknown(Reason::InlineSnippet)
-            } else {
-                self.type_of(&operand.expression, names)
-            },
+            its_type: self.type_of(&operand.expression, names),
+            basis: self.basis_here(&operand.expression.variables(), names),
         }
+    }
+
+    fn value_here(&self, expression: &Expression, names: &KnownNames) -> Value {
+        Value {
+            its_type: self.type_of(expression, names),
+            texts: texts_of(expression, &self.texts_in(names)),
+            basis: self.basis_here(&expression.variables(), names),
+        }
+    }
+
+    /// For something that's made from these variables, here in the code.
+    fn basis_here(&self, variables: &[String], names: &KnownNames) -> Basis {
+        // Only a snippet has parameters that are followed.
+        if self.context.passed.is_empty() {
+            return Basis::none();
+        }
+        let mut basis = Basis::none();
+        for variable in variables {
+            basis = basis.and(&self.value_of_name(variable, names).basis);
+        }
+        // One file can pass the product and another one the key of `product[key]`.
+        let may_not_meet =
+            basis.parameters.len() > 1 && !self.context.always_gets(&basis.parameters);
+        basis.is_sure &= !self.may_not_run && !may_not_meet;
+        basis
     }
 
     fn has_too_many_rounds(&self) -> bool {
@@ -286,9 +362,7 @@ impl Follower<'_> {
     }
 
     fn either(&self, one: &KnownNames, other: &KnownNames) -> KnownNames {
-        one.or(other, |name| {
-            Value::at_first(first_type(name, self.context))
-        })
+        one.or(other, |name| first_value(name, self.context))
     }
 
     fn type_of(&self, expression: &Expression, names: &KnownNames) -> Type {
@@ -304,9 +378,14 @@ impl Follower<'_> {
     /// Each property that the lookup reads, and the type of the last one.
     fn look_up(&self, lookup: &Lookup, names: &KnownNames) -> (Vec<PropertyRead>, Type) {
         let variable = self.value_of_name(&lookup.variable, names).its_type;
-        read_keys(&lookup.keys, variable, self.context, |key| {
+        let (mut reads, last) = read_keys(&lookup.keys, variable, self.context, |key| {
             texts_of_lookup(key, &self.texts_in(names))
-        })
+        });
+        for (index, read) in reads.iter_mut().enumerate() {
+            let variables = variables_in(&lookup.variable, &lookup.keys[..=index]);
+            read.basis = self.basis_here(&variables, names);
+        }
+        (reads, last)
     }
 
     fn value_of_name(&self, name: &str, names: &KnownNames) -> Value {
@@ -319,7 +398,7 @@ impl Follower<'_> {
             Some(reason) => Value::of_type(Type::Unknown(reason)),
             None => match known {
                 Some(known) => known.clone(),
-                None => Value::at_first(first_type(name, self.context)),
+                None => first_value(name, self.context),
             },
         }
     }

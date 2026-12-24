@@ -1,5 +1,6 @@
 //! Finds the properties that code like `product.images[index].width` reads, one after another.
 
+use crate::core::model::typing::basis::Basis;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::known_texts::KnownTexts;
 use crate::core::model::typing::known_texts::Texts;
@@ -28,6 +29,8 @@ pub struct PropertyRead {
     pub by_text: Option<ReadsByText>,
     /// All the texts that the key can be, when it's one of those reads.
     pub texts_of_key: Vec<String>,
+    /// What the owner and the key are made from.
+    pub basis: Basis,
 }
 
 impl PropertyRead {
@@ -101,6 +104,7 @@ fn read_key(key: &Key, owner: &Type, is_last: bool, context: &Context) -> Proper
         is_last,
         by_text: None,
         texts_of_key: Vec::new(),
+        basis: Basis::none(),
     }
 }
 
@@ -133,6 +137,7 @@ fn read_each_text(
             each_occurs: texts.each_occurs(),
         }),
         texts_of_key: Vec::new(),
+        basis: Basis::none(),
     }
 }
 

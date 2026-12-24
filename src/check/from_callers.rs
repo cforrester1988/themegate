@@ -1,0 +1,250 @@
+//! What a check says about code in a snippet that's only known from the files that render it.
+
+use crate::check::own_check::Verdict;
+use crate::core::model::typing::with_callers::FromCallers;
+
+/// `{% if type == 'article' %}{{ item.author }}{% endif %}` isn't wrong when every file passes a
+/// product today: it waits for one that passes an article.
+const MAY_NOT_RUN: &str =
+    "it doesn't work with what other files pass now, but it may only run for something else";
+
+/// Leaves a mistake unchecked when it isn't sure that the code runs like that. Otherwise the
+/// hint tells which files pass the values, because the snippet doesn't show it. The baseline
+/// knows a finding by its message, so that can't have a line number.
+pub fn with_callers(verdict: Verdict, callers: Option<&FromCallers>) -> Verdict {
+    match (verdict, callers) {
+        (Verdict::Mistake { .. }, Some(callers)) if !callers.is_sure => {
+            Verdict::Unchecked(MAY_NOT_RUN)
+        }
+        (Verdict::Mistake { message, hint }, Some(callers)) => {
+            let origin = describe_origin(callers);
+            let hint = match hint {
+                Some(hint) => format!("{hint} {origin}"),
+                None => origin,
+            };
+            Verdict::Mistake {
+                message,
+                hint: Some(hint),
+            }
+        }
+        (verdict, _) => verdict,
+    }
+}
+
+fn describe_origin(callers: &FromCallers) -> String {
+    let mut arguments: Vec<String> = Vec::new();
+    for (name, place) in &callers.arguments {
+        let argument = format!("`{name}` (as in {}:{})", place.path, place.start.line);
+        // Both sides of a comparison can have it.
+        if !arguments.contains(&argument) {
+            arguments.push(argument);
+        }
+    }
+    format!(
+        "This is about what other files pass as {}.",
+        arguments.join(" and ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::check::own_check::Verdict;
+    use crate::check::property_reads::Owners;
+    use crate::check::property_reads::look_at_reads;
+    use crate::core::model::theme::extension_of;
+    use crate::core::model::theme::typed_theme_of;
+
+    /// What a caller passes: a product, and `product` as the kind of thing.
+    const PRODUCT: &str = "{% render 'a', item: product, type: 'product', key: 'titel' %}";
+    const ARTICLE: &str = "{% render 'a', item: article, type: 'article', key: 'author' %}";
+
+    /// What's said about each read in the snippets, `fine` when nothing is wrong. Of a mistake
+    /// that's the hint.
+    fn verdicts_in(files: &[(&str, &str)]) -> Vec<String> {
+        let mut verdicts = Vec::new();
+        let theme = typed_theme_of(files);
+        for owners in [Owners::WellKnown, Owners::OtherObjects] {
+            for looked in look_at_reads(&theme, owners) {
+                if !looked.place.path.starts_with("snippets/") {
+                    continue;
+                }
+                verdicts.push(match looked.verdict {
+                    Verdict::Fine => "fine".to_string(),
+                    Verdict::Unchecked(super::MAY_NOT_RUN) => "may not run".to_string(),
+                    Verdict::Unchecked(reason) => reason.to_string(),
+                    Verdict::Mistake { hint, .. } => {
+                        let hint = hint.unwrap_or_default();
+                        let origin = hint.rsplit_once("This is about what other files pass as ");
+                        origin.map_or(format!("alone: {hint}"), |(_, origin)| origin.to_string())
+                    }
+                });
+            }
+        }
+        verdicts
+    }
+
+    fn verdicts(snippet: &str, callers: &[&str]) -> Vec<String> {
+        verdicts_in(&[
+            ("snippets/a.liquid", snippet),
+            ("sections/main.liquid", &callers.join("\n")),
+        ])
+    }
+
+    const ITEM: &str = "`item` (as in sections/main.liquid:1).";
+
+    #[test]
+    fn a_mistake_names_a_file_that_passes_the_value() {
+        let snippet = "{{ item.titel }}{{ item.title }}";
+        assert_eq!(verdicts(snippet, &[PRODUCT]), [ITEM, "fine"]);
+        // Every file that passes something else counts, and one that works is enough.
+        assert_eq!(verdicts(snippet, &[ARTICLE, PRODUCT]), [ITEM, "fine"]);
+        let only_articles = "{{ item.author }}";
+        assert_eq!(verdicts(only_articles, &[PRODUCT]), [ITEM]);
+        assert_eq!(verdicts(only_articles, &[PRODUCT, ARTICLE]), ["fine"]);
+        // A name that the snippet gives it keeps the origin.
+        let renamed = "{% assign x = item %}{{ x.titel }}";
+        assert_eq!(verdicts(renamed, &[PRODUCT]), [ITEM]);
+        let key = "{{ item[key] }}";
+        let both =
+            "`item` (as in sections/main.liquid:1) and `key` (as in sections/main.liquid:1).";
+        assert_eq!(verdicts(key, &[PRODUCT]), [both]);
+    }
+
+    #[test]
+    fn an_app_block_passes_values_to_its_own_snippets() {
+        let theme = extension_of(&[
+            ("snippets/a.liquid", "{{ item.titel }}{{ item.title }}"),
+            ("blocks/b.liquid", "{% render 'a', item: product %}"),
+        ]);
+        let looked = look_at_reads(&theme, Owners::OtherObjects);
+        let verdicts: Vec<Verdict> = looked.into_iter().map(|one| one.verdict).collect();
+        assert!(matches!(
+            verdicts.as_slice(),
+            [Verdict::Mistake { .. }, Verdict::Fine]
+        ));
+    }
+
+    /// The snippet can be ready for more than the theme uses today.
+    #[test]
+    fn code_that_waits_for_something_else_is_not_a_mistake() {
+        for snippet in [
+            "{% if type == 'article' %}{{ item.author }}{% endif %}",
+            "{% if type == 'product' %}{% else %}{{ item.author }}{% endif %}",
+            "{% unless type == 'product' %}{{ item.author }}{% endunless %}",
+            "{% case type %}{% when 'article' %}{{ item.author }}{% endcase %}",
+            "{% if type == 'article' and item.author %}{% endif %}",
+            "{% if type == 'product' %}{% elsif item.author %}{% endif %}",
+            "{% for x in list %}{{ item.author }}{% endfor %}",
+            "{% for x in list %}{% else %}{{ item.author }}{% endfor %}",
+            "{% if type == 'product' %}{% break %}{% endif %}{{ item.author }}",
+            "{% include 'other' %}{{ item.author }}",
+            "{% if key == 'author' %}{{ item[key] }}{% endif %}",
+            // The condition decides what a name is, further up.
+            "{% assign x = nil %}{% if type == 'article' %}{% assign x = item %}{% endif %}\
+             {{ x.author }}",
+            "{% assign k = 'title' %}{% if type == 'article' %}{% assign k = 'author' %}{% endif %}\
+             {{ item[k] }}",
+            "{% capture k %}author{% endcapture %}\
+             {% if type == 'article' %}{% assign item = item %}{% endif %}{{ item[k] }}",
+        ] {
+            let mut found = verdicts(snippet, &[PRODUCT]);
+            found.retain(|verdict| verdict != "fine");
+            assert_eq!(found, ["may not run"], "{snippet}");
+        }
+        // These always run.
+        for snippet in [
+            "{% if item.author %}{% endif %}{% if type == 'article' %}{% endif %}",
+            "{% case item.author %}{% when 'x' %}{% endcase %}",
+            "{% case type %}{% when 'x' %}{% when item.author %}{% endcase %}",
+            "{% for x in list %}{% if x %}{% break %}{% endif %}{% endfor %}{{ item.author }}",
+            "{% for x in item.author %}{% endfor %}",
+            "{% form 'cart' %}{{ item.author }}{% endform %}",
+        ] {
+            assert_eq!(verdicts(snippet, &[PRODUCT]), [ITEM], "{snippet}");
+        }
+    }
+
+    #[test]
+    fn what_the_snippet_says_itself_is_reported_in_every_branch() {
+        let declared = "{% doc %}\n @param {product} item\n{% enddoc %}\
+                        {% if type == 'article' %}{{ item.titel }}{% endif %}";
+        let hint = "alone: Did you mean `title`?";
+        assert_eq!(verdicts(declared, &[PRODUCT]), [hint]);
+        let global = "{% if type == 'article' %}{{ product.titel }}{% endif %}";
+        assert_eq!(verdicts(global, &[PRODUCT]), [hint]);
+        let text =
+            "{% if type %}{% assign x = type | append: 'a' %}{{ x.size }}{{ x.y }}{% endif %}";
+        assert_eq!(
+            verdicts(text, &[PRODUCT]),
+            ["fine", "alone: A text only has `first`, `last` and `size`."]
+        );
+    }
+
+    #[test]
+    fn an_owner_and_a_key_from_different_callers_are_never_a_mistake() {
+        let snippet = "{{ item[key] }}";
+        // `author` only comes with an article.
+        assert_eq!(verdicts(snippet, &[ARTICLE]), ["fine"]);
+        let works = "{% render 'a', item: product, key: 'title' %}";
+        assert_eq!(verdicts(snippet, &[ARTICLE, works]), ["fine"]);
+        let (owner, key) = (
+            "{% render 'a', item: product %}",
+            "{% render 'a', key: 'zzz' %}",
+        );
+        assert_eq!(verdicts(snippet, &[owner, key]), ["may not run"]);
+        let through_another = [
+            ("snippets/a.liquid", snippet),
+            ("snippets/b.liquid", "{% render 'a', item: i, key: k %}"),
+            (
+                "sections/main.liquid",
+                "{% render 'b', i: product %}{% render 'b', k: 'zzz' %}",
+            ),
+        ];
+        assert_eq!(verdicts_in(&through_another), ["may not run"]);
+    }
+
+    /// `b` renders `a` for an article, but it only ever gets a product.
+    #[test]
+    fn a_call_that_may_not_run_proves_nothing() {
+        let with_call = |call: &str, snippet: &str, others: &str| {
+            let caller = format!("{{% render 'b', item: product, type: 'product' %}}{others}");
+            verdicts_in(&[
+                ("snippets/a.liquid", snippet),
+                ("snippets/b.liquid", call),
+                ("sections/main.liquid", &caller),
+            ])
+        };
+        let snippet = "{{ item.author }}";
+        let guarded = "{% if type == 'article' %}{% render 'a', item: item %}{% endif %}";
+        assert_eq!(with_call(guarded, snippet, ""), ["may not run"]);
+        assert_eq!(with_call(guarded, snippet, PRODUCT), [ITEM]);
+        let always = "{% render 'a', item: item %}";
+        let origin = "`item` (as in snippets/b.liquid:1).";
+        assert_eq!(with_call(always, snippet, ""), [origin]);
+        // It passes on what it says itself.
+        let own = "{% if type == 'article' %}{% render 'a', item: product %}{% endif %}";
+        assert_eq!(with_call(own, snippet, ""), [origin]);
+
+        // One of the keys surely gets there, and it works.
+        let guarded =
+            "{% if type == 'article' %}{% render 'a', item: item, key: 'author' %}{% endif %}";
+        let sure = "{% render 'a', item: product, key: 'title' %}";
+        let one_text = "one of the texts that the key can be doesn't exist, and it isn't sure that \
+                        it's ever used";
+        assert_eq!(with_call(guarded, "{{ item[key] }}", sure), [one_text]);
+        // Two callers further up, and only one of them is sure.
+        let twice = verdicts_in(&[
+            ("snippets/a.liquid", snippet),
+            ("snippets/b.liquid", "{% render 'a', item: item %}"),
+            (
+                "snippets/c.liquid",
+                "{% if type == 'article' %}{% render 'b', item: item %}{% endif %}",
+            ),
+            (
+                "sections/main.liquid",
+                "{% render 'c', item: product, type: 'product' %}",
+            ),
+        ]);
+        assert_eq!(twice, ["may not run"]);
+    }
+}

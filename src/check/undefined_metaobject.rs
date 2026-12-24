@@ -3,6 +3,7 @@
 //! gives no error for either and prints nothing.
 
 use crate::check::computed_key::judge_read;
+use crate::check::from_callers::with_callers;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -37,7 +38,7 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
         if let Some(verdict) = judge_read(&placed.read, |read| verdict_on(read, types)) {
             looked.push(Looked {
                 place: placed.place.clone(),
-                verdict,
+                verdict: with_callers(verdict, placed.from_callers.as_ref()),
             });
         }
     }

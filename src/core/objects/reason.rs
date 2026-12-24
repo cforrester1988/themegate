@@ -15,6 +15,8 @@ pub enum Reason {
     /// The file gets the value from one that renders it, and its `{% doc %}` doesn't
     /// say what it is.
     FromOtherFile,
+    /// The same, and one of those files passes something that isn't known there either.
+    UnclearArgument,
     /// The `{% doc %}` gives no type, or one that says too little, such as `object`.
     ParameterType,
     /// The `{% doc %}` says `string`. Shopify's own themes write that for colors too, so
@@ -122,6 +124,7 @@ impl Reason {
             Reason::MaybeSetInTemplate => "a template may have given the name another value",
             Reason::NotInThisFile => "Shopify gives the name only to some files and tags",
             Reason::FromOtherFile => "the value comes from the file that renders this one",
+            Reason::UnclearArgument => "a file that renders this one passes something unknown",
             Reason::ParameterType => "the `{% doc %}` doesn't say what the parameter holds",
             Reason::TextParameter => "the `{% doc %}` says `string`, which can also be a color",
             Reason::UnreadCode => "code that can't be read may set the name",

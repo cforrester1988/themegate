@@ -3,6 +3,7 @@
 //! holds. Liquid gives no error for it, so the page takes the wrong branch.
 
 use crate::check::computed_key::judge_read;
+use crate::check::from_callers::with_callers;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -14,6 +15,7 @@ use crate::core::model::typing::follow::TypedComparison;
 use crate::core::model::typing::follow::TypedOperand;
 use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::model::typing::theme_types::PlacedComparison;
+use crate::core::model::typing::with_callers::FromCallers;
 use crate::core::objects::types::FieldName;
 use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
@@ -86,11 +88,12 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
             }
             reported.push(this_one);
         }
-        looked.push(to_looked(place, judgement));
+        looked.push(to_looked(place, judgement, placed.from_callers.as_ref()));
     }
     for placed in &types.loops {
         if let Some(judgement) = judge_loop(&placed.list, definitions) {
-            looked.push(to_looked(placed.place.clone(), judgement));
+            let callers = placed.from_callers.as_ref();
+            looked.push(to_looked(placed.place.clone(), judgement, callers));
         }
     }
     for placed in &types.reads {
@@ -98,17 +101,17 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
         if let Some(verdict) = judge_read(&placed.read, judge) {
             looked.push(Looked {
                 place: placed.place.clone(),
-                verdict,
+                verdict: with_callers(verdict, placed.from_callers.as_ref()),
             });
         }
     }
     looked
 }
 
-fn to_looked(place: Place, judgement: Judgement) -> Looked {
+fn to_looked(place: Place, judgement: Judgement, callers: Option<&FromCallers>) -> Looked {
     Looked {
         place,
-        verdict: to_verdict(judgement),
+        verdict: with_callers(to_verdict(judgement), callers),
     }
 }
 

@@ -4,6 +4,7 @@ use theme_check::ast::LiquidFilter;
 use theme_check::ast::LiquidVariable;
 use theme_check::ast::Node;
 
+use crate::core::shopify::liquid_file::Key;
 use crate::core::shopify::liquid_file::Lookup;
 use crate::core::shopify::liquid_file::to_lookup;
 
@@ -35,6 +36,34 @@ pub struct Filter {
     /// Whether it's `append: ''` or `prepend: ''`. Themes write that to get an empty text for
     /// `nil`, and any other text stays as it is.
     pub adds_nothing: bool,
+}
+
+impl Expression {
+    /// Every variable that it reads, those in brackets and in filters too.
+    pub fn variables(&self) -> Vec<String> {
+        match self {
+            Expression::Lookup(lookup) => variables_in(&lookup.variable, &lookup.keys),
+            Expression::Filtered { value, filters } => {
+                let mut variables = value.variables();
+                for filter in filters {
+                    let arguments = filter.argument.iter().chain(&filter.other_arguments);
+                    variables.extend(arguments.flat_map(Expression::variables));
+                }
+                variables
+            }
+            Expression::Text(_) | Expression::Number | Expression::Boolean => Vec::new(),
+            Expression::Nothing | Expression::Range => Vec::new(),
+        }
+    }
+}
+
+/// The variable itself and those in the brackets of its keys.
+pub fn variables_in(variable: &str, keys: &[Key]) -> Vec<String> {
+    let mut variables = vec![variable.to_string()];
+    for lookup in keys.iter().filter_map(|key| key.variable.as_ref()) {
+        variables.extend(variables_in(&lookup.variable, &lookup.keys));
+    }
+    variables
 }
 
 pub fn variable_to_expression(variable: &LiquidVariable) -> Expression {

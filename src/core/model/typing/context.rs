@@ -1,13 +1,18 @@
 //! What type tracking needs to know besides the code itself.
 
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+
 use crate::core::model::definitions::Definitions;
 use crate::core::model::meanings::Meanings;
 use crate::core::model::settings::Settings;
 use crate::core::model::template_names::TemplateNames;
+use crate::core::model::typing::passed::Passed;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::types::Type;
 use crate::core::shopify::liquid_file::LiquidFile;
 
+#[derive(Clone)]
 pub struct Context<'a> {
     pub file: &'a LiquidFile,
     /// Tells which names other files give to this one.
@@ -18,4 +23,14 @@ pub struct Context<'a> {
     pub definitions: &'a Definitions,
     /// What `metaobject` holds as long as the file doesn't set it.
     pub metaobject: Type,
+    /// For a snippet, what the files that render it give its names.
+    pub passed: BTreeMap<String, Passed>,
+}
+
+impl Context<'_> {
+    /// Whether every file that renders this one gives all of these parameters a value.
+    pub fn always_gets(&self, parameters: &BTreeSet<String>) -> bool {
+        let mut passed = parameters.iter().map(|name| self.passed.get(name));
+        passed.all(|passed| passed.is_some_and(|passed| passed.is_always_given))
+    }
 }

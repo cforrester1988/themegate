@@ -4,6 +4,7 @@
 
 mod computed_key;
 mod extensions;
+mod from_callers;
 mod metafield_value;
 mod own_check;
 mod property_reads;
@@ -139,6 +140,7 @@ fn check_folder(folder: &Path, kind: FolderKind) -> Result<Report, Problem> {
         findings: [checked.findings, own.findings].concat(),
         files: checked.files,
         coverage: own.coverage,
+        unclear_arguments: own.unclear_arguments,
         custom_checks_skipped: checked.skipped_javascript,
         problems,
         ..Report::default()

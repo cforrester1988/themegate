@@ -200,7 +200,17 @@ impl Type {
         }
     }
 
-    fn is_unknown(&self) -> bool {
+    /// Whether something else can say more about it.
+    pub fn leaves_something_open(&self) -> bool {
+        match self {
+            Type::Unknown(_) | Type::UnclearMetaobject(_) => true,
+            Type::List(item) => item.leaves_something_open(),
+            Type::ValueOf(stored) => stored.holds.leaves_something_open(),
+            _ => false,
+        }
+    }
+
+    pub fn is_unknown(&self) -> bool {
         match self {
             Type::Unknown(_) => true,
             Type::ValueOf(stored) => stored.holds.is_unknown(),
@@ -211,6 +221,40 @@ impl Type {
     /// `nil`, or a name that nothing sets, which is `nil` in Liquid too.
     pub fn has_no_value(&self) -> bool {
         matches!(self, Type::Nothing | Type::Unknown(Reason::Undeclared))
+    }
+
+    /// What a snippet can get from `include 'card' with this`. Liquid passes some lists item
+    /// by item there, and nobody knows which of Shopify's.
+    pub fn itself_or_item(&self) -> Type {
+        let mut passed = Vec::new();
+        for one in self.possible() {
+            passed.push(one.clone());
+            if one.is_list() {
+                passed.push(one.item());
+            }
+        }
+        Type::one_of(passed)
+    }
+
+    pub fn is_list(&self) -> bool {
+        match self {
+            Type::List(_) | Type::ListByHandle(_) | Type::References(_) => true,
+            Type::ValueOf(stored) => stored.holds.is_list(),
+            _ => false,
+        }
+    }
+
+    /// What a snippet gets from `render 'card' for this`. Unlike a loop, that passes on what
+    /// isn't a list.
+    pub fn passed_item(&self) -> Type {
+        let mut passed = Vec::new();
+        for one in self.possible() {
+            passed.push(match one.without_origin() {
+                Type::Text | Type::Number | Type::Boolean => one.clone(),
+                _ => one.item(),
+            });
+        }
+        Type::one_of(passed)
     }
 
     /// What a loop over this gives, one at a time.

@@ -131,8 +131,11 @@ fn property_of_object(object: &str, name: &str, context: &Context) -> Property {
             let block = Type::Unknown(Reason::Setting(Undecided::OtherFile.text()));
             Property::Exists(Type::list_of(block))
         }
-        // What stands between `{% block %}` and `{% endblock %}`.
-        ("block", "content") if kind == FileKind::Block => Property::Exists(Type::Text),
+        // What stands between `{% block %}` and `{% endblock %}`. A block can pass itself to a
+        // snippet.
+        ("block", "content") if matches!(kind, FileKind::Block | FileKind::Snippet) => {
+            Property::Exists(Type::Text)
+        }
         // Shopify's list calls it one metaobject, and the documentation on dynamic sources
         // has `closest.metaobject[<definition_type>]`.
         ("closest", "metaobject") => Property::Exists(Type::ClosestMetaobjects),

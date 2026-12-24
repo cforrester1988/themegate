@@ -399,16 +399,16 @@ fn a_name_from_another_file_is_unknown_until_it_is_assigned() {
         (
             "{% render 'card', product: collection %}",
             [
-                from_other_file.clone(),
+                Type::object("collection"),
                 Type::object("cart"),
                 after_assign.clone(),
             ],
         ),
         // Shopify's parser can't read this one, which passes something too.
         (
-            "{% render 'card' product: collection, %}",
+            "{% render 'card', product: = collection %}",
             [
-                from_other_file.clone(),
+                unread_code.clone(),
                 Type::object("cart"),
                 after_assign.clone(),
             ],

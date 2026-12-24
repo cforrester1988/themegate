@@ -1,6 +1,7 @@
 //! What our checks know about a theme or an app's extension, put together from all of
 //! its files.
 
+use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
@@ -9,6 +10,7 @@ use std::path::Path;
 use crate::core::model::definitions::Definitions;
 use crate::core::model::json_reads::JsonFile;
 use crate::core::model::json_reads::add_json_reads;
+use crate::core::model::meanings::Meanings;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::metaobject_pages::MetaobjectPages;
 use crate::core::model::metaobject_pages::type_of_template;
@@ -16,6 +18,7 @@ use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
 use crate::core::model::settings::Settings;
 use crate::core::model::template_names::find_template_names;
+use crate::core::model::typing::callers::add_passed_values;
 use crate::core::model::typing::context::Context;
 #[cfg(test)]
 use crate::core::model::typing::test_themes::reference_objects;
@@ -161,25 +164,12 @@ fn build_model(
     let mut types = sources.map(ThemeTypes::new);
     let pages = MetaobjectPages::find(&files, json_files);
     let mut unread_code = Vec::new();
-    let names_in_files = find_meanings(&files)
-        .into_iter()
-        .zip(find_template_names(&files));
-    for (file, (meanings, template_names)) in files.iter().zip(names_in_files) {
-        setting_reads.extend(find_setting_reads(file, &meanings, &settings));
-        if let Some(types) = &mut types {
-            let uses = find_placed_uses(&Context {
-                file,
-                meanings: &meanings,
-                template_names: &template_names,
-                settings: &settings,
-                objects: &types.objects,
-                definitions: &types.definitions,
-                metaobject: pages.metaobject_in(file),
-            });
-            types.reads.extend(uses.reads);
-            types.comparisons.extend(uses.comparisons);
-            types.loops.extend(uses.loops);
-        }
+    let all_meanings = find_meanings(&files);
+    if let Some(types) = &mut types {
+        add_uses(types, &files, &all_meanings, &settings, &pages);
+    }
+    for (file, meanings) in files.iter().zip(&all_meanings) {
+        setting_reads.extend(find_setting_reads(file, meanings, &settings));
         // Such a finding already says that the file needs a look.
         let error_is_reported =
             file.syntax_error.is_some() && reported_files.contains(&file.source.path);
@@ -215,6 +205,45 @@ fn build_model(
         broken_schemas,
         unread_code,
     }
+}
+
+/// What the files do with values, each with what the others pass to it.
+fn add_uses(
+    types: &mut ThemeTypes,
+    files: &[LiquidFile],
+    all_meanings: &[Meanings],
+    settings: &Settings,
+    pages: &MetaobjectPages,
+) {
+    let template_names = find_template_names(files);
+    let mut contexts = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        contexts.push(Context {
+            file,
+            meanings: &all_meanings[index],
+            template_names: &template_names[index],
+            settings,
+            objects: &types.objects,
+            definitions: &types.definitions,
+            metaobject: pages.metaobject_in(file),
+            passed: BTreeMap::new(),
+        });
+    }
+    add_passed_values(&mut contexts);
+    for context in &contexts {
+        let uses = find_placed_uses(context);
+        types.reads.extend(uses.reads);
+        types.comparisons.extend(uses.comparisons);
+        types.loops.extend(uses.loops);
+        let passed = context.passed.values();
+        let unclear = passed.filter(|passed| passed.its_type.is_unknown());
+        let arguments = unclear.filter_map(|passed| passed.argument.clone());
+        types.unclear_arguments.extend(arguments);
+    }
+    let unclear = &mut types.unclear_arguments;
+    unclear.sort_by(|a, b| (&a.path, a.start).cmp(&(&b.path, b.start)));
+    // One value can go to a parameter of two files, or to two names.
+    unclear.dedup();
 }
 
 /// The type in the name of a metaobject template. The file as a whole is about it.

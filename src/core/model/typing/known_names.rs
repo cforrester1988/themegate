@@ -5,6 +5,7 @@ use std::slice;
 
 use crate::core::model::steps_inside::can_leave_loop;
 use crate::core::model::steps_inside::for_each_name_set;
+use crate::core::model::typing::basis::Basis;
 use crate::core::model::typing::known_texts::Texts;
 use crate::core::objects::types::Type;
 use crate::core::shopify::steps::Step;
@@ -14,6 +15,7 @@ use crate::core::shopify::steps::Step;
 pub struct Value {
     pub its_type: Type,
     pub texts: Texts,
+    pub basis: Basis,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +33,7 @@ impl Value {
         Value {
             its_type,
             texts: Texts::unknown(),
+            basis: Basis::none(),
         }
     }
 
@@ -44,6 +47,7 @@ impl Value {
         Value {
             its_type: first_type,
             texts,
+            basis: Basis::none(),
         }
     }
 
@@ -51,6 +55,7 @@ impl Value {
         Value {
             its_type: Type::one_of(vec![self.its_type.clone(), other.its_type.clone()]),
             texts: self.texts.or(&other.texts),
+            basis: self.basis.and(&other.basis),
         }
     }
 }
@@ -77,17 +82,17 @@ impl KnownNames {
         self.assigned.insert(name.to_string(), value);
     }
 
-    /// For `increment` and `decrement`. Liquid keeps counters apart, and an assigned
-    /// name comes before a counter with the same name. `first_type` is what the name has
+    /// For `increment` and `decrement`. Liquid keeps counters apart, and an assigned name or a
+    /// parameter comes before a counter with the same name. `first_value` is what the name has
     /// without either: when that's unknown, another file may have assigned it.
-    pub fn count(&mut self, name: &str, first_type: Type) {
-        let assigned = match (self.assigned.get(name), first_type) {
-            (Some(assigned), _) => assigned.its_type.clone(),
-            (None, Type::Unknown(reason)) => Type::Unknown(reason),
-            (None, _) => Type::Nothing,
+    pub fn count(&mut self, name: &str, first_value: Value, is_parameter: bool) {
+        let assigned = match (self.assigned.get(name), &first_value.its_type) {
+            (Some(assigned), _) => assigned.clone(),
+            (None, Type::Unknown(_)) => first_value,
+            (None, _) if is_parameter => first_value,
+            (None, _) => Value::of_type(Type::Nothing),
         };
-        let either = Type::one_of(vec![assigned, Type::Number]);
-        self.assign(name, Value::of_type(either));
+        self.assign(name, assigned.or(&Value::of_type(Type::Number)));
     }
 
     pub fn add_temporary(&mut self, name: &str, value: Value) {

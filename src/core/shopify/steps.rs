@@ -17,6 +17,8 @@ use crate::core::shopify::expressions::variable_to_expression;
 use crate::core::shopify::liquid_file::Lookup;
 use crate::core::shopify::liquid_file::does_not_run;
 use crate::core::shopify::liquid_file::to_lookup;
+use crate::core::shopify::render_tag::RenderTag;
+use crate::core::shopify::render_tag::read_render_tag;
 
 #[derive(Debug)]
 pub enum Step {
@@ -43,8 +45,8 @@ pub enum Step {
     Loop(Loop),
     /// `{% break %}` and `{% continue %}`
     LeaveLoop,
-    /// `{% include %}`. A `{% break %}` in the other file also ends a loop around this tag.
-    Include,
+    /// `{% render %}` and `{% include %}`
+    Render(RenderTag),
     /// Only one of the lists runs, as in `{% if %}` and `{% case %}`.
     Branches {
         branches: Vec<Vec<Step>>,
@@ -186,11 +188,9 @@ impl StepReader<'_> {
             _ => {}
         }
         let mut steps = self.steps_in(NodeRef::LiquidTag(tag));
+        steps.extend(read_render_tag(tag, self.in_inline_snippet).map(Step::Render));
         if self.in_inline_snippet {
             return steps;
-        }
-        if tag.name == "include" {
-            steps.push(Step::Include);
         }
         if tag.name == "echo" {
             self.print(&mut steps, &tag.markup);
@@ -251,9 +251,14 @@ impl StepReader<'_> {
                 // Liquid never runs what stands before the first `{% when %}`.
                 continue;
             }
-            let mut in_branch = self.steps_of_markup(&branch.markup);
+            let mut in_branch = Vec::new();
+            let condition = self.steps_of_markup(&branch.markup);
             if tag.name == "case" {
-                in_branch.extend(self.compare_with_case(&tag.markup, &branch.markup));
+                // Liquid compares with every `{% when %}`, also after one that fits.
+                steps.extend(condition);
+                steps.extend(self.compare_with_case(&tag.markup, &branch.markup));
+            } else {
+                in_branch.extend(condition);
             }
             in_branch.extend(self.steps_of_nodes(&branch.children));
             branches.push(in_branch);

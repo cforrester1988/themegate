@@ -19,7 +19,9 @@ pub fn for_each_name_set(steps: &[Step], found: &mut impl FnMut(&str)) {
 /// Whether one of them can be a `{% break %}` or `{% continue %}` for a loop around them.
 pub fn can_leave_loop(steps: &[Step]) -> bool {
     steps.iter().any(|step| match step {
-        Step::LeaveLoop | Step::Include => true,
+        Step::LeaveLoop => true,
+        // The other file can have one.
+        Step::Render(tag) => tag.shares_names && !tag.is_in_snippet,
         Step::Loop(a_loop) => can_leave_loop(&a_loop.when_empty),
         _ => steps_inside(step).into_iter().any(can_leave_loop),
     })
@@ -31,6 +33,6 @@ fn steps_inside(step: &Step) -> Vec<&[Step]> {
         Step::Loop(a_loop) => vec![&a_loop.body, &a_loop.when_empty],
         Step::Branches { branches, .. } => branches.iter().map(Vec::as_slice).collect(),
         Step::Read(_) | Step::ReadInSnippet(_) | Step::Compare(_) | Step::Set { .. } => Vec::new(),
-        Step::Print(_) | Step::Count(_) | Step::LeaveLoop | Step::Include => Vec::new(),
+        Step::Print(_) | Step::Count(_) | Step::LeaveLoop | Step::Render(_) => Vec::new(),
     }
 }
