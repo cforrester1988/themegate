@@ -602,6 +602,13 @@ fn values_as_json() {
     ]);
 }
 
+fn owned(texts: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let texts = texts.iter();
+    texts
+        .map(|(key, text)| (key.to_string(), text.to_string()))
+        .collect()
+}
+
 /// The rules are from
 /// <https://shopify.dev/docs/storefronts/themes/architecture/locales/storefront-locale-files>,
 /// and those for numbers from
@@ -654,12 +661,6 @@ fn texts_in_two_languages() {
                 ("bar", "C'est <b>gratuit</b>"),
                 ("bar_html", "C'est <b>gratuit</b>"),
             ];
-            let owned = |texts: &[(&str, &str)]| -> BTreeMap<String, String> {
-                let texts = texts.iter();
-                texts
-                    .map(|(key, text)| (key.to_string(), text.to_string()))
-                    .collect()
-            };
             let translations = &mut shared.translations;
             translations
                 .by_language
