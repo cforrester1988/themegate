@@ -1,6 +1,6 @@
 # Theme app extensions (roadmap 12)
 
-Status: in review
+Status: done, merged in 67b25ec
 Repository: themegate · Branch: `feature/app-extensions` from `main`
 Verified against: Shopify's documentation on theme app extensions and `theme-check` 0.2.0, 2026-12-23
 Specs: overview.md, findings.md (FN2), checks.md (the `UndefinedSetting` table)
@@ -18,12 +18,12 @@ An app developer runs `gate check` in the app's folder and gets the same quick, 
 - R6 One baseline for the app, in the app's root.
 
 ## Acceptance criteria
-- [ ] A1 Finding them (R1, R4): an app with two theme extensions and one Function gives findings from both extensions with the right paths, and ignores the Function. The same with `extension_directories` set. Shown by: tests.
-- [ ] A2 Same findings as Shopify's CLI run on the extension's folder (R2). Shown by: the parity script on the small test app.
-- [ ] A3 Settings (R3): a missing `block.settings.x` is reported; `settings.x` and `section.settings.x` are counted as unchecked. Shown by: tests.
-- [ ] A4 Nothing to check (R5) and an extension whose TOML can't be read, which gives code 2 and names the file. Shown by: tests.
-- [ ] A5 Themes are unaffected: the reference-theme test gives the same results. Shown by: that test.
-- [ ] A6 Baseline (R6): accepted findings in one extension don't hide the same finding in the other. Shown by: a test.
+- [x] A1 Finding them (R1, R4): an app with two theme extensions and one Function gives findings from both extensions with the right paths, and ignores the Function. The same with `extension_directories` set. Shown by: tests.
+- [x] A2 Same findings as Shopify's CLI run on the extension's folder (R2). Shown by: the parity script on the small test app.
+- [x] A3 Settings (R3): a missing `block.settings.x` is reported; `settings.x` and `section.settings.x` are counted as unchecked. Shown by: tests.
+- [x] A4 Nothing to check (R5) and an extension whose TOML can't be read, which gives code 2 and names the file. Shown by: tests.
+- [x] A5 Themes are unaffected: the reference-theme test gives the same results. Shown by: that test.
+- [x] A6 Baseline (R6): accepted findings in one extension don't hide the same finding in the other. Shown by: a test.
 
 ## Out of scope
 - Functions, UI extensions, the app's own code and `app config validate`'s work (D23).
