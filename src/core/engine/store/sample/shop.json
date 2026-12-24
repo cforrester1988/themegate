@@ -1,7 +1,7 @@
 {
   "globals": {
     "shop": {
-      "id": 1,
+      "id": "1",
       "name": "Sample shop",
       "description": "A shop that was made up for testing themes.",
       "email": "hello@example.com",
@@ -144,8 +144,8 @@
           "line_level_discount_allocations": [],
           "discount_allocations": [],
           "options_with_values": [
-            {"name": "Size", "value": "Small"},
-            {"name": "Color", "value": "White"}
+            {"name": "Size", "value": {"$handle": "linen-shirt-small"}},
+            {"name": "Color", "value": {"$handle": "linen-shirt-white"}}
           ],
           "properties": [],
           "gift_card": false,
@@ -186,7 +186,7 @@
           "line_level_total_discount": 0,
           "line_level_discount_allocations": [],
           "discount_allocations": [],
-          "options_with_values": [{"name": "Title", "value": "Default Title"}],
+          "options_with_values": [{"name": "Title", "value": {"$handle": "clay-mug-default-title"}}],
           "properties": [],
           "gift_card": false,
           "requires_shipping": true,
@@ -274,7 +274,7 @@
         "direction": "ltr",
         "root_url": "/"
       },
-      "market": {"id": 1, "handle": "us", "metafields": null}
+      "market": {"id": "1", "handle": "us", "metafields": null}
     },
     "request": {
       "design_mode": false,

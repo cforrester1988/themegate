@@ -422,7 +422,7 @@
   },
   "article": {
     "journal/washing-linen": {
-      "id": 1033,
+      "id": "1033",
       "title": "Washing linen",
       "handle": "journal/washing-linen",
       "url": "/blogs/journal/washing-linen",
@@ -456,7 +456,7 @@
       "metafields": null
     },
     "journal/storing-wool": {
-      "id": 1035,
+      "id": "1035",
       "title": "Storing wool",
       "handle": "journal/storing-wool",
       "url": "/blogs/journal/storing-wool",

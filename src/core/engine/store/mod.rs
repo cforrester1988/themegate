@@ -47,7 +47,7 @@ pub struct Store {
     /// By kind and handle, such as `product/linen-shirt`.
     objects: BTreeMap<String, Value>,
     globals: Map<String, Value>,
-    /// The variables that Shopify gives to every file, also those without a value here.
+    /// The variables that aren't a mistake when they have no value here.
     global_names: Vec<String>,
 }
 
@@ -100,11 +100,7 @@ impl Store {
             types: list.all_property_names(),
             objects: BTreeMap::new(),
             globals: lists_of_everything(list),
-            global_names: list
-                .variables_in_every_file()
-                .keys()
-                .map(ToString::to_string)
-                .collect(),
+            global_names: names_without_mistake(list),
         };
         for entry in &entries {
             let mut values = TypedValues::new(&entry.path, list, &known, &mut mistakes);
@@ -160,6 +156,16 @@ fn reference(id: &str) -> Value {
     json!({ "$object": id })
 }
 
+/// The variables that Shopify gives to every file. `section` and `block` aren't there in a
+/// layout, but a snippet can't tell where it's rendered from.
+fn names_without_mistake(list: &ObjectList) -> Vec<String> {
+    let global = list.variables_in_every_file().into_keys();
+    global
+        .chain(["section", "block"])
+        .map(str::to_string)
+        .collect()
+}
+
 /// Variables such as `collections`, which have every object of their kind.
 fn lists_of_everything(list: &ObjectList) -> Map<String, Value> {
     let mut variables = Map::new();
@@ -179,7 +185,10 @@ fn entries_in(file: &SourceText) -> Result<Vec<Entry>, DataMistake> {
         line,
         message: message.to_string(),
     };
-    let root = read_json(file).map_err(|(line, message)| mistake(line, &message))?;
+    // Some editors put an invisible mark at the start. The spaces have its length.
+    let text = file.text.replacen('\u{feff}', "   ", 1);
+    let root = read_json(&SourceText::new(&file.path, text))
+        .map_err(|(line, message)| mistake(line, &message))?;
     let JsonContent::Object(kinds) = root.content else {
         return Err(mistake(root.line, "the file has to be an object of kinds"));
     };
