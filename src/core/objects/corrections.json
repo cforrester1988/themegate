@@ -231,6 +231,27 @@
       "instead_of": "string",
       "type": "product_option_value",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/product-variant-picker.liquid#L70"
+    },
+    {
+      "object": "shop",
+      "property": "money_format",
+      "instead_of": "currency",
+      "type": "string",
+      "proof": "https://shopify.dev/docs/api/liquid/objects/shop"
+    },
+    {
+      "object": "shop",
+      "property": "money_with_currency_format",
+      "instead_of": "currency",
+      "type": "string",
+      "proof": "https://shopify.dev/docs/api/liquid/objects/shop"
+    },
+    {
+      "object": "variant",
+      "property": "options",
+      "instead_of": "product_option_value",
+      "type": "product_option_value[]",
+      "proof": "https://shopify.dev/docs/api/liquid/objects/variant#variant-options"
     }
   ],
   "wrong_variables": [

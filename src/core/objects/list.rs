@@ -142,8 +142,9 @@ impl ObjectList {
         }
         candidates
             .retain(|candidate| matches!(self.property(name, candidate), Property::Unknown(_)));
-        // No object has this one, so only the answer for all other names is left.
-        let is_open = matches!(self.property(name, ""), Property::Unknown(_));
+        // A name that no object has gets the answer for all names that aren't listed.
+        let not_listed = self.property(name, "a name that no object has");
+        let is_open = matches!(not_listed, Property::Unknown(_));
         PropertyNames {
             documented: object.properties.keys().cloned().collect(),
             uncertain: if is_open { Vec::new() } else { candidates },
