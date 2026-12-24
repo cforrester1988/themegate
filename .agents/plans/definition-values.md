@@ -75,7 +75,7 @@ With all five checks that use types on, and a definitions file written by hand f
 | Dawn | 0 | 3 | 0 |
 | Skeleton | 0 | 0 | 0 |
 | KS BootShop | 0 | 0 | 0 |
-| The private theme, definitions from its store | 0 | 97 | 29: 13 compared with another variable, 8 of a type like JSON, 7 after a filter, 1 parameter |
+| The private theme, definitions from its store | 0 | 99 | 29: 13 compared with another variable, 8 of a type like JSON, 7 after a filter, 1 parameter |
 
 The 4 that were checked are all tests for `blank`. No public theme compares a metafield with something written out, so A5 shows nothing about how precise the check is. The other four checks give the same reports as before.
 
