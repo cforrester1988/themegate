@@ -1,6 +1,6 @@
 # Object properties (roadmap 8)
 
-Status: in review
+Status: done, merged in da8d55e. Both checks are off by default (D37)
 Repository: themegate · Branch: `feature/object-properties` from `main`
 Verified against: the property probe on Horizon and Dawn, 2026-12-23
 Specs: checks.md (CK3, CK4, CK12 to CK15)

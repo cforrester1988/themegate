@@ -104,7 +104,7 @@ Known limits:
 - Conditions aren't looked at: after `if x == blank`, `x` keeps its type.
 - `gate`'s next check has to pass the folder with the saved list, which `object_list.rs` in the adapter knows.
 
-For [object-properties](object-properties.md): these look missing on the reference themes, and most are probably gaps in Shopify's list: `recommendations.performed`, `predictive_search.resources.queries`, `section.shopify_attributes`, `shop.features`, `cart.checkout_fees_enabled`, `block.blocks`, `search.all_products_count`, `form.send_on`, and `collection.results_count` and `.terms`.
+For [object-properties](object-properties.done.md): these look missing on the reference themes, and most are probably gaps in Shopify's list: `recommendations.performed`, `predictive_search.resources.queries`, `section.shopify_attributes`, `shop.features`, `cart.checkout_fees_enabled`, `block.blocks`, `search.all_products_count`, `form.send_on`, and `collection.results_count` and `.terms`.
 
 ## Review
 The first review, of 2e249b5, wasn't ready: it found four wrong or risky answers, four smaller points, and places that had to be read twice. They're fixed, except that the stack had room enough. The same reviewer read 82bde89 and found it ready: 44 tests in Shopify's file, none of the 38 ported ones weakened. Three small places were made easier to read after that, and four colour filters set back to unknown.
