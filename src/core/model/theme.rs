@@ -15,6 +15,7 @@ use crate::core::model::metaobject_pages::type_of_template;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
 use crate::core::model::settings::Settings;
+use crate::core::model::template_names::find_template_names;
 use crate::core::model::typing::context::Context;
 #[cfg(test)]
 use crate::core::model::typing::test_themes::reference_objects;
@@ -160,12 +161,16 @@ fn build_model(
     let mut types = sources.map(ThemeTypes::new);
     let pages = MetaobjectPages::find(&files, json_files);
     let mut unread_code = Vec::new();
-    for (file, meanings) in files.iter().zip(find_meanings(&files)) {
+    let names_in_files = find_meanings(&files)
+        .into_iter()
+        .zip(find_template_names(&files));
+    for (file, (meanings, template_names)) in files.iter().zip(names_in_files) {
         setting_reads.extend(find_setting_reads(file, &meanings, &settings));
         if let Some(types) = &mut types {
             let uses = find_placed_uses(&Context {
                 file,
                 meanings: &meanings,
+                template_names: &template_names,
                 settings: &settings,
                 objects: &types.objects,
                 definitions: &types.definitions,

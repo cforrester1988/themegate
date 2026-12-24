@@ -6,6 +6,7 @@ use std::slice;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::metaobject_pages::metaobject_in_template;
 use crate::core::model::settings::Settings;
+use crate::core::model::template_names::TemplateNames;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::follow::find_uses;
 use crate::core::model::typing::theme_types::PlacedRead;
@@ -43,6 +44,7 @@ pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settin
             let uses = find_uses(&Context {
                 file: &setting.liquid,
                 meanings: &meanings,
+                template_names: &TemplateNames::None,
                 settings,
                 objects: &types.objects,
                 definitions: &types.definitions,

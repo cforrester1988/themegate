@@ -55,6 +55,8 @@ pub struct LiquidFile {
     /// The parameters that its `{% doc %}` declares.
     pub parameters: Vec<Parameter>,
     pub calls: Vec<Call>,
+    /// Whether it's a template that says `{% layout none %}`.
+    pub has_no_layout: bool,
     /// Whether it has `{% content_for 'block' %}`, or code left as text that can do the same.
     pub can_render_static_blocks: bool,
     /// Code left as text that can change what names mean, though none of Shopify's
@@ -144,12 +146,14 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
     let mut schema = Schema::Missing;
     let mut silenced = Vec::new();
     let mut steps = Vec::new();
+    let mut has_no_layout = false;
     match &document {
         Ok(document) => {
             let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
             steps = read_steps(document);
+            has_no_layout = file.kind == FileKind::Template && says_layout_none(document);
         }
         Err(_) => {
             found.add_code_left_as_text(&source.text, Span::new(0, source.text.len()));
@@ -174,6 +178,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         steps,
         parameters: found.parameters,
         calls: found.calls,
+        has_no_layout,
         can_render_static_blocks: found.can_render_static_blocks,
         unread_code: found.unread_code,
         schema,
@@ -327,6 +332,23 @@ impl Found {
 pub fn does_not_run(node: NodeRef) -> bool {
     // `{% style %}` is the one raw tag with Liquid that runs.
     matches!(node, NodeRef::LiquidRawTag(tag) if tag.name != "style")
+}
+
+/// Only a tag that always runs counts, and only when it's the one tag of its kind.
+fn says_layout_none(document: &Document) -> bool {
+    let is_layout_tag =
+        |node: &NodeRef| matches!(node, NodeRef::LiquidTag(tag) if tag.name == "layout");
+    let nodes = walk(NodeRef::Document(document));
+    let at_top = document.children.iter().any(|node| match node {
+        Node::LiquidTag(tag) if tag.name == "layout" => match &tag.markup {
+            Markup::Node(name) => {
+                matches!(name.as_ref(), Node::VariableLookup(name) if to_lookup(name).variable == "none")
+            }
+            _ => false,
+        },
+        _ => false,
+    });
+    at_top && nodes.filter(is_layout_tag).count() == 1
 }
 
 fn parameters_of(doc_tag: &LiquidRawTag) -> Vec<Parameter> {

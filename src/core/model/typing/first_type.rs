@@ -35,6 +35,9 @@ const SECTION_VARIABLES: [&str; 4] = ["section", "predictive_search", "recommend
 const BLOCK_VARIABLES: [&str; 4] = ["app", "section", "recommendations", "block"];
 
 pub fn first_type(name: &str, context: &Context) -> Type {
+    if context.template_names.has(name) {
+        return Type::Unknown(Reason::MaybeSetInTemplate);
+    }
     if context.file.kind == FileKind::Block
         && let Some(block_variable) = block_variable(name, context)
     {
@@ -62,8 +65,7 @@ pub fn first_type(name: &str, context: &Context) -> Type {
         _ if is_known_elsewhere(name) => Reason::NotInThisFile,
         // So `link | default: false` isn't surely a boolean.
         FileKind::Snippet | FileKind::Block => Reason::MaybePassed,
-        FileKind::Layout => Reason::MaybeSetInTemplate,
-        FileKind::Section | FileKind::Template => Reason::Undeclared,
+        FileKind::Layout | FileKind::Section | FileKind::Template => Reason::Undeclared,
     };
     from_shopify.unwrap_or(Type::Unknown(without_value))
 }

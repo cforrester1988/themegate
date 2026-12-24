@@ -104,7 +104,7 @@ Trials on a copy of the private theme:
 ### Known limits
 - **A store can hold a value that isn't a choice any more,** and Shopify has [a status](https://shopify.dev/docs/api/admin-graphql/latest/enums/MetafieldDefinitionValidationStatus) for a definition with such values. Metafields [can be translated](https://shopify.dev/docs/apps/build/markets/manage-translated-content) as well, and nothing says whether a translation has to be a choice. Settle that before the check goes on by default.
 - What a snippet gets as a parameter isn't followed, unless its `{% doc %}` gives a type that leads to a metafield, and not counted. In the private theme that's most of the comparisons with choices. [Following-values](following-values.md) is about that.
-- A property that is read from a changed or unsure value isn't counted: after `assign o = product.metafields.custom.data.value | first`, neither is `o.kind == 'x'`. And after `{% increment x %}` in a layout, `x` is a number, also when the template had set it.
+- A property that is read from a changed or unsure value isn't counted: after `assign o = product.metafields.custom.data.value | first`, neither is `o.kind == 'x'`.
 - `{% if x.value %}` on a boolean, a number or an empty list isn't a comparison, so it isn't looked at.
 - When two files give different choices, or only one gives any, every comparison with that metafield is unchecked, also in a theme that lists `.shopify/metafields.json` beside a full file.
 

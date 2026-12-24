@@ -1155,10 +1155,11 @@ mod tests {
             let marked = marked_verdicts_in(path, code, store()).into_iter();
             marked.map(|(_, verdict)| verdict).collect::<Vec<String>>()
         };
-        // A template's names are still there in its layout, and a snippet can get a parameter.
-        for path in ["layout/theme.liquid", "snippets/a.liquid"] {
-            assert_eq!(verdicts_in(path, code), [super::HOLDS_MORE; 2], "{path}");
-        }
+        // A snippet can get a parameter.
+        assert_eq!(
+            verdicts_in("snippets/a.liquid", code),
+            [super::HOLDS_MORE; 2]
+        );
         assert!(verdicts_in("sections/a.liquid", code)[0].starts_with("`compact` isn't one"));
 
         let included = "{% assign v = m.fit.value %}{% include 's' %}{% if v == 'x' %}{% endif %}\

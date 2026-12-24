@@ -136,7 +136,7 @@ impl Follower<'_> {
                         *has_metafield = true;
                     }
                 }
-                Step::Count(name) => names.count(name),
+                Step::Count(name) => names.count(name, first_type(name, self.context)),
                 Step::LeaveLoop => {
                     if let Some(at_exits) = self.names_at_exits.last_mut() {
                         at_exits.push(names.clone());

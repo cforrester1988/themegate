@@ -7,7 +7,7 @@ pub enum Reason {
     /// The same in a snippet or block, but a file that renders it can pass a value: one that
     /// isn't written yet, or that gate can't follow.
     MaybePassed,
-    /// The same in a layout. What a Liquid template sets is still there when its layout runs.
+    /// A Liquid template sets the name, and that's still there when its layout runs.
     MaybeSetInTemplate,
     /// Shopify gives the name to other files, or inside a tag, such as `forloop`. A snippet
     /// may still see it.
@@ -117,7 +117,7 @@ impl Reason {
         match self {
             Reason::Undeclared => "nothing gives the name a value",
             Reason::MaybePassed => "nothing here gives the name a value, but another file may",
-            Reason::MaybeSetInTemplate => "nothing here gives the name a value, but a template may",
+            Reason::MaybeSetInTemplate => "a template may have given the name another value",
             Reason::NotInThisFile => "Shopify gives the name only to some files and tags",
             Reason::FromOtherFile => "the value comes from the file that renders this one",
             Reason::ParameterType => "the `{% doc %}` doesn't say what the parameter holds",

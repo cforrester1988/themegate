@@ -6,6 +6,7 @@ use crate::core::model::definitions::Definitions;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::metaobject_pages::metaobject_in_template;
 use crate::core::model::settings::Settings;
+use crate::core::model::template_names::find_template_names;
 use crate::core::model::theme::files_of;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::follow::PropertyRead;
@@ -31,10 +32,14 @@ pub fn reads_of_files(
 ) -> Vec<Vec<PropertyRead>> {
     let settings = Settings::new(theme_settings.ok(), files);
     let mut reads = Vec::new();
-    for (file, meanings) in files.iter().zip(&find_meanings(files)) {
+    let names_in_files = find_meanings(files)
+        .into_iter()
+        .zip(find_template_names(files));
+    for (file, (meanings, template_names)) in files.iter().zip(names_in_files) {
         let uses = find_uses(&Context {
             file,
-            meanings,
+            meanings: &meanings,
+            template_names: &template_names,
             settings: &settings,
             objects,
             definitions: &Definitions::default(),

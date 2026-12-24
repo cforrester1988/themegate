@@ -36,9 +36,14 @@ impl KnownNames {
     }
 
     /// For `increment` and `decrement`. Liquid keeps counters apart, and an assigned
-    /// name comes before a counter with the same name.
-    pub fn count(&mut self, name: &str) {
-        let assigned = self.assigned.get(name).cloned().unwrap_or(Type::Nothing);
+    /// name comes before a counter with the same name. `first_type` is what the name has
+    /// without either: when that's unknown, another file may have assigned it.
+    pub fn count(&mut self, name: &str, first_type: Type) {
+        let assigned = match (self.assigned.get(name), first_type) {
+            (Some(assigned), _) => assigned.clone(),
+            (None, Type::Unknown(reason)) => Type::Unknown(reason),
+            (None, _) => Type::Nothing,
+        };
         self.assign(name, Type::one_of(vec![assigned, Type::Number]));
     }
 
