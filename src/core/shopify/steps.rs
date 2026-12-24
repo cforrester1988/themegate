@@ -24,8 +24,12 @@ pub enum Step {
     ReadInSnippet(Lookup),
     /// `a == b`, and each value after a `{% when %}`.
     Compare(Comparison),
-    /// `{% assign %}` and `{% capture %}`
+    /// `{% assign %}`
     Set { name: String, value: Expression },
+    /// `{% capture %}`, which makes a text of what its content prints.
+    Capture { name: String, body: Vec<Step> },
+    /// `{{ product.title }}` and `{% echo %}`
+    Print(Expression),
     /// `{% increment %}` and `{% decrement %}`
     Count(String),
     /// `{% for %}` and `{% tablerow %}`
@@ -120,8 +124,13 @@ impl StepReader {
             }
             NodeRef::AssignMarkup(assign) => {
                 let value = variable_to_expression(&assign.value);
-                self.set(&mut steps, &assign.name, value);
+                // An inline snippet keeps the names that it sets to itself.
+                if !self.in_inline_snippet {
+                    let name = assign.name.to_string();
+                    steps.push(Step::Set { name, value });
+                }
             }
+            NodeRef::LiquidVariableOutput(output) => self.print(&mut steps, &output.markup),
             NodeRef::Comparison(comparison) => {
                 steps.push(self.compare(&comparison.left, comparison.comparator, &comparison.right))
             }
@@ -149,28 +158,30 @@ impl StepReader {
             _ => {}
         }
         let mut steps = self.steps_in(NodeRef::LiquidTag(tag));
+        if self.in_inline_snippet {
+            return steps;
+        }
+        if tag.name == "echo" {
+            self.print(&mut steps, &tag.markup);
+        }
         if let Markup::Node(markup) = &tag.markup
             && let Node::VariableLookup(name) = markup.as_ref()
         {
             let name = to_lookup(name).variable;
             match tag.name.as_ref() {
-                "capture" => self.set(&mut steps, &name, Expression::Text),
-                "increment" | "decrement" if !self.in_inline_snippet => {
-                    steps.push(Step::Count(name));
-                }
+                "capture" => return vec![Step::Capture { name, body: steps }],
+                "increment" | "decrement" => steps.push(Step::Count(name)),
                 _ => {}
             }
         }
         steps
     }
 
-    fn set(&self, steps: &mut Vec<Step>, name: &str, value: Expression) {
-        // An inline snippet keeps the names that it sets to itself.
-        if !self.in_inline_snippet {
-            steps.push(Step::Set {
-                name: name.to_string(),
-                value,
-            });
+    fn print(&self, steps: &mut Vec<Step>, markup: &Markup) {
+        if let Markup::Node(markup) = markup
+            && let Node::LiquidVariable(variable) = markup.as_ref()
+        {
+            steps.push(Step::Print(variable_to_expression(variable)));
         }
     }
 

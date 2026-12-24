@@ -13,9 +13,8 @@ use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::follow::TypedComparison;
 use crate::core::model::typing::follow::TypedOperand;
 use crate::core::model::typing::theme_types::PlacedComparison;
-use crate::core::objects::list::Property;
-use crate::core::objects::reason::Reason;
 use crate::core::objects::types::FieldName;
+use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
 use crate::core::report::Place;
 use crate::core::report::Severity;
@@ -32,7 +31,8 @@ pub const CHECK: OwnCheck = OwnCheck {
 };
 
 const NOT_WRITTEN_OUT: &str = "it's compared with something that isn't written out";
-const FILTERED: &str = "a filter may have changed the value";
+const CHANGED: &str = "the value went through a filter or into another text";
+const DIFFERENT_CHOICES: &str = "the definitions files have different choices";
 const HOLDS_MORE: &str = "the name can also hold something that isn't from a metafield";
 const WITHOUT_VALUE: &str = "Shopify doesn't say what a metafield without `.value` does here";
 const OBJECT: &str = "Shopify doesn't say what an object from a metafield equals";
@@ -42,6 +42,8 @@ const EMPTY_TEXT: &str = "Shopify doesn't say whether an empty metafield equals 
 /// More of them would hide the rest of the message.
 const MOST_CHOICES: usize = 10;
 const LONGEST_CHOICE: usize = 40;
+
+const COUNT_ITEMS: &str = "Compare its `.size` for the number of items.";
 
 /// What the definition says about one use of a metafield.
 enum Judgement {
@@ -148,13 +150,9 @@ fn look_at_comparison(
     Some((place.clone(), judgement))
 }
 
-/// Whether it's a metafield, its value or an item of that, or something unknown that is
-/// surely read from one.
 fn is_from_metafield(side: &TypedOperand) -> bool {
-    if let Type::Unknown(reason) = side.its_type {
-        return reason.is_about_definitions() || reads_metafields(&side.operand);
-    }
-    side.its_type.field().is_some()
+    let is_unknown = matches!(side.its_type, Type::Unknown(_));
+    side.its_type.is_from_metafield() || is_unknown && reads_metafields(&side.operand)
 }
 
 /// Such as `card.metafields.custom.size.value`, when it isn't known what a card is.
@@ -207,8 +205,14 @@ impl Comparison<'_> {
         }
         judge_each(value, |one| match one {
             Type::Unknown(reason) => Judgement::Unchecked(reason.text()),
-            Type::ValueOf(stored) if stored.is_filtered => Judgement::Unchecked(FILTERED),
-            Type::ValueOf(stored) => self.judge_value(&stored.field, &stored.holds),
+            Type::ValueOf(stored) => match (&stored.origin, &stored.holds) {
+                (Origin::Changed, _) => Judgement::Unchecked(CHANGED),
+                (Origin::Unsure, _) => Judgement::Unchecked(HOLDS_MORE),
+                (Origin::Metafield(_), Type::Unknown(reason)) => {
+                    Judgement::Unchecked(reason.text())
+                }
+                (Origin::Metafield(field), holds) => self.judge_value(field, holds),
+            },
             Type::Metafield { name, value } => self.judge_without_value(name, value),
             _ => Judgement::Unchecked(HOLDS_MORE),
         })
@@ -217,7 +221,7 @@ impl Comparison<'_> {
     fn judge_value(&self, field: &FieldName, holds: &Type) -> Judgement {
         let is_same_kind = is_kind_of(&self.literal.expression, holds);
         match (self.operator, holds) {
-            ("==" | "!=", Type::Text) if is_same_kind => self.judge_choice(field, is_equal),
+            ("==" | "!=", Type::Text) if is_same_kind => self.judge_choice(field, false),
             ("==" | "!=", Type::Number | Type::Boolean) if is_same_kind => Judgement::Fine,
             ("==" | "!=", Type::Text | Type::Number | Type::Boolean | Type::List(_)) => {
                 self.wrong_kind(field, holds)
@@ -227,10 +231,10 @@ impl Comparison<'_> {
                 self.wrong_kind(field, holds)
             }
             // Liquid turns what it looks for in a text into a text.
-            ("contains", Type::Text) => self.judge_choice(field, is_part),
+            ("contains", Type::Text) => self.judge_choice(field, true),
             ("contains", Type::List(item)) => match item.as_ref() {
                 Type::Text if is_kind_of(&self.literal.expression, item) => {
-                    self.judge_choice(field, is_equal)
+                    self.judge_choice(field, false)
                 }
                 item if is_kind_of(&self.literal.expression, item) => Judgement::Fine,
                 Type::Text | Type::Number | Type::Boolean => self.wrong_kind(field, item),
@@ -246,11 +250,11 @@ impl Comparison<'_> {
     /// and nothing says whether a comparison uses that text. So what's reported here is
     /// wrong for both the object and the text.
     fn judge_without_value(&self, field: &FieldName, value: &Type) -> Judgement {
-        let judgement = match (self.operator, &self.literal.expression, value) {
+        match (self.operator, &self.literal.expression, value) {
             ("==" | "!=", Expression::Boolean, Type::Boolean) => {
                 return Judgement::Wrong(Mistake {
                     message: format!(
-                        "{} is compared with a boolean without `.value`, so it never equals it. \
+                        "The {} is compared with a boolean without `.value`, so it never equals it. \
                          It's a `boolean` in {}.",
                         name_of(field),
                         self.files(field)
@@ -260,43 +264,49 @@ impl Comparison<'_> {
                 });
             }
             ("==" | "!=", Expression::Boolean, Type::Text | Type::Number) => {
-                self.wrong_kind(field, value)
+                return self.wrong_kind(field, value);
             }
-            ("==" | "!=", Expression::Text, Type::Text) => self.judge_choice(field, is_equal),
-            ("contains", _, Type::Text) => self.judge_choice(field, is_part),
-            _ => Judgement::Fine,
-        };
-        match judgement {
-            Judgement::Fine => Judgement::Unchecked(WITHOUT_VALUE),
-            _ => judgement,
+            ("==" | "!=", Expression::Text, Type::Text) => {
+                if let Judgement::Wrong(mistake) = self.judge_choice(field, false) {
+                    return Judgement::Wrong(mistake);
+                }
+            }
+            ("contains", _, Type::Text) => {
+                if let Judgement::Wrong(mistake) = self.judge_choice(field, true) {
+                    return Judgement::Wrong(mistake);
+                }
+            }
+            _ => {}
         }
+        Judgement::Unchecked(WITHOUT_VALUE)
     }
 
-    /// `fits` says whether a choice, the first one, is what the code looks for.
-    fn judge_choice(&self, field: &FieldName, fits: fn(&str, &str) -> bool) -> Judgement {
-        let definition = self.definitions.definition(field);
-        let choices = definition.and_then(|definition| definition.choices);
-        let choices: Vec<String> = choices.into_iter().flatten().collect();
+    /// `part_is_enough` is for `contains` on a text.
+    fn judge_choice(&self, field: &FieldName, part_is_enough: bool) -> Judgement {
+        let Some(choices) = self.definitions.choices(field) else {
+            return Judgement::Unchecked(DIFFERENT_CHOICES);
+        };
+        let choices: Vec<String> = choices.into_iter().collect();
         let written = &self.literal.written;
-        if choices.is_empty() || choices.iter().any(|choice| fits(choice, written)) {
+        let fits =
+            |choice: &String| choice == written || part_is_enough && choice.contains(written);
+        if choices.is_empty() || choices.iter().any(fits) {
             return Judgement::Fine;
         }
         let hint = match closest_choice(written, &choices) {
             Some(choice) => format!("Did you mean `{choice}`? {IMPORT_AGAIN}"),
             None => IMPORT_AGAIN.to_string(),
         };
-        let verb = match self.operator {
-            "contains" => "never contains",
-            _ => "is never",
+        let written = shorten(written);
+        let name = name_of(field);
+        let files = self.files(field);
+        let problem = if part_is_enough {
+            format!("None of the choices of the {name} in {files} contains `{written}`.")
+        } else {
+            format!("`{written}` isn't one of the choices of the {name} in {files}.")
         };
         Judgement::Wrong(Mistake {
-            message: format!(
-                "{} {verb} `{}`. Its choices in {} are {}.",
-                name_of(field),
-                shorten(written),
-                self.files(field),
-                list_choices(&choices)
-            ),
+            message: format!("{problem} They are {}.", list_choices(&choices)),
             hint,
             is_about_literal: true,
         })
@@ -321,7 +331,7 @@ impl Comparison<'_> {
         };
         Judgement::Wrong(Mistake {
             message: format!(
-                "{} holds {kind}, by its definition in {}, so comparing it with {other} never \
+                "The {} holds {kind}, by its definition in {}, so comparing it with {other} never \
                  works.",
                 name_of(field),
                 self.files(field)
@@ -341,6 +351,8 @@ impl Comparison<'_> {
         };
         match (holds, &self.literal.expression) {
             _ if without_quotes => format!("Write `{written}` without quotes."),
+            (Type::List(_), Expression::Number) => COUNT_ITEMS.to_string(),
+            (Type::List(_), _) if self.operator.starts_with(['<', '>']) => COUNT_ITEMS.to_string(),
             (Type::List(_), _) => "Loop over it, or use `contains`.".to_string(),
             (_, Expression::Boolean) => {
                 "To see whether it has a value, compare it with `blank`.".to_string()
@@ -353,14 +365,6 @@ impl Comparison<'_> {
     fn files(&self, field: &FieldName) -> String {
         self.definitions.files_with(field).join(" and ")
     }
-}
-
-fn is_equal(choice: &str, written: &str) -> bool {
-    choice == written
-}
-
-fn is_part(choice: &str, written: &str) -> bool {
-    choice.contains(written)
 }
 
 fn is_kind_of(literal: &Expression, holds: &Type) -> bool {
@@ -377,16 +381,19 @@ fn judge_loop(list: &TypedOperand, definitions: &Definitions) -> Option<Judgemen
     if !is_from_metafield(list) {
         return None;
     }
-    if list.its_type == Type::Unknown(Reason::MetafieldType) {
-        // Shopify doesn't say what the value holds, but the code does read the value.
-        return Some(Judgement::Fine);
-    }
     Some(judge_each(&list.its_type, |one| match one {
         Type::Unknown(reason) => Judgement::Unchecked(reason.text()),
-        Type::ValueOf(_) => Judgement::Fine,
+        Type::ValueOf(stored) => match stored.origin {
+            // Shopify may not say what the value holds, but the code does read the value.
+            Origin::Metafield(_) => Judgement::Fine,
+            // Whether it had its `.value` before the filter isn't known any more.
+            Origin::Changed => Judgement::Unchecked(CHANGED),
+            Origin::Unsure => Judgement::Unchecked(HOLDS_MORE),
+        },
         Type::Metafield { name, .. } if is_list(name, definitions) => Judgement::Wrong(Mistake {
             message: format!(
-                "{} is looped over without `.value`, so the loop never runs. It's a list in {}.",
+                "The {} is looped over without `.value`, so it doesn't go over the list's items. \
+                 It's a list in {}.",
                 name_of(name),
                 definitions.files_with(name).join(" and ")
             ),
@@ -407,17 +414,19 @@ fn is_list(field: &FieldName, definitions: &Definitions) -> bool {
 /// Only for `product.metafields.custom.photo.width`, where the value has a `width`. The other
 /// checks judge every other read.
 fn judge_read(read: &PropertyRead, definitions: &Definitions) -> Option<Judgement> {
-    if read.property != Property::Unknown(Reason::OnlyOnValue) {
+    if read.only_on_value_of.is_empty() {
         return None;
     }
-    let field = read.owner.field()?;
     let property = read.key.name.as_ref()?;
-    Some(Judgement::Wrong(Mistake {
-        message: format!(
-            "{} has no property `{property}`. Its value has, by the definition in {}.",
+    let messages = read.only_on_value_of.iter().map(|field| {
+        format!(
+            "The {} has no property `{property}`. Its value has, by the definition in {}.",
             name_of(field),
             definitions.files_with(field).join(" and ")
-        ),
+        )
+    });
+    Some(Judgement::Wrong(Mistake {
+        message: messages.collect::<Vec<String>>().join(" "),
         hint: format!("Read `.value.{property}`."),
         is_about_literal: false,
     }))
@@ -429,9 +438,9 @@ fn name_of(field: &FieldName) -> String {
             kind,
             namespace,
             key,
-        } => format!("The metafield `{kind}.metafields.{namespace}.{key}`"),
+        } => format!("metafield `{kind}.metafields.{namespace}.{key}`"),
         FieldName::MetaobjectField { metaobject, field } => {
-            format!("The field `{field}` of the metaobject `{metaobject}`")
+            format!("field `{field}` of the metaobject `{metaobject}`")
         }
     }
 }
@@ -514,8 +523,16 @@ mod tests {
     /// Each verdict with the code that it marks: `fine`, a message with its hint, or why it
     /// isn't checked. A word `m.` in the code stands for `product.metafields.custom.`.
     fn marked_verdicts(code: &str, definitions: Definitions) -> Vec<(String, String)> {
+        marked_verdicts_in("sections/a.liquid", code, definitions)
+    }
+
+    fn marked_verdicts_in(
+        path: &str,
+        code: &str,
+        definitions: Definitions,
+    ) -> Vec<(String, String)> {
         let code = code.replace(" m.", " product.metafields.custom.");
-        let theme = theme_with_definitions(&[("sections/a.liquid", &code)], definitions);
+        let theme = theme_with_definitions(&[(path, &code)], definitions);
         let mut verdicts = Vec::new();
         for looked in run(&theme) {
             let marked = &code[looked.place.start.column - 1..looked.place.end.column - 1];
@@ -545,10 +562,13 @@ mod tests {
     }
 
     fn not_a_choice(name: &str, written: &str, choices: &str, hint: &str) -> String {
-        format!("{name} is never `{written}`. Its choices in {FILE} are {choices}. {hint}{REFRESH}")
+        format!(
+            "`{written}` isn't one of the choices of the {name} in {FILE}. They are {choices}. \
+             {hint}{REFRESH}"
+        )
     }
 
-    const FIT: &str = "The metafield `product.metafields.custom.fit`";
+    const FIT: &str = "metafield `product.metafields.custom.fit`";
     const FIT_CHOICES: &str = "`Wide`, `regular`, `slim`";
     const HINT: &str = "Did you mean `regular`? ";
 
@@ -608,7 +628,7 @@ mod tests {
 
     #[test]
     fn the_items_of_a_list_have_its_choices() {
-        let sizes = "The metafield `product.metafields.custom.sizes`";
+        let sizes = "metafield `product.metafields.custom.sizes`";
         for code in [
             "{% for s in m.sizes.value %}{% if s == 'CHOICE' %}{% endif %}{% endfor %}",
             "{% assign all = m.sizes.value %}{% for s in all %}{% assign t = s %}\
@@ -626,8 +646,7 @@ mod tests {
             );
         }
         let (_, verdict) = mistake("{% if m.sizes.value contains 'xl' %}{% endif %}");
-        let expected = not_a_choice(sizes, "xl", "`l`, `m`, `s`", "");
-        assert_eq!(verdict, expected.replace("is never", "never contains"));
+        assert_eq!(verdict, not_a_choice(sizes, "xl", "`l`, `m`, `s`", ""));
         let right = "{% if m.sizes.value contains 'm' %}{% endif %}";
         assert_eq!(verdicts(right), ["fine"]);
     }
@@ -638,7 +657,12 @@ mod tests {
             let found = verdicts(&format!(
                 "{{% if m.fit.value contains '{written}' %}}{{% endif %}}"
             ));
-            assert_eq!(found == ["fine"], is_right, "{found:?}");
+            let wrong = format!(
+                "None of the choices of the {FIT} in {FILE} contains `zzz`. They are \
+                 {FIT_CHOICES}. {REFRESH}"
+            );
+            let expected = if is_right { "fine".to_string() } else { wrong };
+            assert_eq!(found, [expected]);
         }
     }
 
@@ -646,12 +670,12 @@ mod tests {
     fn a_part_of_a_choice_without_value_stays_open() {
         let code = |written: &str| format!("{{% if m.fit contains '{written}' %}}{{% endif %}}");
         assert_eq!(verdicts(&code("reg")), [super::WITHOUT_VALUE]);
-        assert!(mistake(&code("zzz")).1.contains("never contains `zzz`"));
+        assert!(mistake(&code("zzz")).1.starts_with("None of the choices"));
     }
 
     #[test]
     fn a_field_of_a_metaobject_has_choices_too() {
-        let rank = "The field `rank` of the metaobject `maker`";
+        let rank = "field `rank` of the metaobject `maker`";
         for code in [
             "{% if m.maker.value.rank.value == 'bronze' %}{% endif %}",
             "{% for one in metaobjects.maker.values %}{% if one.rank.value == 'bronze' %}\
@@ -769,6 +793,16 @@ mod tests {
              {FILE}, so comparing it with a text never works. Loop over it, or use `contains`."
         );
         let list = "product.metafields.custom.sizes.value";
+        // With a number, or by size, the number of items was probably meant.
+        for condition in [
+            "m.sizes.value > 0",
+            "m.sizes.value == 0",
+            "m.sizes.value >= 'a'",
+        ] {
+            let (_, verdict) = mistake(&format!("{{% if {condition} %}}{{% endif %}}"));
+            let hint = "never works. Compare its `.size` for the number of items.";
+            assert!(verdict.ends_with(hint), "{verdict}");
+        }
         // Once, though it's compared with two.
         for code in [
             "{% if m.sizes.value == 's' %}{% endif %}",
@@ -824,8 +858,8 @@ mod tests {
         ] {
             let bare = format!("product.metafields.custom.{name}");
             let expected = format!(
-                "The metafield `{bare}` is looped over without `.value`, so the loop never runs. \
-                 It's a list in {FILE}. Loop over its `.value`."
+                "The metafield `{bare}` is looped over without `.value`, so it doesn't go over \
+                 the list's items. It's a list in {FILE}. Loop over its `.value`."
             );
             assert_eq!(mistake(code), pair(&bare, expected), "{code}");
         }
@@ -879,6 +913,28 @@ mod tests {
         ] {
             assert!(verdicts(&format!("{{{{ {read} }}}}")).is_empty(), "{read}");
         }
+    }
+
+    #[test]
+    fn a_property_is_reported_with_every_metafield_whose_value_has_it() {
+        let has_it = |kind: &str, name: &str, property: &str| {
+            format!(
+                "The metafield `{kind}.metafields.custom.{name}` has no property `{property}`. Its \
+                 value has, by the definition in {FILE}."
+            )
+        };
+        // The product's `note` is a text and the variant's a boolean, which has no size.
+        let variant_first = "{% if a %}{% assign x = product.selected_variant %}{% else %}\
+                             {% assign x = product %}{% endif %}";
+        let code = |name: &str| format!("{variant_first}{{{{ x.metafields.custom.{name}.size }}}}");
+        let note = format!("{} Read `.value.size`.", has_it("product", "note", "size"));
+        assert_eq!(verdicts(&code("note")), [note]);
+        let both = format!(
+            "{} {} Read `.value.size`.",
+            has_it("variant", "fit", "size"),
+            has_it("product", "fit", "size")
+        );
+        assert_eq!(verdicts(&code("fit")), [both]);
     }
 
     #[test]
@@ -940,23 +996,23 @@ mod tests {
         for (code, reason) in [
             (
                 "{% assign f = m.fit.value | downcase %}{% if f == 'wide' %}{% endif %}",
-                super::FILTERED,
+                super::CHANGED,
             ),
             (
                 "{% assign f = m.fit.value | default: 'none' %}{% if f == 'none' %}{% endif %}",
-                super::FILTERED,
+                super::CHANGED,
             ),
             (
                 "{% assign f = m.fit | strip %}{% if f == 'none' %}{% endif %}",
-                super::FILTERED,
+                super::CHANGED,
             ),
             (
                 "{% assign f = m.fit.value | append: 'er' %}{% if f == 'x' %}{% endif %}",
-                super::FILTERED,
+                super::CHANGED,
             ),
             (
                 "{% assign n = m.stock.value | append: '' %}{% if n == '5' %}{% endif %}",
-                super::FILTERED,
+                super::CHANGED,
             ),
             (
                 "{% if m.fit.value == other %}{% endif %}",
@@ -1005,15 +1061,15 @@ mod tests {
             (
                 "{% assign all = m.fit.value | split: ',' %}{% for f in all %}\
                  {% if f == 'x' %}{% endif %}{% endfor %}",
-                super::FILTERED,
+                super::CHANGED,
             ),
             (
                 "{% assign f = m.fit | default: 'x' %}{% if f == 'x' %}{% endif %}",
-                super::HOLDS_MORE,
+                super::CHANGED,
             ),
             (
                 "{% assign f = product.title | default: m.fit.value %}{% if f == 'x' %}{% endif %}",
-                super::HOLDS_MORE,
+                super::CHANGED,
             ),
             (
                 "{% assign f = m.data.value %}{% if f == 'x' %}{% endif %}",
@@ -1026,6 +1082,20 @@ mod tests {
         ] {
             assert_eq!(verdicts(code)[0], reason, "{code}");
         }
+    }
+
+    #[test]
+    fn a_comparison_without_a_metafield_is_not_counted() {
+        // These hold no value of a metafield, or no more.
+        for value in [
+            "{% capture f %}{% if m.new.value %}{{ product.title }}{% endif %}{% endcapture %}",
+            "{% capture f %}{{ m.fit.value }}{% endcapture %}{% capture f %}x{% endcapture %}",
+            "{{ m.fit.value }}{% capture f %}x{% endcapture %}{{ m.fit.value }}",
+            "{% assign f = product.title | append: 'x' %}",
+        ] {
+            let code = format!("{value}{{% if f == 'x' %}}{{% endif %}}");
+            assert!(verdicts(&code).is_empty(), "{code}");
+        }
         // Nothing here is from a metafield.
         for condition in [
             "product.title == 'x'",
@@ -1036,6 +1106,69 @@ mod tests {
             let code = format!("{{% if {condition} %}}{{% endif %}}");
             assert!(verdicts(&code).is_empty(), "{condition}");
         }
+    }
+
+    #[test]
+    fn a_value_that_went_into_something_else_is_still_counted() {
+        for value in [
+            "{% assign f = m.sizes.value | first %}",
+            "{% assign f = m.sizes.value | first | strip %}",
+            "{% assign f = m.data.value | first %}",
+            "{% assign f = m.zzz.value | strip %}",
+            "{% assign f = '' | append: m.fit.value %}",
+            "{% assign f = '' | append: m.zzz.value %}",
+            "{% capture f %}{{ m.fit.value }}{% endcapture %}",
+            "{% capture f %}{% echo m.fit.value %} {% endcapture %}",
+            "{% capture f %}{{ m.fit.value }}{{ product.title }}{% endcapture %}",
+            "{% capture f %}{% for s in product.tags %}{% if a %}{{ m.new }}{% endif %}{% endfor %}\
+             {% endcapture %}",
+            "{% capture g %}{{ m.fit.value }}{% endcapture %}\
+             {% capture f %}{{ g }}{% capture h %}{% endcapture %}{% endcapture %}",
+            "{% liquid capture f\n echo m.fit.value\n endcapture %}",
+        ] {
+            let code = format!("{value}{{% if f == 'x' %}}{{% endif %}}");
+            assert_eq!(verdicts(&code), [super::CHANGED], "{code}");
+            // Whether it has a value can still be asked.
+            let code = format!("{value}{{% if f == blank %}}{{% endif %}}");
+            assert_eq!(verdicts(&code), ["fine"], "{code}");
+        }
+        let code = "{% assign all = m.sizes | default: b %}{% for s in all %}{% endfor %}";
+        assert_eq!(verdicts(code), [super::CHANGED]);
+    }
+
+    #[test]
+    fn a_name_that_another_file_can_set_stays_open() {
+        let code = "{% unless v %}{% assign v = m.fit.value %}{% endunless %}\
+                    {% if v == 'compact' %}{% endif %}{% for one in v %}{% endfor %}";
+        let verdicts_in = |path: &str, code: &str| {
+            let marked = marked_verdicts_in(path, code, store()).into_iter();
+            marked.map(|(_, verdict)| verdict).collect::<Vec<String>>()
+        };
+        // A template's names are still there in its layout, and a snippet can get a parameter.
+        for path in ["layout/theme.liquid", "snippets/a.liquid"] {
+            assert_eq!(verdicts_in(path, code), [super::HOLDS_MORE; 2], "{path}");
+        }
+        assert!(verdicts_in("sections/a.liquid", code)[0].starts_with("`compact` isn't one"));
+
+        let included = "{% assign v = m.fit.value %}{% include 's' %}{% if v == 'x' %}{% endif %}\
+                        {% assign w = product.title %}{% if w == 'x' %}{% endif %}";
+        let texts = [
+            (
+                "sections/a.liquid",
+                included.replace(" m.", " product.metafields.custom."),
+            ),
+            (
+                "snippets/s.liquid",
+                "{% assign v = 1 %}{% assign w = 1 %}".to_string(),
+            ),
+        ];
+        let texts = texts.each_ref().map(|(path, text)| (*path, text.as_str()));
+        let looked = run(&theme_with_definitions(&texts, store()));
+        assert_eq!(looked.len(), 1);
+        assert!(matches!(
+            looked[0].verdict,
+            Verdict::Unchecked(super::HOLDS_MORE)
+        ));
     }
 
     #[test]
@@ -1055,7 +1188,7 @@ mod tests {
         }
         let one = not_a_choice(FIT, "zzz", FIT_CHOICES, "");
         let one = one.trim_end_matches(REFRESH);
-        let other = "The metafield `variant.metafields.custom.fit`";
+        let other = "metafield `variant.metafields.custom.fit`";
         let other = not_a_choice(other, "zzz", "`loose`, `slim`", "");
         let expected = format!("{one}{other}");
         assert_eq!(check("x.metafields.custom.fit.value == 'zzz'"), [expected]);
@@ -1080,13 +1213,26 @@ mod tests {
         let other = STORE.replace(r#""slim", "regular", "Wide""#, r#""x""#);
         let files = definitions_of(&[("a.json", STORE), ("b.json", &other)]);
         let found = marked_verdicts(code, files);
-        assert_eq!(found[0].1, "fine");
+        assert_eq!(found[0].1, super::DIFFERENT_CHOICES);
         // They do agree that it's a text, and the message names both.
         let both = "a.json (from example.myshopify.com) and b.json (from example.myshopify.com)";
         assert!(found[1].1.contains(both), "{found:?}");
+        // One without any, such as Shopify's own file, or one with only the used names.
+        let without = STORE.replace(r#", "choices": ["slim", "regular", "Wide"]"#, "");
+        let reduced = without.replace("\"reduced\": false", "\"reduced\": true");
+        for other in [without, reduced] {
+            for texts in [[STORE, &other], [&other, STORE]] {
+                let files = definitions_of(&[("a.json", texts[0]), ("b.json", texts[1])]);
+                assert_eq!(marked_verdicts(code, files)[0].1, super::DIFFERENT_CHOICES);
+            }
+        }
         // The same choices in both still count.
         let files = definitions_of(&[("a.json", STORE), ("b.json", STORE)]);
-        assert!(marked_verdicts(code, files)[0].1.contains("is never `x`"));
+        assert!(
+            marked_verdicts(code, files)[0]
+                .1
+                .starts_with("`x` isn't one")
+        );
     }
 
     #[test]
@@ -1094,7 +1240,7 @@ mod tests {
         let without = STORE.replace(r#""fit""#, r#""other""#);
         let files = definitions_of(&[("a.json", STORE), ("b.json", &without)]);
         let found = marked_verdicts("{% if m.fit.value == 'x' %}{% endif %}", files);
-        let expected = "Its choices in a.json (from example.myshopify.com) are";
+        let expected = "in a.json (from example.myshopify.com). They are";
         assert!(found[0].1.contains(expected), "{found:?}");
     }
 

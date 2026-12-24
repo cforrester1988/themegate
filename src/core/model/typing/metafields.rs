@@ -12,6 +12,7 @@ use crate::core::model::typing::property::property_of;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::FieldName;
+use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
 
 /// What `product.metafields.custom.key` is. A metafield without a definition is unknown and
@@ -48,7 +49,7 @@ pub fn property_of_metafield(
     context: &Context,
 ) -> Property {
     if name == "value" {
-        return Property::Exists(Type::value_of(field, value.clone(), false));
+        return Property::Exists(value.with_origin(&Origin::Metafield(field.clone())));
     }
     let property = context.objects.property("metafield", name);
     let value_has_it = || matches!(property_of(value, Some(name), context), Property::Exists(_));

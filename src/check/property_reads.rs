@@ -12,7 +12,6 @@ use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::theme_types::PlacedRead;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::list::Property;
-use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
 
 /// What the properties are read from.
@@ -63,8 +62,7 @@ fn is_counted(placed: &PlacedRead) -> bool {
         )
     });
     // `MetafieldValue` reports `product.metafields.custom.photo.width`.
-    let lacks_value = read.property == Property::Unknown(Reason::OnlyOnValue)
-        && !matches!(read.owner, Type::Unknown(_));
+    let lacks_value = !read.only_on_value_of.is_empty();
     // There's nothing to read from `nil`.
     !is_item_of_list(read) && !has_own_check && !lacks_value && read.owner != Type::Nothing
 }

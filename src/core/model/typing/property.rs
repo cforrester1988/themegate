@@ -35,7 +35,7 @@ pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Prope
             Property::Exists(item)
                 if matches!(stored.holds, Type::List(_)) && name != Some("size") =>
             {
-                Property::Exists(Type::value_of(&stored.field, item, stored.is_filtered))
+                Property::Exists(item.with_origin(&stored.origin))
             }
             property => property,
         },

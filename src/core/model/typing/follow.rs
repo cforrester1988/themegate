@@ -12,6 +12,8 @@ use crate::core::model::typing::known_names::KnownNames;
 use crate::core::model::typing::property::property_of;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
+use crate::core::objects::types::FieldName;
+use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
 use crate::core::shopify::expressions::Expression;
 use crate::core::shopify::liquid_file::Key;
@@ -32,6 +34,8 @@ pub struct PropertyRead {
     /// What it's read from.
     pub owner: Type,
     pub property: Property,
+    /// The metafields it's read from without `.value`, when only their values have it.
+    pub only_on_value_of: Vec<FieldName>,
     /// Whether nothing is read from it, as with `width` above.
     pub is_last: bool,
 }
@@ -64,6 +68,7 @@ pub fn find_uses(context: &Context) -> Uses {
         context,
         uses: Uses::default(),
         names_at_exits: Vec::new(),
+        captures: Vec::new(),
         rounds: 0,
         gave_up: false,
     };
@@ -83,6 +88,9 @@ struct Follower<'a> {
     /// For each loop around the current step, the names at every `break` and `continue`
     /// so far. The last one is the innermost.
     names_at_exits: Vec<Vec<KnownNames>>,
+    /// For each `{% capture %}` around the current step, whether it printed something from a
+    /// metafield so far. The last one is the innermost.
+    captures: Vec<bool>,
     /// How often any loop in the file was followed.
     rounds: usize,
     /// Whether that was too often, so every name is unknown.
@@ -107,6 +115,26 @@ impl Follower<'_> {
                 Step::Set { name, value } => {
                     let its_type = self.type_of(value, &names);
                     names.assign(name, its_type);
+                }
+                Step::Capture { name, body } => {
+                    self.captures.push(false);
+                    names = self.follow(body, names);
+                    let has_metafield = self.captures.pop() == Some(true);
+                    let text = if has_metafield {
+                        Type::Text.with_origin(&Origin::Changed)
+                    } else {
+                        Type::Text
+                    };
+                    names.assign(name, text);
+                }
+                Step::Print(value) => {
+                    // Most of what a file prints is outside a capture, and needs no type.
+                    if self.captures.last() == Some(&false)
+                        && self.type_of(value, &names).is_from_metafield()
+                        && let Some(has_metafield) = self.captures.last_mut()
+                    {
+                        *has_metafield = true;
+                    }
                 }
                 Step::Count(name) => names.count(name),
                 Step::LeaveLoop => {
@@ -153,8 +181,9 @@ impl Follower<'_> {
         let item = match &a_loop.list {
             Some(list) => {
                 let typed = self.type_operand(list, a_loop.is_in_snippet, &before);
+                let item = typed.its_type.item();
                 self.uses.loops.push(typed);
-                self.type_of(&list.expression, &before).item()
+                item
             }
             None => Type::Nothing,
         };
@@ -251,27 +280,40 @@ impl Follower<'_> {
     }
 
     fn type_of_name(&self, name: &str, names: &KnownNames) -> Type {
+        let known = names.get(name);
+        match self.why_unknown(name) {
+            // Something else can have set the name since the file gave it this value.
+            Some(reason) if known.is_some_and(Type::is_from_metafield) => {
+                Type::Unknown(reason).with_origin(&Origin::Unsure)
+            }
+            Some(reason) => Type::Unknown(reason),
+            None => match known {
+                Some(known) => known.clone(),
+                None => first_type(name, self.context),
+            },
+        }
+    }
+
+    /// Why nothing is known about the name, whatever the file gives it.
+    fn why_unknown(&self, name: &str) -> Option<Reason> {
         let file = self.context.file;
         if self.gave_up {
-            return Type::Unknown(Reason::TooManyRounds);
+            return Some(Reason::TooManyRounds);
         }
         if file.syntax_error.is_some() {
-            return Type::Unknown(Reason::SyntaxError);
+            return Some(Reason::SyntaxError);
         }
         if name.is_empty() {
             // `[name].title`
-            return Type::Unknown(Reason::ComputedName);
+            return Some(Reason::ComputedName);
         }
         if file.names_in_unread_code.iter().any(|other| other == name) {
-            return Type::Unknown(Reason::UnreadCode);
+            return Some(Reason::UnreadCode);
         }
         if self.context.meanings.is_shared(name) {
-            return Type::Unknown(Reason::FromOtherFile);
+            return Some(Reason::FromOtherFile);
         }
-        match names.get(name) {
-            Some(known) => known.clone(),
-            None => first_type(name, self.context),
-        }
+        None
     }
 }
 
@@ -287,10 +329,30 @@ fn read_keys(keys: &[Key], variable: Type, context: &Context) -> (Vec<PropertyRe
         };
         reads.push(PropertyRead {
             key: key.clone(),
+            only_on_value_of: match property {
+                Property::Unknown(Reason::OnlyOnValue) => {
+                    metafields_whose_value_has(&owner, key, context)
+                }
+                _ => Vec::new(),
+            },
             owner: mem::replace(&mut owner, its_type).without_origin(),
             property,
             is_last: index + 1 == keys.len(),
         });
     }
     (reads, owner)
+}
+
+/// Empty when the owner itself isn't known, because a property before this one lacks `.value`.
+fn metafields_whose_value_has(owner: &Type, key: &Key, context: &Context) -> Vec<FieldName> {
+    let mut fields = Vec::new();
+    for one in owner.without_origin().possible() {
+        let property = property_of(one, key.name.as_deref(), context);
+        if let Type::Metafield { name, .. } = one
+            && property == Property::Unknown(Reason::OnlyOnValue)
+        {
+            fields.push(name.clone());
+        }
+    }
+    fields
 }

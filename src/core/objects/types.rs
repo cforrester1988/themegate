@@ -27,7 +27,8 @@ pub enum Type {
         name: FieldName,
         value: Box<Type>,
     },
-    /// What the `value` of a metafield holds, or an item of it when that's a list.
+    /// What the `value` of a metafield holds, an item of it when that's a list, or
+    /// something made from those.
     ValueOf(Box<StoredValue>),
     /// `metaobjects`, which has every entry by its type and handle.
     Metaobjects,
@@ -64,13 +65,23 @@ pub enum FieldName {
     },
 }
 
-/// A value together with the metafield that it comes from.
+/// A value together with where it comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredValue {
-    pub field: FieldName,
+    pub origin: Origin,
+    /// Unknown for JSON, for example.
     pub holds: Type,
-    /// Whether it went through a filter, so it may be something else by now.
-    pub is_filtered: bool,
+}
+
+/// What a value has to do with metafields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// It's exactly what this metafield holds, or an item of that.
+    Metafield(FieldName),
+    /// It went through a filter, or into another text, so it may be something else by now.
+    Changed,
+    /// It's from a metafield, or else from something that isn't known.
+    Unsure,
 }
 
 /// Whose settings they are.
@@ -90,23 +101,25 @@ impl Type {
         Type::List(Box::new(item))
     }
 
-    /// What a value from this metafield is. It has no origin to keep when nothing is known
-    /// about it, or when it can be the metafield itself.
-    pub fn value_of(field: &FieldName, holds: Type, is_filtered: bool) -> Type {
-        let has_nothing_to_keep = holds.possible().iter().any(|one| {
-            matches!(
-                one,
-                Type::Unknown(_) | Type::Nothing | Type::Metafield { .. }
-            )
-        });
-        if has_nothing_to_keep {
-            return holds;
+    /// The same type, for a value that comes from a metafield in this way.
+    pub fn with_origin(&self, origin: &Origin) -> Type {
+        match self.without_origin() {
+            // No value, so nothing that comes from anywhere.
+            Type::Nothing => Type::Nothing,
+            holds => Type::ValueOf(Box::new(StoredValue {
+                origin: origin.clone(),
+                holds,
+            })),
         }
-        Type::ValueOf(Box::new(StoredValue {
-            field: field.clone(),
-            holds,
-            is_filtered,
-        }))
+    }
+
+    /// Whether it's a metafield or comes from one, or can be.
+    pub fn is_from_metafield(&self) -> bool {
+        self.possible().iter().any(|one| match one {
+            Type::Metafield { .. } | Type::ValueOf(_) => true,
+            Type::Unknown(reason) => reason.is_about_definitions(),
+            _ => false,
+        })
     }
 
     /// The types in a `OneOf`, or else this one alone.
@@ -117,16 +130,7 @@ impl Type {
         }
     }
 
-    /// The metafield that it is or comes from, or the first one of several.
-    pub fn field(&self) -> Option<&FieldName> {
-        self.possible().iter().find_map(|one| match one {
-            Type::Metafield { name, .. } => Some(name),
-            Type::ValueOf(stored) => Some(&stored.field),
-            _ => None,
-        })
-    }
-
-    /// The same type without the metafield that a value comes from.
+    /// The same type without where a value comes from.
     pub fn without_origin(&self) -> Type {
         match self {
             Type::ValueOf(stored) => stored.holds.clone(),
@@ -158,7 +162,7 @@ impl Type {
     }
 
     /// The type of something that can be any of these. If one of them is unknown, so is
-    /// the result.
+    /// the result, which still tells that it can come from a metafield.
     ///
     /// Types without a value are left out, because any value in Liquid can be missing:
     /// `product` is nothing on a page without a product.
@@ -174,11 +178,17 @@ impl Type {
             }
         }
 
+        if let Some(unknown) = with_value.iter().find(|one| one.is_unknown()) {
+            let can_be_from_metafield = with_value.iter().any(Type::is_from_metafield);
+            return if can_be_from_metafield && !unknown.is_from_metafield() {
+                unknown.with_origin(&Origin::Unsure)
+            } else {
+                unknown.clone()
+            };
+        }
+
         let mut different: Vec<Type> = Vec::new();
         for one_type in with_value {
-            if matches!(one_type, Type::Unknown(_)) {
-                return one_type;
-            }
             if !different.contains(&one_type) {
                 different.push(one_type);
             }
@@ -187,6 +197,14 @@ impl Type {
             0 => first,
             1 => different.remove(0),
             _ => Type::OneOf(different),
+        }
+    }
+
+    fn is_unknown(&self) -> bool {
+        match self {
+            Type::Unknown(_) => true,
+            Type::ValueOf(stored) => stored.holds.is_unknown(),
+            _ => false,
         }
     }
 
@@ -199,9 +217,7 @@ impl Type {
     pub fn item(&self) -> Type {
         match self {
             Type::List(item) | Type::ListByHandle(item) | Type::References(item) => *item.clone(),
-            Type::ValueOf(stored) => {
-                Type::value_of(&stored.field, stored.holds.item(), stored.is_filtered)
-            }
+            Type::ValueOf(stored) => stored.holds.item().with_origin(&stored.origin),
             // Liquid takes a text for a list with one item, and a number for an empty one.
             Type::Text => Type::Text,
             Type::Number | Type::Boolean | Type::Nothing => Type::Nothing,

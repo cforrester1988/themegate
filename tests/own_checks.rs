@@ -818,7 +818,7 @@ fn a_metafield_value_is_reported_once_with_the_check_alone_and_with_the_others()
         let run = gate_check("own-value", &theme("own-value", &files), &[]);
 
         let finding = "\
-sections/fit.liquid:1:46: warning[MetafieldValue]: The metafield `product.metafields.custom.fit` is never `regulr`. Its choices in defs.json are `regular`, `slim`.
+sections/fit.liquid:1:46: warning[MetafieldValue]: `regulr` isn't one of the choices of the metafield `product.metafields.custom.fit` in defs.json. They are `regular`, `slim`.
   |
 1 | {% if product.metafields.custom.fit.value == 'regulr' %}{% endif %}
   |                                              ^^^^^^^^
