@@ -15,16 +15,21 @@ annotate-snippets = "0.12"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 # The fields of the JSON output keep the order they have in the code.
-serde_json = { version = "1", features = ["preserve_order"] }
+# Without float_roundtrip, 1234.3838300038383 is read as a slightly other number.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Measures how alike two names are, for the hints.
 strsim = "0.11"
 # Shopify's crates are pinned to one version and updated by hand, because an
 # update can change what they find.
 liquid-parser = "=0.2.0"
 theme-check = "=0.2.0"
+# Runs Shopify's Ruby engine, without a compiler and without an async runtime.
+# scripts/liquid_engine.py has to name the same version.
+wasmtime = { version = "=52.0.1", default-features = false, features = ["std", "runtime"] }
 
 [lints.rust]
-unsafe_code = "forbid"
+# Only src/core/engine/compiled_ruby.rs has an exception. tests/source_rules.rs checks that.
+unsafe_code = "deny"
 
 # The code rules CR2 and CR4 of .agents/plans/specs/architecture.md.
 # clippy.toml lets tests use unwrap, expect and panic.
@@ -35,3 +40,6 @@ expect_used = "deny"
 panic = "deny"
 # An exception to any lint has to say why.
 allow_attributes_without_reason = "deny"
+
+[profile.dev.package."*"]
+opt-level = 1

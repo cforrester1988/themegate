@@ -13,7 +13,7 @@ gate (commands and options)
      ├─ shopify   the adapter: the only code that names Shopify's crates
      ├─ model     what each name is: settings, blocks, snippet parameters, types
      ├─ objects   Shopify's list of objects and filters, with our corrections
-     ├─ engine    Shopify's Ruby Liquid, its filters and page parts, the sample store (not built yet)
+     ├─ engine    Shopify's Ruby Liquid; its filters, page parts and the sample store come next
      ├─ report    findings, unchecked counts, output formats, exit codes
      └─ baseline  the accepted findings: the file, and leaving them out of a report
 ```
@@ -38,7 +38,7 @@ The person who maintains this is new to Rust and works alone. Code that a newcom
 - **CR1 One job per file.** Each file opens with a line or two on what it's for. If that takes an "and", split the file.
 - **CR2 Short functions with plain names,** in the words theme developers use: setting, section, snippet. No function over 100 lines, which is the linter's own limit; most should fit on a screen.
 - **CR3 Comments say why,** or point to the Shopify behaviour that forces something odd. They don't repeat the code.
-- **CR4 One error type** for the program, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe`.
+- **CR4 One error type** for the program, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe` but the one call that loads the compiled engine (D36).
 - **CR5 The plain way first.** No macros of our own. No trait or generic type until it has two real users. Copy a value instead of adding a lifetime, unless a speed limit in the overview is missed and a measurement shows why.
 - **CR6 A check is one file:** what it reports, its message and its tests, plus one line in the list of checks. It's a plain function that takes the model and returns findings and unchecked places. Settings, severity, `ignore`, silencing comments and counting exist once, outside it.
 - **CR7 Reading is part of the review.** For each new or much-changed file, the reviewer writes in two sentences what it does, from the code alone, and names anything that had to be read twice. Those places are findings, to be fixed before the merge.
@@ -67,7 +67,7 @@ A module needs a plan that says who asked for it or what real work needed it, wh
 
 ## Dependencies
 
-Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
+Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. `wasmtime` (Apache-2.0 with LLVM exception) runs the Ruby engine, without its compiler and its async parts; its version is fixed together with the one in `scripts/liquid_engine.py`. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
 
 ## Scripts
 
@@ -78,4 +78,5 @@ Helper scripts are Python 3 with its standard library only, typed, and one file 
 - **Small themes made for this project** in the repository, one per behaviour, with the expected findings beside them. They run on every change.
 - **The reference themes,** downloaded at fixed commits into an ignored folder, with their expected findings recorded. They run in CI and before every merge. They use the fixed object list `f158488` instead of the latest, so a change in the results always comes from our code. That takes `SHOPIFY_TLD_ROOT` pointing at the list, together with a home and cache folder made for the test, because the library can otherwise overwrite the real shared copy.
 - **Parity with Shopify's CLI,** by a script that runs both on the same theme and compares every finding. Run before a merge that touches the adapter, and before a release. A run of Shopify's CLI with a home folder made for the test needs `CI=1`, or the CLI replaces its own global install by a newer version.
+- **Shopify's own tests for Liquid,** downloaded like the reference themes. What the engine doesn't pass is listed with its reason and its result in `src/core/engine/shopify_specs/known-misses.txt`.
 - Tests cover behaviour that can break. No tests for constants, types or what the compiler proves.

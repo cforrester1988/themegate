@@ -17,7 +17,7 @@ python3 scripts/check.py
 
 It runs formatting, lints, tests, licences and advisories (`cargo-deny`), and a search of the files and the whole history for the words in `.agents/local.md`. It needs rustup, which installs the version pinned in `rust-toolchain.toml` by itself, and `cargo-deny`. CI runs the same command, but skips the word search because the list isn't there, so only a local run protects the history. A word that got into an unpushed commit has to be removed from that commit, not in a later one.
 
-It first downloads the reference themes and the fixed object list into `reference-themes/`, unless they're there. Before a merge that touches `src/core/shopify`, also run `python3 scripts/parity.py <theme folder>` on Horizon, Dawn and the private theme. It lists every finding where `gate` and Shopify's CLI differ.
+It first downloads the reference themes, the fixed object list and Shopify's tests for Liquid into `reference-themes/`, and prepares the Liquid engine in `liquid-engine/`, unless they're there. Before a merge that touches `src/core/shopify`, also run `python3 scripts/parity.py <theme folder>` on Horizon, Dawn and the private theme. It lists every finding where `gate` and Shopify's CLI differ.
 
 ## Code
 The person who maintains this is new to Rust and works alone, so code a newcomer can follow wins over shorter, cleverer or slightly faster code.
@@ -25,7 +25,7 @@ The person who maintains this is new to Rust and works alone, so code a newcomer
 - One job per file, stated in its first line or two (CR1).
 - Short functions with plain names, in theme developers' words. None over 100 lines (CR2).
 - Comments say why, not what (CR3).
-- One error type, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe` (CR4).
+- One error type, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe` but one call (CR4).
 - The plain way first: no macros of our own, no trait or generic type before it has two real users, copy a value rather than add a lifetime (CR5).
 - A check is one file: a plain function from the model to findings, with its message and tests (CR6).
 - Modules never use each other, the core never uses a module, and only `src/core/shopify` names Shopify's crates (AR1, AR2). To reach outside a folder, import one full path per line, such as `use crate::core::report;`, so `tests/source_rules.rs` can see it.
