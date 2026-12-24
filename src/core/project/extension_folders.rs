@@ -70,7 +70,8 @@ impl Search {
             path: ".".to_string(),
             real_path: self.app.clone(),
         }];
-        // For `../shared/*`, the folder to stay in is `../shared`.
+        // A path can start outside the app. The folder to stay in is then the last one before
+        // any pattern: `../shared` for `../shared/*`.
         let mut names_boundary = parts.first() == Some(&"..");
         for part in parts {
             let is_pattern = part.contains(['*', '?', '[', '{', '(']);
@@ -167,6 +168,8 @@ impl Search {
                     self.add_problem(&path, &format!("the link leads nowhere: {error}"));
                 } else if !is_missing {
                     self.add_problem(&path, &error.to_string());
+                } else if name.contains(char::REPLACEMENT_CHARACTER) {
+                    self.add_problem(&path, "gate can't open a name that isn't valid UTF-8");
                 }
                 None
             }

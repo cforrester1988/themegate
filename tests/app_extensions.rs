@@ -166,6 +166,10 @@ fn whatever_can_hide_an_extension_ends_with_2() {
             "shopify.app.staging.toml",
             "extension_directories = [\"extensions/*/nothing\"]",
         ),
+        (
+            "shopify.app.staging.toml",
+            "extension_directories = [\"{extensions,packages/ui}/*\"]",
+        ),
     ] {
         let app = folder("hidden-extension", &[APP, extension, block, (path, text)]);
         let (run, output) = check_json("hidden-extension", &app);
@@ -242,7 +246,7 @@ fn an_extension_follows_its_own_config() {
     assert_eq!(output["summary"]["errors"], 0, "{}", run.stdout);
     assert!(output["unchecked"]["UnknownProperty"].is_object());
     assert_eq!(output["unchecked"]["UndefinedMetaobject"]["count"], 1);
-    let message = "the .theme-check.yml in the app's folder isn't used";
+    let message = "the .theme-check.yml in the app's folder isn't used for extensions";
     assert!(run.stderr.contains(message), "{}", run.stderr);
     assert_eq!(run.code, Some(0));
 }
@@ -380,6 +384,25 @@ fn a_config_that_asks_for_a_missing_theme_ends_with_2() {
 
     assert!(run.stderr.contains("dist isn't a theme"), "{}", run.stderr);
     assert_eq!(run.code, Some(2));
+}
+
+#[test]
+fn a_config_with_a_root_for_the_extension_beside_the_app_leaves_out_the_others() {
+    let app = folder(
+        "extension-with-root",
+        &[
+            APP,
+            (".theme-check.yml", "root: ./dist\n"),
+            ("shopify.extension.toml", THEME_TYPE),
+            ("dist/blocks/a.liquid", BLOCK),
+            ("extensions/b/shopify.extension.toml", THEME_TYPE),
+        ],
+    );
+    let (run, output) = check_json("extension-with-root", &app);
+
+    assert_eq!(checked_extensions(&output), ["."]);
+    let message = "the app's other extensions weren't checked";
+    assert!(run.stderr.contains(message), "{}", run.stderr);
 }
 
 #[test]

@@ -62,6 +62,8 @@ pub fn find_project(path: &Path) -> Result<Project, Problem> {
     if holds_app(&folder) && !config_points_elsewhere(&folder) {
         return Ok(Project::App(folder));
     }
+    // An app whose config points elsewhere also gets here. What's checked then is the
+    // extension in the same folder, or the theme that the config means.
     if has_file(&folder, is_extension_file) {
         return Ok(Project::Extension(folder));
     }

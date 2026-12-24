@@ -226,8 +226,8 @@ In a folder with `shopify.app.toml` or a variant such as `shopify.app.staging.to
 - Only extensions of type `theme` are checked. An app without one ends with code 0 and says that there was nothing to check.
 - When a TOML file can't be read or doesn't say what kind of extension it describes, the run ends with code 2 and names the file. The other extensions are still checked.
 - `gate check extensions/my-extension` checks one extension. Its paths start from its own folder.
-- Each extension follows the `.theme-check.yml` in its own folder, as with Shopify's CLI. Without one, Shopify's rules use their settings for theme app extensions. One in the app's folder isn't used.
-- A folder that holds a theme as well as an app is checked as a theme, and so is an app's folder whose `.theme-check.yml` has a `root`. A warning on standard error says that the extensions weren't checked. The JSON doesn't, and says `finished`: the theme was asked for, and its check did finish.
+- Each extension follows the `.theme-check.yml` in its own folder, as with Shopify's CLI. Without one, Shopify's rules use their settings for theme app extensions. One in the app's folder counts only for an extension in that same folder.
+- A folder that holds a theme as well as an app is checked as a theme, and so is an app's folder whose `.theme-check.yml` has a `root`. When there's an extension in that same folder, the `root` is for that one, and only it is checked. A warning on standard error says that the extensions weren't checked. The JSON doesn't, and says `finished`: the theme was asked for, and its check did finish.
 
 ## In a script
 

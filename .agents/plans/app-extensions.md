@@ -65,7 +65,7 @@ All steps are done. `scripts/parity.py` runs on `tests/example-app/extensions/re
 Known limit: Shopify's object list is fetched once per extension.
 
 ## Review
-Reviewed at 98abd9d by reading. Ten findings, all reproduced and fixed: extensions missed behind links, in folders that can't be opened, beside an extension in the app's own folder and with a pattern that fits nothing; a theme that isn't built yet; and smaller ones. The folder search was rewritten for them. The fixes haven't been reviewed yet.
+Reviewed at 98abd9d by reading. Ten findings, all reproduced and fixed: extensions missed behind links, in folders that can't be opened, beside an extension in the app's own folder and with a pattern that fits nothing; a theme that isn't built yet; and smaller ones. The folder search was rewritten for them. The same reviewer read the fixes at 84c0987, and sixteen apps with awkward folders gave the right answer. Five small points were left. Fixed: a warning when a config's `root` leaves only the extension beside the app, clearer messages for that config and for a `/` between braces, and a name that isn't valid UTF-8 is a problem. Not changed: a link to a folder above, in the middle of a pattern, isn't followed, as the rule for links says.
 
 ## References
 - An extension has `assets`, `blocks`, `snippets`, `locales` and `shopify.extension.toml`. The library picks its extension settings by itself when a folder has no `.theme-check.yml` but does have an extension or app TOML file.

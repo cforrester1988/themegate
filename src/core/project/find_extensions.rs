@@ -55,9 +55,13 @@ impl Extensions {
             let is_usual = USUAL_DIRECTORIES.contains(&plain);
             // An app without extensions often has no folder for them either.
             if !search.has_fitting_folder && search.problems.is_empty() && !is_usual {
+                let advice = if has_slash_in_braces(&directory) {
+                    "gate can't read a `/` between braces. Write one entry for each"
+                } else {
+                    "Correct it or take it out"
+                };
                 let message = format!(
-                    "`extension_directories` names {directory}, and no folder fits that. Correct \
-                     it or take it out"
+                    "`extension_directories` names {directory}, and no folder fits that. {advice}"
                 );
                 self.add_problem(unusable(file, &message));
             }
@@ -92,6 +96,13 @@ impl Extensions {
             self.problems.push(problem);
         }
     }
+}
+
+/// As in `{apps,packages/ui}/extensions`.
+fn has_slash_in_braces(directory: &str) -> bool {
+    let after_braces = directory.split('{').skip(1);
+    let mut in_braces = after_braces.filter_map(|rest| rest.split('}').next());
+    in_braces.any(|text| text.contains('/'))
 }
 
 fn unusable(file: &str, message: &str) -> Problem {

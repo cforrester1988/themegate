@@ -87,12 +87,21 @@ fn check_project(project: &Project) -> Result<Report, Problem> {
             }
             check_folder(folder, FolderKind::Theme)
         }
-        Project::Extension(folder) => check_extension(folder),
+        Project::Extension(folder) => {
+            if project::holds_app(folder) {
+                print_message(
+                    "Warning: the `root` in .theme-check.yml is for the extension in this folder, \
+                     so the app's other extensions weren't checked. Take out the `root` to check \
+                     them all.",
+                );
+            }
+            check_extension(folder)
+        }
         Project::App(folder) => {
             if project::has_config(folder) {
                 print_message(
-                    "Warning: the .theme-check.yml in the app's folder isn't used. Each extension \
-                     follows the one in its own folder.",
+                    "Warning: the .theme-check.yml in the app's folder isn't used for extensions \
+                     in other folders. Each follows the one in its own folder.",
                 );
             }
             check_app(folder)
