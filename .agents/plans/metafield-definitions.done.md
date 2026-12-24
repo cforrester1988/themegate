@@ -1,6 +1,6 @@
 # Metafield definitions (roadmap 9)
 
-Status: ready
+Status: done, merged in 8d183ed. The check is off by default
 Repository: themegate · Branch: `feature/metafield-definitions` from `main`
 Verified against: `Shopify/theme-tools` at `2c67a54` (`context-utils.ts` and `TypeSystem.ts`), Shopify CLI's `metafields-pull.ts`, and the shape of one real definitions file, 2026-12-23
 Specs: checks.md (CK1, CK2, CK4)
@@ -103,7 +103,9 @@ Settled in the review:
 - Metafields in a tag that Shopify's parser leaves as text, and in filter arguments such as `where: 'metafields.custom.lead_tme'`, are neither checked nor counted.
 
 ## Review
-Not reviewed.
+Reviewed at `942af9b` by someone who hadn't built it. All of it was reproduced and is fixed in `cf9d3a7`: one unreadable JSON template stopped every check of gate's own, a misspelled namespace in a loop wasn't counted, `$app` namespaces were called undefined, two files that disagree on a metaobject ended the run with code 2, and a message blamed the wrong file. Three tests passed with the behaviour broken, and don't any more.
+
+Timed on 2026-12-24 beside other work, best of 12, with this check and both checks for unknown properties on, against all three off: Horizon 0.87 and 0.83 s, Dawn 0.63 and 0.57 s. Off, it takes as long as before.
 
 ## References
 - The file is an object with one list per kind (article, blog, collection, company, company_location, location, market, order, page, product, variant, shop). Each entry has `key`, `namespace`, `name`, `description` and `type: {name, category}`.

@@ -26,7 +26,7 @@ The checks on metafields and metaobjects are only as good as the definitions the
 - [x] A3 A real result (R2), after the merge: a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
 - [x] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
 - [x] A5 Coverage (R6, R7): unread, empty and reduced are three different answers, and an app's file says nothing about names outside its own namespaces. Shown by: tests.
-- [ ] A7 Shopify's CLI (R5), moved to [metafield-definitions](metafield-definitions.md) as its A10: `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
+- [ ] A7 Shopify's CLI (R5), moved to [metafield-definitions](metafield-definitions.done.md) as its A10: `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
 - [x] A8 Layout (R9): no module uses another. Shown by: the source rules test, and the review.
 - [x] A6 No store (R2): nothing in our own source starts another program or opens a connection. Shown by: a source test.
 
@@ -48,7 +48,7 @@ The user runs every command that reads a store (D4, D29). The test data is writt
 - The project's check command, the reference-theme test and the parity script pass.
 
 ## Steps
-1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.done.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.md).
+1. The format, and the reader and model in the core (R1, R4 to R7, R9, A1, A4, A5, A8). The config block needs the config reader from [undefined-settings](undefined-settings.done.md). If this branch merges first, the block and A7 go to [metafield-definitions](metafield-definitions.done.md).
 2. The query and import (R2, R3, R8, A1, A2, A6).
 3. After the merge, once the user has saved a result: check access scopes, page size, query cost, output format and what a failure looks like, whether the list queries leave out definitions that other apps own, and whether Shopify gives a repeated page the same cursors, which joining the pages relies on (R2, R3, R6, A3). What came out is under Progress.
 

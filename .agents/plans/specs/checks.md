@@ -14,7 +14,7 @@ What each check reports, what it leaves alone, and how it treats what it can't k
 | `UndefinedSetting` | error | yes | [undefined-settings](../undefined-settings.done.md) |
 | `UnknownProperty` | warning | no, until it passes a fresh precision test ([D37](../decisions.md)) | [object-properties](../object-properties.done.md) |
 | `UnknownObjectProperty` | warning | no | object-properties |
-| `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.md) |
+| `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.done.md) |
 | `UndefinedMetaobject` | warning | no | [metaobject-definitions](../metaobject-definitions.md) |
 | `MetafieldValue` | warning | no | [definition-values](../definition-values.md) |
 | `SnippetArgumentType` | warning | no, until it passes its precision test | [snippet-arguments](../snippet-arguments.md) |
