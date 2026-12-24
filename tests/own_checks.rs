@@ -839,6 +839,15 @@ sections/fit.liquid:1:46: warning[MetafieldValue]: The metafield `product.metafi
                 .collect();
             assert_eq!(places(&run.stdout, check), lines, "{check}: {}", run.stdout);
         }
+        if checks != alone {
+            // `red` is no longer counted here, and the `width` behind it is.
+            for summary in [
+                "known objects: 9 checked, 0 not",
+                "property reads: 1 checked, 3 not",
+            ] {
+                assert!(run.stdout.contains(summary), "{}", run.stdout);
+            }
+        }
         let summary = "\nMetafieldValue, comparisons and loops with metafields: 3 checked, \
                        1 not checked (75% checked)\n";
         assert!(run.stdout.contains(summary), "{}", run.stdout);

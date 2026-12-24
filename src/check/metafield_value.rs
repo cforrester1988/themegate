@@ -565,6 +565,7 @@ mod tests {
             "{% assign f = product.metafields['custom']['fit'].value %}\
              {% if f == 'CHOICE' %}{% endif %}",
             "{% assign f = m.fit.value | append: '' %}{% if f == 'CHOICE' %}{% endif %}",
+            "{% assign f = m.fit.value | prepend: '' %}{% if f == 'CHOICE' %}{% endif %}",
             "{% assign is_it = m.fit.value == 'CHOICE' %}",
             // Without `.value` it's wrong too, whatever a metafield itself equals.
             "{% if m.fit == 'CHOICE' %}{% endif %}",
@@ -600,9 +601,9 @@ mod tests {
 
     #[test]
     fn capitals_count_and_the_hint_knows_them() {
-        let (_, verdict) = mistake("{% if m.fit.value == 'wide' %}{% endif %}");
-        let hint = "Did you mean `Wide`? ";
-        assert_eq!(verdict, not_a_choice(FIT, "wide", FIT_CHOICES, hint));
+        let (_, verdict) = mistake("{% if m.fit.value == 'SLIM' %}{% endif %}");
+        let hint = "Did you mean `slim`? ";
+        assert_eq!(verdict, not_a_choice(FIT, "SLIM", FIT_CHOICES, hint));
     }
 
     #[test]
@@ -639,6 +640,13 @@ mod tests {
             ));
             assert_eq!(found == ["fine"], is_right, "{found:?}");
         }
+    }
+
+    #[test]
+    fn a_part_of_a_choice_without_value_stays_open() {
+        let code = |written: &str| format!("{{% if m.fit contains '{written}' %}}{{% endif %}}");
+        assert_eq!(verdicts(&code("reg")), [super::WITHOUT_VALUE]);
+        assert!(mistake(&code("zzz")).1.contains("never contains `zzz`"));
     }
 
     #[test]
@@ -874,6 +882,36 @@ mod tests {
     }
 
     #[test]
+    fn a_property_that_something_else_has_is_left_alone() {
+        let code = "{% if a %}{% assign x = m.sizes %}{% else %}{% assign x = product.title %}\
+                    {% endif %}{{ x.size }}";
+        assert!(verdicts(code).is_empty());
+    }
+
+    #[test]
+    fn code_in_a_loop_counts_once() {
+        // The second round finds that `f` can have a value.
+        let code = "{% for i in (1..2) %}{% if m.fit.value == 'slim' %}{% endif %}\
+                    {% for s in m.sizes.value %}{% endfor %}{{ f }}{% assign f = 1 %}{% endfor %}";
+        assert_eq!(verdicts(code), ["fine", "fine"]);
+    }
+
+    #[test]
+    fn code_in_too_many_loops_counts_once_and_stays_open() {
+        let mut code = "{% if m.fit.value == 'x' %}{% endif %}".to_string();
+        for level in 0..40 {
+            code = format!(
+                "{{% assign x{level} = '' %}}{{% for item in cart.items %}}{code}\
+                 {{% assign x{level} = item %}}{{% endfor %}}"
+            );
+        }
+        assert_eq!(
+            verdicts(&code),
+            ["the file has too many loops inside each other"]
+        );
+    }
+
+    #[test]
     fn a_test_for_a_value_is_always_fine() {
         for word in ["blank", "empty", "nil"] {
             for value in [
@@ -962,6 +1000,32 @@ mod tests {
         ] {
             assert_eq!(verdicts(code), [reason], "{code}");
         }
+        for (code, reason) in [
+            // The parts of a text aren't choices.
+            (
+                "{% assign all = m.fit.value | split: ',' %}{% for f in all %}\
+                 {% if f == 'x' %}{% endif %}{% endfor %}",
+                super::FILTERED,
+            ),
+            (
+                "{% assign f = m.fit | default: 'x' %}{% if f == 'x' %}{% endif %}",
+                super::HOLDS_MORE,
+            ),
+            (
+                "{% assign f = product.title | default: m.fit.value %}{% if f == 'x' %}{% endif %}",
+                super::HOLDS_MORE,
+            ),
+            (
+                "{% assign f = m.data.value %}{% if f == 'x' %}{% endif %}",
+                "Shopify doesn't say what this type of metafield holds",
+            ),
+            (
+                "{% snippet a %}{% for s in m.sizes %}{% endfor %}{% endsnippet %}",
+                "it's inside a `{% snippet %}` tag",
+            ),
+        ] {
+            assert_eq!(verdicts(code)[0], reason, "{code}");
+        }
         // Nothing here is from a metafield.
         for condition in [
             "product.title == 'x'",
@@ -1023,6 +1087,15 @@ mod tests {
         // The same choices in both still count.
         let files = definitions_of(&[("a.json", STORE), ("b.json", STORE)]);
         assert!(marked_verdicts(code, files)[0].1.contains("is never `x`"));
+    }
+
+    #[test]
+    fn only_the_files_that_have_the_metafield_are_named() {
+        let without = STORE.replace(r#""fit""#, r#""other""#);
+        let files = definitions_of(&[("a.json", STORE), ("b.json", &without)]);
+        let found = marked_verdicts("{% if m.fit.value == 'x' %}{% endif %}", files);
+        let expected = "Its choices in a.json (from example.myshopify.com) are";
+        assert!(found[0].1.contains(expected), "{found:?}");
     }
 
     #[test]

@@ -24,25 +24,27 @@ pub fn type_of(
         Expression::Range => Type::list_of(Type::Number),
         Expression::Lookup(lookup) => type_of_lookup(lookup),
         Expression::Filtered { value, filters } => {
-            let value = type_of(value, type_of_lookup, objects);
-            let mut result = value.without_origin();
-            if result == Type::Text && filters.iter().all(|filter| filter.adds_nothing) {
-                // It still has the choices of its metafield.
-                return value;
-            }
+            let mut result = type_of(value, type_of_lookup, objects);
             for filter in filters {
                 let argument = filter.argument.as_ref();
-                let argument = argument.map(|argument| {
-                    let argument = type_of(argument, type_of_lookup, objects);
-                    argument.without_origin()
-                });
-                result = result_of(filter, result, argument, objects);
+                let argument = argument.map(|argument| type_of(argument, type_of_lookup, objects));
+                result = apply(filter, &result, argument, objects);
             }
-            match value.field() {
-                Some(field) => Type::value_of(field, result, true),
-                None => result,
-            }
+            result
         }
+    }
+}
+
+/// Keeps in mind which metafield a value comes from, and that it may have changed.
+fn apply(filter: &Filter, value: &Type, argument: Option<Type>, objects: &ObjectList) -> Type {
+    let plain = value.without_origin();
+    if filter.adds_nothing && plain == Type::Text {
+        return value.clone();
+    }
+    let result = result_of(filter, plain, argument, objects);
+    match value.field() {
+        Some(field) => Type::value_of(field, result.without_origin(), true),
+        None => result,
     }
 }
 
