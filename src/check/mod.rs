@@ -3,6 +3,7 @@
 //! `gate baseline` accepts what it finds.
 
 mod extensions;
+mod metafield_value;
 mod own_check;
 mod property_reads;
 mod runner;

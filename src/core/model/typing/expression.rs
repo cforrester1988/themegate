@@ -5,6 +5,7 @@
 
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::reason::Reason;
+use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
 use crate::core::shopify::expressions::Expression;
 use crate::core::shopify::expressions::Filter;
@@ -28,10 +29,28 @@ pub fn type_of(
             for filter in filters {
                 let argument = filter.argument.as_ref();
                 let argument = argument.map(|argument| type_of(argument, type_of_lookup, objects));
-                result = result_of(filter, result, argument, objects);
+                result = apply(filter, &result, argument, objects);
             }
             result
         }
+    }
+}
+
+/// Keeps in mind that something from a metafield went into the result, as the value or as in
+/// `append: product.metafields.custom.unit.value`.
+fn apply(filter: &Filter, value: &Type, argument: Option<Type>, objects: &ObjectList) -> Type {
+    let plain = value.without_origin();
+    if filter.adds_nothing && plain == Type::Text {
+        return value.clone();
+    }
+    let is_from_metafield =
+        value.is_from_metafield() || argument.as_ref().is_some_and(Type::is_from_metafield);
+    let argument = argument.map(|argument| argument.without_origin());
+    let result = result_of(filter, plain, argument, objects);
+    if is_from_metafield {
+        result.with_origin(&Origin::Changed)
+    } else {
+        result
     }
 }
 

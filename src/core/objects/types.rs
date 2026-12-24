@@ -1,5 +1,7 @@
 //! What kind of value something in Liquid is: a text, a product, a list of images.
 
+use std::slice;
+
 use crate::core::objects::reason::Reason;
 use crate::core::shopify::type_names::TypeName;
 
@@ -21,7 +23,13 @@ pub enum Type {
         namespace: String,
     },
     /// A defined metafield, with the type of its `value`.
-    Metafield(Box<Type>),
+    Metafield {
+        name: FieldName,
+        value: Box<Type>,
+    },
+    /// What the `value` of a metafield holds, an item of it when that's a list, or
+    /// something made from those.
+    ValueOf(Box<StoredValue>),
     /// `metaobjects`, which has every entry by its type and handle.
     Metaobjects,
     /// `closest.metaobject`, which has one entry for each type.
@@ -43,6 +51,39 @@ pub enum Type {
     Unknown(Reason),
 }
 
+/// A metafield, or the field of a metaobject, by its place in the definitions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldName {
+    Metafield {
+        kind: String,
+        namespace: String,
+        key: String,
+    },
+    MetaobjectField {
+        metaobject: String,
+        field: String,
+    },
+}
+
+/// A value together with where it comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredValue {
+    pub origin: Origin,
+    /// Unknown for JSON, for example.
+    pub holds: Type,
+}
+
+/// What a value has to do with metafields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// It's exactly what this metafield holds, or an item of that.
+    Metafield(FieldName),
+    /// It went through a filter, or into another text, so it may be something else by now.
+    Changed,
+    /// It's from a metafield, or else from something that isn't known.
+    Unsure,
+}
+
 /// Whose settings they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsOf {
@@ -58,6 +99,44 @@ impl Type {
 
     pub fn list_of(item: Type) -> Type {
         Type::List(Box::new(item))
+    }
+
+    /// The same type, for a value that comes from a metafield in this way.
+    pub fn with_origin(&self, origin: &Origin) -> Type {
+        match self.without_origin() {
+            // No value, so nothing that comes from anywhere.
+            Type::Nothing => Type::Nothing,
+            holds => Type::ValueOf(Box::new(StoredValue {
+                origin: origin.clone(),
+                holds,
+            })),
+        }
+    }
+
+    /// Whether it's a metafield or comes from one, or can be.
+    pub fn is_from_metafield(&self) -> bool {
+        self.possible().iter().any(|one| match one {
+            Type::Metafield { .. } | Type::ValueOf(_) => true,
+            Type::Unknown(reason) => reason.is_about_definitions(),
+            _ => false,
+        })
+    }
+
+    /// The types in a `OneOf`, or else this one alone.
+    pub fn possible(&self) -> &[Type] {
+        match self {
+            Type::OneOf(types) => types,
+            _ => slice::from_ref(self),
+        }
+    }
+
+    /// The same type without where a value comes from.
+    pub fn without_origin(&self) -> Type {
+        match self {
+            Type::ValueOf(stored) => stored.holds.clone(),
+            Type::OneOf(types) => Type::one_of(types.iter().map(Type::without_origin).collect()),
+            _ => self.clone(),
+        }
     }
 
     /// The type with this name in Shopify's list.
@@ -83,7 +162,7 @@ impl Type {
     }
 
     /// The type of something that can be any of these. If one of them is unknown, so is
-    /// the result.
+    /// the result, which still tells that it can come from a metafield.
     ///
     /// Types without a value are left out, because any value in Liquid can be missing:
     /// `product` is nothing on a page without a product.
@@ -99,11 +178,17 @@ impl Type {
             }
         }
 
+        if let Some(unknown) = with_value.iter().find(|one| one.is_unknown()) {
+            let can_be_from_metafield = with_value.iter().any(Type::is_from_metafield);
+            return if can_be_from_metafield && !unknown.is_from_metafield() {
+                unknown.with_origin(&Origin::Unsure)
+            } else {
+                unknown.clone()
+            };
+        }
+
         let mut different: Vec<Type> = Vec::new();
         for one_type in with_value {
-            if matches!(one_type, Type::Unknown(_)) {
-                return one_type;
-            }
             if !different.contains(&one_type) {
                 different.push(one_type);
             }
@@ -112,6 +197,14 @@ impl Type {
             0 => first,
             1 => different.remove(0),
             _ => Type::OneOf(different),
+        }
+    }
+
+    fn is_unknown(&self) -> bool {
+        match self {
+            Type::Unknown(_) => true,
+            Type::ValueOf(stored) => stored.holds.is_unknown(),
+            _ => false,
         }
     }
 
@@ -124,6 +217,7 @@ impl Type {
     pub fn item(&self) -> Type {
         match self {
             Type::List(item) | Type::ListByHandle(item) | Type::References(item) => *item.clone(),
+            Type::ValueOf(stored) => stored.holds.item().with_origin(&stored.origin),
             // Liquid takes a text for a list with one item, and a number for an empty one.
             Type::Text => Type::Text,
             Type::Number | Type::Boolean | Type::Nothing => Type::Nothing,
@@ -136,7 +230,7 @@ impl Type {
             Type::EntriesOf(_) => Type::UnclearMetaobject(Reason::Undocumented),
             Type::Object(_)
             | Type::Settings(_)
-            | Type::Metafield(_)
+            | Type::Metafield { .. }
             | Type::Metaobject(_)
             | Type::UnclearMetaobject(_) => Type::Unknown(Reason::NotAList),
             Type::Unknown(reason) => Type::Unknown(*reason),

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::collections::HashSet;
 use std::path::Path;
 
+use crate::check::metafield_value;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -33,10 +34,11 @@ use crate::core::shopify::config::CheckSettings;
 use crate::core::shopify::config::ThemeConfig;
 
 /// Every check of our own. A new one also goes in the list in `scripts/parity.py`.
-const OWN_CHECKS: [OwnCheck; 5] = [
+const OWN_CHECKS: [OwnCheck; 6] = [
     undefined_setting::CHECK,
     undefined_metafield::CHECK,
     undefined_metaobject::CHECK,
+    metafield_value::CHECK,
     unknown_property::CHECK,
     unknown_object_property::CHECK,
 ];

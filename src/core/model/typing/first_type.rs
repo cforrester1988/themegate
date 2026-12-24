@@ -58,13 +58,12 @@ pub fn first_type(name: &str, context: &Context) -> Type {
     } else {
         context.objects.variable_in_every_file(name)
     };
-    let without_value = if is_known_elsewhere(name) {
-        Reason::NotInThisFile
-    } else if matches!(context.file.kind, FileKind::Snippet | FileKind::Block) {
+    let without_value = match context.file.kind {
+        _ if is_known_elsewhere(name) => Reason::NotInThisFile,
         // So `link | default: false` isn't surely a boolean.
-        Reason::MaybePassed
-    } else {
-        Reason::Undeclared
+        FileKind::Snippet | FileKind::Block => Reason::MaybePassed,
+        FileKind::Layout => Reason::MaybeSetInTemplate,
+        FileKind::Section | FileKind::Template => Reason::Undeclared,
     };
     from_shopify.unwrap_or(Type::Unknown(without_value))
 }

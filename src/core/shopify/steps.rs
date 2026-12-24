@@ -7,6 +7,7 @@ use theme_check::ast::LiquidTag;
 use theme_check::ast::Markup;
 use theme_check::ast::Node;
 use theme_check::ast::NodeRef;
+use theme_check::ast::Span;
 
 use crate::core::shopify::expressions::Expression;
 use crate::core::shopify::expressions::to_expression;
@@ -21,8 +22,14 @@ pub enum Step {
     Read(Lookup),
     /// The same inside `{% snippet %}`, where names mean something else.
     ReadInSnippet(Lookup),
-    /// `{% assign %}` and `{% capture %}`
+    /// `a == b`, and each value after a `{% when %}`.
+    Compare(Comparison),
+    /// `{% assign %}`
     Set { name: String, value: Expression },
+    /// `{% capture %}`, which makes a text of what its content prints.
+    Capture { name: String, body: Vec<Step> },
+    /// `{{ product.title }}` and `{% echo %}`
+    Print(Expression),
     /// `{% increment %}` and `{% decrement %}`
     Count(String),
     /// `{% for %}` and `{% tablerow %}`
@@ -39,10 +46,32 @@ pub enum Step {
     WithObject { name: &'static str, body: Vec<Step> },
 }
 
+#[derive(Clone, Debug)]
+pub struct Comparison {
+    pub left: Operand,
+    /// `==`, `!=`, `<`, `<=`, `>`, `>=` or `contains`
+    pub operator: &'static str,
+    pub right: Operand,
+    /// Whether it's inside `{% snippet %}`, where names mean something else.
+    pub is_in_snippet: bool,
+}
+
+/// One side of a comparison, or what a loop goes over.
+#[derive(Clone, Debug)]
+pub struct Operand {
+    pub expression: Expression,
+    /// A text without its quotes, a number or a word such as `true`. Empty for the rest.
+    pub written: String,
+    pub span: Span,
+}
+
 #[derive(Debug)]
 pub struct Loop {
     pub variable: String,
-    pub list: Expression,
+    /// Nothing when the parser couldn't read the loop. The names that it seems to set are
+    /// among those of the unread code then.
+    pub list: Option<Operand>,
+    pub is_in_snippet: bool,
     /// `forloop` or `tablerowloop`
     pub loop_object: &'static str,
     pub body: Vec<Step>,
@@ -95,7 +124,15 @@ impl StepReader {
             }
             NodeRef::AssignMarkup(assign) => {
                 let value = variable_to_expression(&assign.value);
-                self.set(&mut steps, &assign.name, value);
+                // An inline snippet keeps the names that it sets to itself.
+                if !self.in_inline_snippet {
+                    let name = assign.name.to_string();
+                    steps.push(Step::Set { name, value });
+                }
+            }
+            NodeRef::LiquidVariableOutput(output) => self.print(&mut steps, &output.markup),
+            NodeRef::Comparison(comparison) => {
+                steps.push(self.compare(&comparison.left, comparison.comparator, &comparison.right))
             }
             _ => {}
         }
@@ -121,29 +158,51 @@ impl StepReader {
             _ => {}
         }
         let mut steps = self.steps_in(NodeRef::LiquidTag(tag));
+        if self.in_inline_snippet {
+            return steps;
+        }
+        if tag.name == "echo" {
+            self.print(&mut steps, &tag.markup);
+        }
         if let Markup::Node(markup) = &tag.markup
             && let Node::VariableLookup(name) = markup.as_ref()
         {
             let name = to_lookup(name).variable;
             match tag.name.as_ref() {
-                "capture" => self.set(&mut steps, &name, Expression::Text),
-                "increment" | "decrement" if !self.in_inline_snippet => {
-                    steps.push(Step::Count(name));
-                }
+                "capture" => return vec![Step::Capture { name, body: steps }],
+                "increment" | "decrement" => steps.push(Step::Count(name)),
                 _ => {}
             }
         }
         steps
     }
 
-    fn set(&self, steps: &mut Vec<Step>, name: &str, value: Expression) {
-        // An inline snippet keeps the names that it sets to itself.
-        if !self.in_inline_snippet {
-            steps.push(Step::Set {
-                name: name.to_string(),
-                value,
-            });
+    fn print(&self, steps: &mut Vec<Step>, markup: &Markup) {
+        if let Markup::Node(markup) = markup
+            && let Node::LiquidVariable(variable) = markup.as_ref()
+        {
+            steps.push(Step::Print(variable_to_expression(variable)));
         }
+    }
+
+    fn compare(&self, left: &Node, operator: &'static str, right: &Node) -> Step {
+        Step::Compare(Comparison {
+            left: to_operand(left),
+            operator,
+            right: to_operand(right),
+            is_in_snippet: self.in_inline_snippet,
+        })
+    }
+
+    /// `{% case size %}{% when 's', 'm' %}` compares `size` with both.
+    fn compare_with_case(&self, case: &Markup, when: &Markup) -> Vec<Step> {
+        let (Markup::Node(value), Markup::Nodes(choices)) = (case, when) else {
+            return Vec::new();
+        };
+        let choices = choices.iter();
+        choices
+            .map(|choice| self.compare(value, "==", choice))
+            .collect()
     }
 
     fn branches(&mut self, tag: &LiquidTag) -> Vec<Step> {
@@ -156,6 +215,9 @@ impl StepReader {
                 continue;
             }
             let mut in_branch = self.steps_of_markup(&branch.markup);
+            if tag.name == "case" {
+                in_branch.extend(self.compare_with_case(&tag.markup, &branch.markup));
+            }
             in_branch.extend(self.steps_of_nodes(&branch.children));
             branches.push(in_branch);
             one_always_runs |= branch.name.as_deref() == Some("else");
@@ -182,15 +244,14 @@ impl StepReader {
         let (variable, list) = match &tag.markup {
             Markup::Node(markup) if let Node::ForMarkup(markup) = markup.as_ref() => (
                 markup.variable_name.to_string(),
-                to_expression(&markup.collection),
+                Some(to_operand(&markup.collection)),
             ),
-            // The parser couldn't read this loop. The names that it seems to set are
-            // among those of the unread code.
-            _ => (String::new(), Expression::Nothing),
+            _ => (String::new(), None),
         };
         steps.push(Step::Loop(Loop {
             variable,
             list,
+            is_in_snippet: self.in_inline_snippet,
             loop_object,
             body,
             when_empty,
@@ -219,6 +280,20 @@ impl StepReader {
             steps.extend(self.steps_of(node.to_ref()));
         }
         steps
+    }
+}
+
+fn to_operand(node: &Node) -> Operand {
+    let written = match node {
+        Node::String(text) => text.value.to_string(),
+        Node::Number(number) => number.value.to_string(),
+        Node::LiquidLiteral(literal) => literal.keyword.to_string(),
+        _ => String::new(),
+    };
+    Operand {
+        expression: to_expression(node),
+        written,
+        span: node.span(),
     }
 }
 
