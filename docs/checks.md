@@ -69,8 +69,8 @@ MetafieldValue:
 - It looks at `==`, `!=`, `<`, `>`, `contains` and each value after a `{% when %}`. Capitals count, as they do in Liquid. The items of a list have the list's choices, and `list contains 'x'` is checked too. A name is followed through `assign` and loops, and `append: ''` doesn't change a text.
 - `blank`, `empty` and `nil` are always fine, and so is a metafield that is only tested for a value, as in `{% if product.metafields.custom.fit %}`.
 - **A store can still hold a value that isn't a choice any more,** from before the definition changed, and a translated value can differ from every choice. The message names the file and the store it came from.
-- When two definitions files have different choices, the choices aren't used. When the code can read one of several metafields, it's reported only if it's wrong for all of them.
-- What it can't decide isn't reported, and the end of the output counts it with the reason: a value that went through any other filter, such as `downcase` or `default`, a comparison with another variable, a comparison with `''`, and types such as JSON, files and products. So is a metafield without `.value` that is compared with a text or a number, because Shopify doesn't say what that does.
+- When two definitions files have different choices, or only one of them has any, the comparison is unchecked. When the code can read one of several metafields, it's reported only if it's wrong for all of them.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a value that went through any other filter, such as `downcase` or `default`, or into another text with `append` or `{% capture %}`, a name that an `{% include %}` can change, a comparison with another variable, a comparison with `''`, and types such as JSON, files and products. So is a metafield without `.value` that is compared with a text or a number, because Shopify doesn't say what that does. A text that isn't one of its choices is still reported there, because it's wrong either way.
 - It doesn't see, or count, comparisons in a snippet with a value or an entry that it gets as a parameter.
 
 ## UnknownProperty and UnknownObjectProperty
@@ -88,10 +88,10 @@ UnknownObjectProperty:
 ```
 
 - They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
-- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, and for `product[name]`.
+- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, for one in a layout that a Liquid template can have set, and for `product[name]`.
 - The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 37% on those 100 themes, so no report doesn't mean no mistake.
 - With definitions files they also know what a metafield's `value` holds: `{{ product.metafields.custom.lead_time.value.width }}` is reported when it's a number. The same goes for the field of a metaobject: `{{ author.name.value.width }}` is reported by `UnknownProperty` when the name is a text. Lists of products, files and the like aren't followed.
-- Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, types and fields of metaobjects to `UndefinedMetaobject`, a property that only a metafield's `value` has to `MetafieldValue`, and names that don't exist to Shopify's `UndefinedObject`.
+- Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, types and fields of metaobjects to `UndefinedMetaobject`, a property that only a metafield's `value` has to `MetafieldValue`, which has to be on for it: `UnknownObjectProperty` alone doesn't report `product.metafields.custom.maker.name`, and names that don't exist to Shopify's `UndefinedObject`.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
 
 ## Settings
