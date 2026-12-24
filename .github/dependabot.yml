@@ -9,6 +9,8 @@ updates:
       - dependency-name: theme-check
       - dependency-name: liquid-parser
       - dependency-name: liquid-ast
+      # Updated by hand together with scripts/liquid_engine.py.
+      - dependency-name: wasmtime
   - package-ecosystem: rust-toolchain
     directory: /
     schedule:

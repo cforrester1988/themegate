@@ -1,6 +1,7 @@
 //! Searches the code for what the architecture spec forbids and no lint
-//! covers: AR1 (modules stay apart), AR2 (one adapter), CR5 (no macros) and
-//! D29 (gate starts no program and opens no connection).
+//! covers: AR1 (modules stay apart), AR2 (one adapter), CR4 (no unsafe code but
+//! one exception), CR5 (no macros) and D29 (gate starts no program and opens no
+//! connection).
 //!
 //! It reads text, not Rust, so an import that renames a crate can get past it.
 
@@ -27,11 +28,16 @@ fn code_follows_the_architecture_rules() {
     add_rust_files(Path::new("tests"), &mut files);
 
     let mut problems = Vec::new();
+    let mut unsafe_lines = 0;
     for file in files {
         let source = fs::read_to_string(&file).unwrap();
         for (index, line) in source.lines().enumerate() {
             if line.trim_start().starts_with("//") {
                 continue;
+            }
+            // The lint's own name is `unsafe_code`.
+            if file.starts_with("src") && line.replace("unsafe_code", "").contains("unsafe") {
+                unsafe_lines += 1;
             }
             if let Some(problem) = problem_in(line, &file, &modules) {
                 problems.push(format!("{}:{}: {problem}", file.display(), index + 1));
@@ -41,9 +47,10 @@ fn code_follows_the_architecture_rules() {
 
     assert!(
         problems.is_empty(),
-        "See AR1, AR2 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
+        "See AR1, AR2, CR4 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
         problems.join("\n")
     );
+    assert_eq!(unsafe_lines, 1, "only one call may be unsafe, see CR4");
 }
 
 /// Every folder in src is a module, except the core.
@@ -76,6 +83,10 @@ fn problem_in(line: &str, file: &Path, modules: &[String]) -> Option<String> {
     }
     if file.starts_with("tests") {
         return None;
+    }
+    // The lint allows an exception with a reason, and this keeps it the only one.
+    if file != Path::new("src/core/engine/compiled_ruby.rs") && line.contains("unsafe") {
+        return Some("only src/core/engine/compiled_ruby.rs may use unsafe code".to_string());
     }
     if line.contains("macro_rules!") {
         return Some("no macros of our own".to_string());

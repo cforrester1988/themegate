@@ -1,4 +1,4 @@
-"""Downloads the themes and the object list that the tests and scripts/parity.py use.
+"""Downloads what the tests and scripts/parity.py use: themes, the object list and Liquid's tests.
 
 They land in reference-themes/, which Git ignores, because Shopify's licences
 don't allow copies of its themes here. What's already there isn't downloaded again.
@@ -29,6 +29,8 @@ DOWNLOADS = {
     "theme-liquid-docs": Download(
         "Shopify/theme-liquid-docs", "f1584881136654abb06c5dd6de7364f98c815431"
     ),
+    # Version 2.1.0 of the tests that Shopify publishes for Liquid engines (MIT).
+    "liquid-spec": Download("Shopify/liquid-spec", "dac7f182025c27da1f76723596973e996942ff85"),
 }
 
 
