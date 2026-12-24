@@ -71,6 +71,27 @@ fn a_key_is_followed_to_the_texts_it_is_made_of() {
             "{% assign l = 's,,m' | split: ',' %}{% for k in l %}X{% endfor %}",
             &[" m s"],
         ),
+        (
+            "{% assign p = 's' %}{% assign k = 'y_[p]_[p]' | replace: '[p]', p %}X",
+            &["y_s_s"],
+        ),
+        (
+            "{% assign k = 'y_y_x' | replace_first: 'y', 's' %}X",
+            &["s_y_x"],
+        ),
+        ("{% assign k = 's_x' | replace: '_x', nothing %}X", &["s"]),
+        // The rest can give any text, or isn't what it looks like.
+        ("{% assign k = 's' | replace: '', 'x' %}X", &["unknown"]),
+        ("{% assign k = 's' | replace: 's' %}X", &["unknown"]),
+        ("{% assign k = 's' | replace: b.c, 'x' %}X", &["unknown"]),
+        ("{% assign k = 's' | replace: 's', b.c %}X", &["unknown"]),
+        ("{% assign k = b.c | replace: 's', 'x' %}X", &["unknown"]),
+        (r"{% assign k = 's' | replace: 's', '\0x' %}X", &["unknown"]),
+        ("{% assign k = 's_x' | remove: '_x' %}X", &["unknown"]),
+        (
+            "{% assign k = 's,m' | split: ',' | replace: 's', 'x' %}X",
+            &["unknown"],
+        ),
         // A list isn't a key.
         ("{% assign k = 's,m' | split: ',' %}X", &["unknown"]),
         // Anything else can give any text.
@@ -198,6 +219,13 @@ fn a_branch_or_a_loop_can_rule_a_text_out() {
         ),
         // Of two names that get their text in the same branch, not every pair exists.
         ("{% assign k = k | append: k %}X", &["mm ms sm ss ?"]),
+        ("{% assign k = k | replace: 's', k %}X", &["m s ?"]),
+        (
+            "{% assign k = 'y_[k]' | replace: '[k]', k %}X",
+            &["y_m y_s"],
+        ),
+        // Which one it looks for isn't known.
+        ("{% assign k = 's_m' | replace: k, 'x' %}X", &["unknown"]),
     ] {
         compare(&[(&format!("{EITHER}{code}"), expected)]);
     }

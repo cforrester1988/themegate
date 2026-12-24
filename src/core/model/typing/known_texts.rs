@@ -103,11 +103,33 @@ impl Texts {
         }
     }
 
-    /// Each text of one followed by each of the other. `nil` prints nothing.
     fn followed_by(&self, end: &Texts) -> Texts {
-        let (start, end) = match (self, end) {
-            (Texts::Known(start), Texts::Known(end)) if !start.is_list() && !end.is_list() => {
-                (start, end)
+        self.combined_with(end, |start, end| format!("{start}{end}"))
+    }
+
+    /// `'type_[size]' | replace: '[size]', size`
+    fn with_replaced(&self, searched: &Texts, replacement: &Texts, only_first: bool) -> Texts {
+        let searched = searched.only_text().unwrap_or_default();
+        // In Ruby, which runs Liquid, `\1` in a replacement stands for something else.
+        let is_plain = |texts: &KnownTexts| texts.texts().iter().all(|text| !text.contains('\\'));
+        match replacement {
+            Texts::Known(texts) if is_plain(texts) && !searched.is_empty() => {}
+            _ => return Texts::unknown(),
+        }
+        self.combined_with(replacement, |text, new| {
+            if only_first {
+                text.replacen(searched, new, 1)
+            } else {
+                text.replace(searched, new)
+            }
+        })
+    }
+
+    /// Each text of one combined with each of the other. `nil` prints nothing.
+    fn combined_with(&self, other: &Texts, combine: impl Fn(&str, &str) -> String) -> Texts {
+        let (one, other) = match (self, other) {
+            (Texts::Known(one), Texts::Known(other)) if !one.is_list() && !other.is_list() => {
+                (one, other)
             }
             (Texts::Unknown(reason), _) | (_, Texts::Unknown(reason)) => {
                 return Texts::Unknown(*reason);
@@ -115,16 +137,16 @@ impl Texts {
             _ => return Texts::unknown(),
         };
         let mut possible = BTreeSet::new();
-        for start in &start.possible {
-            for end in &end.possible {
-                let start = start.as_deref().unwrap_or_default();
-                let end = end.as_deref().unwrap_or_default();
-                possible.insert(Some(format!("{start}{end}")));
+        for first in &one.possible {
+            for second in &other.possible {
+                let first = first.as_deref().unwrap_or_default();
+                let second = second.as_deref().unwrap_or_default();
+                possible.insert(Some(combine(first, second)));
             }
         }
         // With several of both, some pairs may never come together.
-        let is_one_fixed = start.possible.len() == 1 || end.possible.len() == 1;
-        let each_occurs = is_one_fixed && start.each_occurs() && end.each_occurs();
+        let is_one_fixed = one.possible.len() == 1 || other.possible.len() == 1;
+        let each_occurs = is_one_fixed && one.each_occurs() && other.each_occurs();
         Texts::known(possible, None, each_occurs)
     }
 
@@ -223,6 +245,13 @@ fn apply(filter: &Filter, texts: &Texts, texts_of_name: &impl Fn(&str) -> Texts)
         "append" => texts.followed_by(&argument),
         "prepend" => argument.followed_by(texts),
         "split" => texts.split(&argument),
+        "replace" | "replace_first" => match filter.other_arguments.as_slice() {
+            [replacement] => {
+                let replacement = texts_of(replacement, texts_of_name);
+                texts.with_replaced(&argument, &replacement, filter.name == "replace_first")
+            }
+            _ => Texts::unknown(),
+        },
         _ => Texts::unknown(),
     }
 }

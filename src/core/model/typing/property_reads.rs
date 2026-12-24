@@ -26,6 +26,15 @@ pub struct PropertyRead {
     /// For a key like `[size]`, when it's known which texts that can be. `property` is what
     /// the read gives with any of them.
     pub by_text: Option<ReadsByText>,
+    /// All the texts that the key can be, when it's one of those reads.
+    pub texts_of_key: Vec<String>,
+}
+
+impl PropertyRead {
+    /// Takes out what the key already is at another time, since nobody meant that by it.
+    pub fn leave_out_other_texts(&self, names: &mut Vec<&str>) {
+        names.retain(|name| !self.texts_of_key.iter().any(|text| text == name));
+    }
 }
 
 /// The same read once for each text that its key can be, with that text as the key's name.
@@ -91,6 +100,7 @@ fn read_key(key: &Key, owner: &Type, is_last: bool, context: &Context) -> Proper
         property,
         is_last,
         by_text: None,
+        texts_of_key: Vec::new(),
     }
 }
 
@@ -107,7 +117,10 @@ fn read_each_text(
             name: Some(text.clone()),
             ..key.clone()
         };
-        reads.push(read_key(&key, owner, is_last, context));
+        reads.push(PropertyRead {
+            texts_of_key: texts.texts().into_iter().cloned().collect(),
+            ..read_key(&key, owner, is_last, context)
+        });
     }
     PropertyRead {
         key: key.clone(),
@@ -119,6 +132,7 @@ fn read_each_text(
             reads,
             each_occurs: texts.each_occurs(),
         }),
+        texts_of_key: Vec::new(),
     }
 }
 

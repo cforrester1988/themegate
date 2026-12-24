@@ -110,7 +110,7 @@ fn verdict_on(
             let misplaced = setting_hint(name, &read.owner, path, settings);
             Verdict::Mistake {
                 message: format!("The property `{name}` doesn't exist on {owner}."),
-                hint: misplaced.or_else(|| hint(name, &read.owner, objects)),
+                hint: misplaced.or_else(|| hint(name, read, objects)),
             }
         }
         _ => Verdict::Fine,
@@ -159,8 +159,8 @@ fn setting_hint(name: &str, owner: &Type, path: &str, settings: &Settings) -> Op
     is_setting.then(|| format!("`{name}` is a setting: read it with `.settings.{name}`."))
 }
 
-fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
-    let types = possible_types(owner);
+fn hint(name: &str, read: &PropertyRead, objects: &ObjectList) -> Option<String> {
+    let types = possible_types(&read.owner);
     let mut names = Vec::new();
     for one in &types {
         match one {
@@ -170,6 +170,7 @@ fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
             _ => {}
         }
     }
+    read.leave_out_other_texts(&mut names);
     if let Some(similar) = closest_spelling(name, &names) {
         return Some(format!("Did you mean `{similar}`?"));
     }
@@ -393,15 +394,21 @@ mod tests {
 
     #[test]
     fn a_key_in_brackets_that_can_be_several_texts() {
-        let keys = "{% assign keys = 'title,titel' | split: ',' %}{% for key in keys %}";
+        let keys = "{% assign keys = 'title,vendr' | split: ',' %}{% for key in keys %}";
         let with_key = |property: &str, owner: &str, hint: &str| {
             let (message, hint) = mistake(property, owner, hint).remove(0);
             let key = format!("The key in the brackets can be `{property}`.");
             vec![(format!("{message} {key}"), hint)]
         };
-        let titel = with_key("titel", "the object `product`", "Did you mean `title`?");
+        let vendr = with_key("vendr", "the object `product`", "Did you mean `vendor`?");
+        // The hint doesn't name the other text, which the code has on purpose.
+        let with_both = "{% assign keys = 'vendor,vendr' | split: ',' %}\
+                         {% for key in keys %}{{ product[key] }}{% endfor %}";
+        let without_hint = vec![(vendr[0].0.clone(), String::new())];
+        let found = mistakes_in("sections/a.liquid", with_both);
+        assert_eq!(found, [vec![], without_hint]);
         for (read, expected) in [
-            ("{{ product[key] }}", [vec![], titel]),
+            ("{{ product[key] }}", [vec![], vendr]),
             // `width` is read from a text.
             (
                 "{% if key == 'title' %}{{ product[key].width }}{% endif %}",

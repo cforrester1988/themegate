@@ -82,7 +82,7 @@ fn verdict_on(
     Some(match read.property {
         Property::Unknown(Reason::NoDefinition) => Verdict::Mistake {
             message: message(&metafields, definitions),
-            hint: Some(hint(&metafields, definitions)),
+            hint: Some(hint(&metafields, read, definitions)),
         },
         Property::Unknown(reason) => Verdict::Unchecked(reason.text()),
         Property::Exists(_) | Property::Missing => Verdict::Fine,
@@ -152,7 +152,7 @@ fn message(metafields: &[Metafield], definitions: &Definitions) -> String {
 }
 
 /// The likely name, and what to do when the code is right and the file is old.
-fn hint(metafields: &[Metafield], definitions: &Definitions) -> String {
+fn hint(metafields: &[Metafield], read: &PropertyRead, definitions: &Definitions) -> String {
     let is_shopifys_file = metafields.iter().any(|metafield| {
         let files = definitions.files_covering(&metafield.kind, &metafield.namespace);
         files.iter().any(|file| file.ends_with(SHOPIFY_FILE))
@@ -164,14 +164,18 @@ fn hint(metafields: &[Metafield], definitions: &Definitions) -> String {
     };
     let likely = metafields
         .iter()
-        .find_map(|metafield| likely_name(metafield, definitions));
+        .find_map(|metafield| likely_name(metafield, read, definitions));
     match likely {
         Some(likely) => format!("{likely} {refresh}"),
         None => refresh.to_string(),
     }
 }
 
-fn likely_name(missing: &Metafield, definitions: &Definitions) -> Option<String> {
+fn likely_name(
+    missing: &Metafield,
+    read: &PropertyRead,
+    definitions: &Definitions,
+) -> Option<String> {
     let mut keys = Vec::new();
     let mut namespaces = Vec::new();
     let mut other_kinds = Vec::new();
@@ -190,6 +194,7 @@ fn likely_name(missing: &Metafield, definitions: &Definitions) -> Option<String>
     if let Some(kind) = other_kinds.first() {
         return Some(format!("It's defined for `{kind}`."));
     }
+    read.leave_out_other_texts(&mut keys);
     let similar = closest_spelling(&missing.key, &keys)
         .or_else(|| closest_spelling(&missing.namespace, &namespaces));
     similar.map(|name| format!("Did you mean `{name}`?"))
@@ -307,11 +312,13 @@ mod tests {
         };
         // The second message has the hint of the key that it names first.
         missing_in(
-            "lead,leed",
+            "leed,zzzz",
             "leed_time",
             "Did you mean `lead_time`? ",
-            "`leed_time`",
+            "`leed_time`, and the same goes for `zzzz_time`",
         );
+        // Not the other text, which the code has on purpose.
+        missing_in("lead,leed", "leed_time", "", "`leed_time`");
         missing_in(
             "a,lead,b,zzzz",
             "a_time",

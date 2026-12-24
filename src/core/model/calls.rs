@@ -43,8 +43,8 @@ pub fn renders_static_blocks(file: &LiquidFile, files: &[LiquidFile]) -> bool {
     false
 }
 
-/// The files for which `is_wanted` is true, together with those that they `include`, directly or through
-/// others. Such files share their names.
+/// The files for which `is_wanted` is true, together with those that they `include`, directly
+/// or through others. Such files share their names.
 pub fn with_included_files(
     is_wanted: impl Fn(&LiquidFile) -> bool,
     files: &[LiquidFile],
