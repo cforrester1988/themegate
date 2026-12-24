@@ -44,6 +44,9 @@ impl TemplateReader<'_> {
     /// `template` is the whole file. The error says what's wrong with it.
     pub fn sections(&mut self, template: &JsonValue) -> Result<Vec<Content>, String> {
         let sections = template.get("sections").ok_or("it has no `sections`")?;
+        if !matches!(sections.content, JsonContent::Object(_)) {
+            return Err("its `sections` isn't an object".to_string());
+        }
         let order = template.get("order").ok_or("it has no `order`")?;
         let names = names_in(order).ok_or("its `order` isn't a list of names")?;
         let mut placed = Vec::new();

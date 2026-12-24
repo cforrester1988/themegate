@@ -224,6 +224,13 @@ fn the_exit_code_says_how_the_run_ended() {
             2,
             Some("broken-template"),
         ),
+        (
+            "sections-list",
+            "a",
+            r#"{ "sections": [], "order": [] }"#,
+            2,
+            Some("broken-template"),
+        ),
         // Bytes that aren't text beside a letter stop Ruby itself.
         (
             "fault",
@@ -365,4 +372,35 @@ fn a_missing_engine_is_said() {
     let run = run(&mut command);
     assert_eq!(run.code, Some(2));
     assert_eq!(json_of(&run)["problems"][0]["code"], "no-engine");
+}
+
+#[test]
+fn the_documented_example_is_what_gate_prints() {
+    let section = "{% assign share = 100 | divided_by: section.settings.columns %}\n\
+        <p>{{ 100 | divided_by: section.settings.columns }}</p>\n\
+        {% if canonical_url contains '/products/' %}\n  \
+        {{ 100 | divided_by: product.price }}\n\
+        {% endif %}\n\
+        {% schema %}\n\
+        { \"name\": \"Grid\", \"settings\": [{ \"type\": \"number\", \"id\": \"columns\", \"label\": \"Columns\" }] }\n\
+        {% endschema %}\n";
+    let page = r#"{ "sections": { "main": { "type": "grid", "settings": { "columns": 0 } } }, "order": ["main"] }"#;
+    let files = [
+        ("sections/grid.liquid", section),
+        ("templates/collection.json", page),
+        ("templates/page.json", page),
+    ];
+    let run = gate_render("doc-render", &theme("doc-render", &files), &[]);
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/output.md");
+    let text = fs::read_to_string(file).unwrap();
+    let (_, section) = text.split_once("\n## A render\n").unwrap();
+    let (_, example) = section.split_once("```text\n").unwrap();
+    let example = example.split_once("```").unwrap().0;
+    assert!(
+        run.stdout == example,
+        "Replace the example under \"A render\" in docs/output.md with this:\n{}",
+        run.stdout
+    );
 }

@@ -76,13 +76,15 @@ Steps 1 and 2 are built: `gate render` renders every section of the JSON templat
 
 - A1, the part for JSON templates: `src/core/page/tests.rs`. Section groups, Liquid templates, forms and pagination are step 3.
 - A2, A10, and the app block and `content_for_header` of A5: `tests/render.rs`. A market's own section group is step 3.
-- A6, so far: no findings on Horizon, Dawn and the private theme.
+- A6, so far: no findings and no warnings on Horizon, Dawn and the private theme.
 
 | Theme | Sections | Templates | Output tags with a known value | Undecided conditions and loops |
 | --- | --- | --- | --- | --- |
-| Horizon | 19 | 12 | 3016 of 3304, 91% | 71 |
-| Dawn | 18 | 12 | 1529 of 1674, 91% | 51 |
-| The private theme | 52 | 23 | 14323 of 15335, 93% | 170 |
+| Horizon | 19 | 12 | 3016 of 3304, 91% | 87 |
+| Dawn | 18 | 12 | 1529 of 1674, 91% | 53 |
+| The private theme | 52 | 23 | 14323 of 15335, 93% | 226 |
+
+  Following names that were set behind an undecided condition adds 16, 2 and 56 of those. No error on the three themes is held back by one.
 
 - A8, for JSON templates only: the private theme took 8.5 seconds on a quiet machine with an earlier state of the branch. The final state was only timed beside other builds: 9 to 13 seconds at best, 45 at worst. Horizon takes about 4 and Dawn 3. The slowest section alone takes 1.4 seconds with the engine's start. The 10 seconds leave no room for step 3, which adds layouts, section groups and unused sections. Sections are rendered one after the other on one core, so sharing them out over several engines is the first thing to try, before P5.
 
@@ -91,13 +93,20 @@ Steps 1 and 2 are built: `gate render` renders every section of the JSON templat
 
 Where Shopify's documentation is silent, the value is unknown:
 - A setting whose saved value is of the wrong kind, a `select` with a value that isn't one of its options, and a saved setting that the schema doesn't have.
+- A text setting without a value is an `empty` object by the documentation, so whether it equals `''` is unknown. Everything else about it is like an empty text.
+- A setting saved as `null`, and a color scheme in a theme that has none.
+- `section.blocks` beside static blocks, because no page says whether those are among them.
 - A resource setting with nothing chosen is `blank`, prints nothing and is an empty loop. As a condition on its own it's listed as undecided and counts as missing.
 - Liquid in a setting beyond a plain path, Liquid in the theme's own settings, chosen videos and metaobjects, and `settings`, `section.settings`, `closest` and a color palette by themselves.
 - Fonts with more than one word in their family name and whether a font is the system's, the alpha of a color with eight digits, the hue of a gray.
 - A section's `index` behind a hidden one, `page_title`, `page_description` and `canonical_url` outside of the home page, `customer` and `order`.
 
 Calls made by the implementer:
-- `image_url` of nothing is unknown. It was an error before, in `filter_tests.rs`. The page doesn't mention the case, and Horizon itself does it for each variant without a picture (`snippets/add-to-cart-button.liquid`), so the error was a false finding there.
+- `image_url` without a size stays unknown. Shopify's page calls it an error, but Dawn and Horizon do it for `og:image` on every page (`snippets/meta-tags.liquid`), and Dawn for each product card. One of the two must be wrong, and only a store can show which.
+- What no value can change is reported behind an undecided condition too: a misspelled filter, and a file that is missing or can't be parsed.
+- A failure of Ruby itself in a tag that read an unknown value counts as unknown, like any other error there. Everywhere else it's a problem of the run.
+- `SilentLiquidError` is a check of its own, so a theme can turn it off or make it an error alone.
+- The language comes from the name of the default locale file. Of that language only the code is known, so its name is unknown.
 - Objects of another kind of page, such as `product` in a cart, are nothing.
 - Search results have an `object_type`, as documented, although Shopify's list doesn't name it.
 - IDs are made of the names in the template, `template--1__main`, so that two runs give the same. A static block in a loop has the same ID on each turn.
@@ -109,6 +118,9 @@ Calls made by the implementer:
 Known limits, for `feature/whole-pages`:
 - `wrapper` and `layout` of a JSON template aren't read yet.
 - `gate render` takes a theme's folder only, no files (R2), and its help says so.
+- A name that was set behind an undecided condition is followed in conditions of the same file and through `{% assign b = a %}`, not into loops, snippets or other values.
+- An error in a `capture` counts as printed when an output has its exact text. After `escape` or `upcase` it stays a warning.
+- `standard_event_data` in Horizon's predictive search gets an article and a page on the search template. That only matters once sections are rendered that no template uses.
 - A `{% if block %}` in a snippet is unknown when the section has blocks.
 - The engine gives a line and no column, so a finding marks the whole line.
 
