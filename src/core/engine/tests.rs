@@ -422,10 +422,12 @@ fn a_long_loop_does_not_fill_the_memory() {
         "{% for number in (1..3) %}{% break %}{% endfor %}",
         "{{ product | first }}{{ (1..3) | sum }}",
         "{{ numbers | where: 'x' }}{{ numbers | map: 'x' }}{{ numbers | uniq: 'x' }}",
-        "{{ mixed | sort }}",
+        "{{ mixed | sort }}{{ prices | sort: 'x' }}",
         "{{ 'x' | date: '%Y' }}{{ 1 | divided_by: 0 }}",
     ];
-    let data = json!({ "product": { "title": "x" }, "numbers": [1, 2], "mixed": [1, "1"] });
+    let data = json!({
+        "product": { "title": "x" }, "numbers": [1, 2], "mixed": [1, "1"], "prices": [1.5]
+    });
     let mut theme = BTreeMap::new();
     let mut renders = Vec::new();
     for (index, part) in parts.iter().enumerate() {

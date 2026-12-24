@@ -101,6 +101,13 @@ module ListForFilters
     select { |item| !yield(item) }
   end
 
+  def all?
+    return super unless block_given?
+
+    each { |item| return false unless yield(item) }
+    true
+  end
+
   def any?
     return super unless block_given?
 
