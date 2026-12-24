@@ -1,0 +1,413 @@
+//! Judges property reads for `UnknownProperty` and `UnknownObjectProperty`. Each read
+//! belongs to one of the two, by what the property is read from.
+
+use crate::check::own_check::Looked;
+use crate::check::own_check::Verdict;
+use crate::check::similar_name::closest_spelling;
+use crate::core::model::settings::Defined;
+use crate::core::model::settings::Scope;
+use crate::core::model::settings::Settings;
+use crate::core::model::theme::ThemeModel;
+use crate::core::model::typing::follow::PropertyRead;
+use crate::core::model::typing::theme_types::PlacedRead;
+use crate::core::objects::list::ObjectList;
+use crate::core::objects::list::Property;
+use crate::core::objects::types::Type;
+
+/// What the properties are read from.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Owners {
+    /// Texts, numbers, booleans, lists and the objects below. Also whatever isn't known.
+    WellKnown,
+    /// Something that is, or can be, any other object.
+    OtherObjects,
+}
+
+/// Every theme uses these, so a gap in Shopify's list would have been noticed.
+const WELL_KNOWN_OBJECTS: [&str; 3] = ["section", "block", "forloop"];
+
+pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
+    let mut looked = Vec::new();
+    let Some(types) = &theme.types else {
+        return looked;
+    };
+    for placed in &types.reads {
+        let owner = &placed.read.owner;
+        if is_counted(placed) && owners_of(owner) == owners {
+            looked.push(Looked {
+                place: placed.place.clone(),
+                verdict: verdict_on(placed, &types.objects, &theme.settings),
+            });
+        }
+    }
+    looked
+}
+
+/// Whether a property is read, and not something else that looks like one.
+fn is_counted(placed: &PlacedRead) -> bool {
+    let read = &placed.read;
+    // `UndefinedSetting` counts what is read from settings.
+    let is_setting = possible_types(&read.owner)
+        .iter()
+        .any(|one| matches!(one, Type::Settings(_)));
+    // There's nothing to read from `nil`.
+    !is_item_of_list(read) && !is_setting && read.owner != Type::Nothing
+}
+
+/// Such as `images[0]` or `images[index]`.
+fn is_item_of_list(read: &PropertyRead) -> bool {
+    let is_variable = read.key.name.is_none();
+    // It isn't known which property `product[key]` is. For a list the key doesn't matter,
+    // because every item has the same type.
+    let is_known = !matches!(read.property, Property::Unknown(_));
+    read.key.is_number || (is_variable && is_known)
+}
+
+fn owners_of(owner: &Type) -> Owners {
+    let is_other_object = |one: &Type| match one {
+        Type::Object(name) => !WELL_KNOWN_OBJECTS.contains(&name.as_str()),
+        _ => false,
+    };
+    if possible_types(owner).iter().any(is_other_object) {
+        Owners::OtherObjects
+    } else {
+        Owners::WellKnown
+    }
+}
+
+/// The types in a `OneOf`, or else the owner alone.
+fn possible_types(owner: &Type) -> Vec<Type> {
+    match owner {
+        Type::OneOf(types) => types.clone(),
+        _ => vec![owner.clone()],
+    }
+}
+
+fn verdict_on(placed: &PlacedRead, objects: &ObjectList, settings: &Settings) -> Verdict {
+    let read = &placed.read;
+    match (&read.property, &read.key.name) {
+        (Property::Unknown(reason), _) => Verdict::Unchecked(reason.text()),
+        (Property::Missing, Some(name)) => {
+            let owner = describe(&read.owner);
+            let misplaced = setting_hint(name, &read.owner, &placed.place.path, settings);
+            Verdict::Mistake {
+                message: format!("The property `{name}` doesn't exist on {owner}."),
+                hint: misplaced.or_else(|| hint(name, &read.owner, objects)),
+            }
+        }
+        _ => Verdict::Fine,
+    }
+}
+
+/// Such as `the object \`product\` or a list`.
+fn describe(owner: &Type) -> String {
+    let mut descriptions: Vec<String> = Vec::new();
+    for one in possible_types(owner) {
+        let description = match one {
+            Type::Object(name) => format!("the object `{name}`"),
+            Type::Text => "a text".to_string(),
+            Type::Number => "a number".to_string(),
+            Type::Boolean => "a boolean".to_string(),
+            Type::List(_) => "a list".to_string(),
+            // No property is missing from any other type, or the read isn't counted.
+            _ => "this value".to_string(),
+        };
+        // Two lists of different things are both just a list.
+        if !descriptions.contains(&description) {
+            descriptions.push(description);
+        }
+    }
+    descriptions.join(" or ")
+}
+
+/// For `section.width` when the section has a setting called `width`.
+fn setting_hint(name: &str, owner: &Type, path: &str, settings: &Settings) -> Option<String> {
+    let Type::Object(object) = owner else {
+        return None;
+    };
+    let has = |scope: Scope| {
+        let settings = settings.defined_in(&scope).map(Defined::settings);
+        settings.is_some_and(|settings| settings.iter().any(|setting| setting.id == name))
+    };
+    // A file has only the scopes of its own kind, and a snippet has none.
+    let is_setting = match object.as_str() {
+        "section" => has(Scope::Section(path.to_string())),
+        // In a section it isn't known which type of block it is.
+        "block" => settings.every_block_has(path, name) || has(Scope::ThemeBlock(path.to_string())),
+        _ => false,
+    };
+    // Without the variable, because a block can have another name in a loop.
+    is_setting.then(|| format!("`{name}` is a setting: read it with `.settings.{name}`."))
+}
+
+fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
+    let types = possible_types(owner);
+    let mut names = Vec::new();
+    for one in &types {
+        match one {
+            Type::Object(object) => names.extend(objects.property_names(object)),
+            Type::Text | Type::List(_) => names.extend(["first", "last", "size"]),
+            _ => {}
+        }
+    }
+    if let Some(similar) = closest_spelling(name, &names) {
+        return Some(format!("Did you mean `{similar}`?"));
+    }
+    if types.iter().all(|one| *one == Type::Text) {
+        return Some("A text only has `first`, `last` and `size`.".to_string());
+    }
+    if types.iter().all(|one| matches!(one, Type::List(_))) {
+        let hint = "A list only has `first`, `last` and `size`. Its items can have more.";
+        return Some(hint.to_string());
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::collections::HashSet;
+
+    use super::Owners::OtherObjects;
+    use super::Owners::WellKnown;
+    use super::look_at_reads;
+    use crate::check::own_check::Verdict;
+    use crate::core::model::theme::ThemeModel;
+    use crate::core::model::theme::read_theme;
+    use crate::core::model::theme::typed_theme_of;
+    use crate::core::model::typing::test_themes::reference_folder;
+    use crate::core::model::typing::test_themes::reference_objects;
+    use crate::core::objects::reason::Reason;
+
+    const TEXT_HINT: &str = "A text only has `first`, `last` and `size`.";
+    const LIST_HINT: &str = "A list only has `first`, `last` and `size`. Its items can have more.";
+    /// Gives `x` a product in one case and a collection in the other.
+    const EITHER: &str = "{% if a %}{% assign x = product %}{% else %}\
+                          {% assign x = collection %}{% endif %}";
+
+    /// Each mistake with its hint, first those of `UnknownProperty`.
+    fn mistakes_of(theme: &ThemeModel) -> [Vec<(String, String)>; 2] {
+        [WellKnown, OtherObjects].map(|owners| {
+            let mut mistakes = Vec::new();
+            for looked in look_at_reads(theme, owners) {
+                if let Verdict::Mistake { message, hint } = looked.verdict {
+                    mistakes.push((message, hint.unwrap_or_default()));
+                }
+            }
+            mistakes
+        })
+    }
+
+    fn mistakes_in(path: &str, code: &str) -> [Vec<(String, String)>; 2] {
+        mistakes_of(&typed_theme_of(&[(path, code)]))
+    }
+
+    /// The code has one property that doesn't exist, and `owner` is where it's missing.
+    fn mistake(property: &str, owner: &str, hint: &str) -> Vec<(String, String)> {
+        let message = format!("The property `{property}` doesn't exist on {owner}.");
+        vec![(message, hint.to_string())]
+    }
+
+    #[test]
+    fn a_property_that_an_object_does_not_have() {
+        for (code, property, hint) in [
+            (
+                "{{ product.title }}{{ product.titel }}",
+                "titel",
+                "Did you mean `title`?",
+            ),
+            (
+                "{% for item in cart.items %}{{ item.product.vendr }}{% endfor %}",
+                "vendr",
+                "Did you mean `vendor`?",
+            ),
+            ("{{ product['zzz'] }}", "zzz", ""),
+            // Only the first one is wrong. What comes after it isn't known.
+            ("{{ product.titel.size }}", "titel", "Did you mean `title`?"),
+        ] {
+            let expected = mistake(property, "the object `product`", hint);
+            assert_eq!(
+                mistakes_in("sections/a.liquid", code),
+                [vec![], expected],
+                "{code}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_property_of_something_simpler() {
+        for (code, property, owner, hint) in [
+            ("{{ product.title.width }}", "width", "a text", TEXT_HINT),
+            ("{{ product.price.amount }}", "amount", "a number", ""),
+            ("{{ product.available.x }}", "x", "a boolean", ""),
+            ("{{ product.images.src }}", "src", "a list", LIST_HINT),
+            (
+                "{{ product.images.sise }}",
+                "sise",
+                "a list",
+                "Did you mean `size`?",
+            ),
+            // Liquid has no `empty?` for these, only `== empty`.
+            (
+                "{% if section.blocks.empty? %}{% endif %}",
+                "empty?",
+                "a list",
+                LIST_HINT,
+            ),
+            (
+                "{% if product.title.empty? %}{% endif %}",
+                "empty?",
+                "a text",
+                TEXT_HINT,
+            ),
+            // A list of one of two things.
+            (
+                "{% for m in product.media %}{{ m.sources.url }}{% endfor %}",
+                "url",
+                "a list",
+                LIST_HINT,
+            ),
+            (
+                "{% for i in (1..2) %}{{ forloop.even }}{% endfor %}",
+                "even",
+                "the object `forloop`",
+                "",
+            ),
+        ] {
+            let expected = mistake(property, owner, hint);
+            assert_eq!(
+                mistakes_in("sections/a.liquid", code),
+                [expected, vec![]],
+                "{code}"
+            );
+        }
+        let allowed = "{{ product.title.size }}{{ product.title.first }}{{ product.title.last }}\
+                       {{ product.images.size }}{{ product.images.first }}{{ product.images.last }}";
+        assert_eq!(mistakes_in("sections/a.liquid", allowed), [[], []]);
+    }
+
+    #[test]
+    fn a_setting_without_settings_before_it() {
+        let schema = r#"{% schema %}{ "settings": [{ "type": "text", "id": "width" }],
+            "blocks": [{ "type": "a", "name": "A", "settings": [{ "type": "text", "id": "heading" }] }]
+        }{% endschema %}"#;
+        for (path, object, name, hint) in [
+            (
+                "sections/a.liquid",
+                "section",
+                "width",
+                "`width` is a setting: read it with `.settings.width`.",
+            ),
+            ("sections/a.liquid", "section", "heading", ""),
+            (
+                "blocks/a.liquid",
+                "block",
+                "width",
+                "`width` is a setting: read it with `.settings.width`.",
+            ),
+            ("snippets/a.liquid", "section", "width", ""),
+        ] {
+            let code = format!("{{{{ {object}.{name} }}}}{schema}");
+            let expected = mistake(name, &format!("the object `{object}`"), hint);
+            assert_eq!(
+                mistakes_in(path, &code),
+                [expected, vec![]],
+                "{path}: {code}"
+            );
+        }
+        let code =
+            format!("{{% for b in section.blocks %}}{{{{ b.heading }}}}{{% endfor %}}{schema}");
+        let hint = "`heading` is a setting: read it with `.settings.heading`.";
+        let expected = mistake("heading", "the object `block`", hint);
+        assert_eq!(mistakes_in("sections/a.liquid", &code), [expected, vec![]]);
+
+        // The block may be the other one, which has no heading.
+        let two_types = code.replace(
+            r#""blocks": ["#,
+            r#""blocks": [{ "type": "b", "name": "B" }, "#,
+        );
+        let expected = mistake("heading", "the object `block`", "");
+        let found = mistakes_in("sections/a.liquid", &two_types);
+        assert_eq!(found, [expected, vec![]]);
+    }
+
+    #[test]
+    fn one_of_several_types_is_enough() {
+        // Only products have a vendor, and only collections have a sort order.
+        let fine = format!("{EITHER}{{{{ x.vendor }}}}{{{{ x.sort_by }}}}");
+        assert_eq!(mistakes_in("sections/a.liquid", &fine), [[], []]);
+
+        let code = format!("{EITHER}{{{{ x.titel }}}}");
+        let owner = "the object `product` or the object `collection`";
+        let expected = mistake("titel", owner, "Did you mean `title`?");
+        assert_eq!(mistakes_in("sections/a.liquid", &code), [vec![], expected]);
+
+        let or_unknown = "{% if a %}{% assign x = product %}{% else %}\
+                          {% assign x = shop.metafields.a.b %}{% endif %}{{ x.titel }}";
+        assert_eq!(mistakes_in("sections/a.liquid", or_unknown), [[], []]);
+    }
+
+    #[test]
+    fn what_may_exist_is_not_reported() {
+        let code = "{% doc %}\n  @param {string} tint\n  @param {string[]} tints\n{% enddoc %}\
+                    {{ tint.rgb }}{% for c in tints %}{{ c.rgb }}{% endfor %}\
+                    {{ product.empty? }}{{ section.empty? }}{{ section.index? }}{{ product.gift_card }}\
+                    {% assign link = link | default: false %}{{ link.object }}\
+                    {% unless menu %}{% assign menu = 1 %}{% endunless %}{{ menu.links }}\
+                    {% for i in (1..2) %}{{ forloop.name }}{% endfor %}\
+                    {% for tag in current_tags %}{{ tag.total_count }}{% endfor %}\
+                    {% form 'localization' %}{{ form.current_locale }}{% endform %}";
+        assert_eq!(mistakes_in("snippets/a.liquid", code), [[], []]);
+    }
+
+    /// Every report there was looked up by hand, and none was surely a mistake. A new one
+    /// is most likely a gap in Shopify's list, for `corrections.json`.
+    #[test]
+    fn nothing_is_reported_in_the_reference_themes() {
+        for theme in ["horizon", "dawn", "skeleton", "bootshop"] {
+            let folder = reference_folder().join(theme);
+            let model = read_theme(&folder, &HashSet::new(), Some(reference_objects()));
+            assert_eq!(mistakes_of(&model.ok().unwrap()), [[], []], "{theme}");
+        }
+    }
+
+    #[test]
+    fn each_read_is_counted_by_one_check_at_most() {
+        // `UndefinedSetting` counts these, also when it isn't clear whose settings they are.
+        let settings = "{{ settings.a }}{{ section.settings.b }}\
+                        {% assign s = section.settings %}\
+                        {% if a %}{% assign s = block.settings %}{% endif %}{{ s.missing }}";
+        // `nil` has no properties, and an item of a list isn't one.
+        let not_counted = "{% assign x = nil %}{{ x.titel }}{{ card[0] }}";
+        // `card` could be anything.
+        let well_known = "{{ product.title.size }}{{ card.title.size }}{{ card[key] }}";
+        let other_objects = "{{ product.titel }}{{ product.images[index] }}{{ product[key] }}\
+                             {{ product.metafields.custom[key] }}";
+        let theme = typed_theme_of(&[(
+            "blocks/a.liquid",
+            &format!("{settings}{not_counted}{well_known}{other_objects}"),
+        )]);
+
+        let count = |owners| {
+            let mut checked = 0;
+            let mut unchecked: BTreeMap<&str, usize> = BTreeMap::new();
+            for looked in look_at_reads(&theme, owners) {
+                match looked.verdict {
+                    Verdict::Fine | Verdict::Mistake { .. } => checked += 1,
+                    Verdict::Unchecked(reason) => *unchecked.entry(reason).or_default() += 1,
+                }
+            }
+            (checked, unchecked)
+        };
+        let from_card = (Reason::MaybePassed.text(), 3);
+        let below_metafields = (Reason::StoreDefinition.text(), 1);
+        // `.settings` itself is read three times, and then there's `size`.
+        assert_eq!(count(WellKnown), (4, [from_card, below_metafields].into()));
+        // `product.title`, `titel`, `images` and `metafields`.
+        let computed = (Reason::ComputedName.text(), 1);
+        assert_eq!(
+            count(OtherObjects),
+            (4, [computed, below_metafields].into())
+        );
+    }
+}

@@ -1,6 +1,7 @@
 //! Shopify's list of objects and filters, with our corrections, ready to look things up in.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::core::objects::corrections::Corrections;
@@ -38,6 +39,10 @@ pub struct ObjectList {
 
 pub struct Object {
     pub(super) properties: BTreeMap<String, Type>,
+    /// Properties that it may have, though Shopify's documentation doesn't say so.
+    pub(super) doubtful: BTreeSet<String>,
+    /// Whether it has more properties than anyone has written down.
+    pub(super) is_incomplete: bool,
     /// What a variable with the object's name holds. For `collections` that's a list.
     pub(super) variable: Type,
     /// Whether every file has that variable, though it can be empty on some pages.
@@ -70,6 +75,13 @@ impl ObjectList {
         self.objects.contains_key(object)
     }
 
+    pub fn property_names(&self, object: &str) -> Vec<&str> {
+        match self.objects.get(object) {
+            Some(object) => object.properties.keys().map(String::as_str).collect(),
+            None => Vec::new(),
+        }
+    }
+
     pub fn property(&self, object: &str, property: &str) -> Property {
         let known = self.objects.get(object);
         if let Some(known) = known
@@ -91,6 +103,7 @@ impl ObjectList {
             {
                 Property::Unknown(Reason::NoTypeInList)
             }
+            Some(known) if known.may_have(property) => Property::Unknown(Reason::Undocumented),
             Some(_) => Property::Missing,
             None => Property::Unknown(Reason::NoPropertiesInList),
         }
@@ -110,6 +123,26 @@ impl ObjectList {
     pub fn result_of_filter(&self, filter: &str) -> Type {
         let result = self.filters.get(filter).cloned();
         result.unwrap_or(Type::Unknown(Reason::NoTypeInList))
+    }
+}
+
+impl Object {
+    /// For a property that Shopify's list doesn't have.
+    fn may_have(&self, property: &str) -> bool {
+        self.is_incomplete || self.doubtful.contains(property) || self.may_answer(property)
+    }
+
+    /// The code behind most objects isn't public, so it may have a question that the list
+    /// lacks. A text, a number or a list has none, as Liquid's public code shows.
+    fn may_answer(&self, property: &str) -> bool {
+        match property.strip_suffix('?') {
+            // Shopify documents `empty?` only for the cart.
+            Some("empty") => true,
+            Some(name) => self.properties.contains_key(name),
+            // Shopify's themes read `recommendations.performed`, and the list has
+            // `performed?`.
+            None => self.properties.contains_key(&format!("{property}?")),
+        }
     }
 }
 
@@ -151,6 +184,9 @@ mod tests {
                 "price",
                 Property::Unknown(Reason::StoreDefinition),
             ),
+            ("form", "context", Property::Unknown(Reason::Undocumented)),
+            ("order", "currency", Property::Unknown(Reason::Undocumented)),
+            ("customer", "b2b", Property::Unknown(Reason::Undocumented)),
             (
                 "form_errors",
                 "size",

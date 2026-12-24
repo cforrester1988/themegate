@@ -66,10 +66,15 @@ pub struct CheckSettings {
 impl ThemeConfig {
     /// Reads the block under the check's name the way the library does for its own
     /// rules. It has looked at the severity already, but not at the other two.
-    pub fn check_settings(&self, check: &str) -> Result<CheckSettings, Error> {
+    pub fn check_settings(
+        &self,
+        check: &str,
+        is_on_by_default: bool,
+    ) -> Result<CheckSettings, Error> {
         let block = &self.file[check];
         let enabled = match block.get("enabled") {
-            None | Some(Value::Bool(true)) => true,
+            None => is_on_by_default,
+            Some(Value::Bool(true)) => true,
             Some(Value::Bool(false) | Value::Null) => false,
             // YAML takes `no` for a text.
             Some(_) => return Err(wrong_value(check, "enabled", "`true` or `false`")),

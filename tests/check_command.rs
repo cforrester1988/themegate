@@ -12,6 +12,7 @@ const ERROR: (&str, &str) = ("templates/cart.liquid", "{{ 'a' | no_such_filter }
 
 #[test]
 fn a_clean_theme_ends_with_0() {
+    // All of it, so that this fails when another check is on by default.
     let run = gate_check("clean", &theme("clean", &[]), &[]);
 
     assert_eq!(

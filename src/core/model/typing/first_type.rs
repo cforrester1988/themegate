@@ -56,6 +56,9 @@ pub fn first_type(name: &str, context: &Context) -> Type {
     };
     let without_value = if is_known_elsewhere(name) {
         Reason::NotInThisFile
+    } else if matches!(context.file.kind, FileKind::Snippet | FileKind::Block) {
+        // So `link | default: false` isn't surely a boolean.
+        Reason::MaybePassed
     } else {
         Reason::Undeclared
     };
@@ -94,6 +97,11 @@ fn parameter_type(written: Option<&TypeName>, context: &Context) -> Type {
         return Type::Unknown(Reason::ParameterType);
     };
     if let TypeName::Single(name) | TypeName::ListOf(name) = written {
+        if name == "string" {
+            // Horizon passes colors to a `{string}` and then reads their `rgb`, in
+            // snippets/contrast-override.liquid.
+            return like_written(written, Type::Unknown(Reason::TextParameter));
+        }
         let is_basic = matches!(name.as_str(), "string" | "number" | "boolean");
         // That leaves `object`, which can be anything, and names that Shopify doesn't have.
         if !is_basic && !context.objects.has(name) {
@@ -102,14 +110,18 @@ fn parameter_type(written: Option<&TypeName>, context: &Context) -> Type {
         // It's one from another file, not the section or block of this one, so nothing is
         // known about its settings.
         if matches!(name.as_str(), "section" | "block") {
-            let from_other_file = Type::Unknown(Reason::FromOtherFile);
-            return match written {
-                TypeName::ListOf(_) => Type::list_of(from_other_file),
-                _ => from_other_file,
-            };
+            return like_written(written, Type::Unknown(Reason::FromOtherFile));
         }
     }
     Type::from_written(written)
+}
+
+/// A list of it, if the `{% doc %}` says that it's a list.
+fn like_written(written: &TypeName, item: Type) -> Type {
+    match written {
+        TypeName::ListOf(_) => Type::list_of(item),
+        _ => item,
+    }
 }
 
 /// The variables that only some kinds of files have.

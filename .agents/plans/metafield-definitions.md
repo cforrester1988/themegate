@@ -12,7 +12,7 @@ A developer who reads `product.metafields.custom.lead_tme` is told that the stor
 ## Requirements
 - R1 This branch adds the `Definitions` block (definition-sources R5); the reader and the model already exist. Definitions come from the files listed in the `Definitions` block, as definition-sources says, or from `.shopify/metafields.json` when none is named.
 - R2 The check: `UndefinedMetafield` reports a namespace and key that has no definition for that kind of object, as a warning. It's off by default until it passes the precision test in A9.
-- R3 Types: a metafield's `value` has the type of its definition, so `UnknownProperty` works beyond it. The mapping is Shopify's.
+- R3 Types: a metafield's `value` has the type of its definition, so `UnknownProperty` and `UnknownObjectProperty` work beyond it. The mapping is Shopify's. A read of `metafields.custom.x` doesn't know yet whether it came from a product or a variant, so the type model has to keep that. A missing definition stays unknown there, or both this check and `UnknownObjectProperty` would report it.
 - R4 When to stay quiet: no file, a kind of object that wasn't read, and a key or namespace held in a variable are all unchecked. In Shopify's own file an empty list also counts as not read, because its CLI writes one when a fetch failed.
 - R5 Metaobjects are unknown until [metaobject-definitions](metaobject-definitions.md).
 - R6 The message gives the file's name and the store or app it came from, and says to save and import the definitions again. A file holds what one store had on one day, so a missing definition may also mean an old file.

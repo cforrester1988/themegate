@@ -52,6 +52,8 @@ pub struct ShopifyRun {
     /// The checked files. Like the findings' paths, they're relative to `theme_root`.
     pub files: Vec<String>,
     pub findings: Vec<Finding>,
+    /// The folder with Shopify's object list, or nothing when there's no list to use.
+    pub object_list: Option<PathBuf>,
     /// The config can turn the rules off that would report it, so a file with a
     /// syntax error isn't always in here.
     pub files_with_reported_syntax_error: HashSet<String>,
@@ -87,12 +89,12 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
     let mut problems = unread_files::find_unread_files(&theme_root, &run.theme, &ignored);
 
     let log: Vec<String> = log.iter().collect();
-    let findings = match object_list::find_problem(&log) {
-        None => to_findings(&run.offenses, &theme_root),
-        Some(problem) => {
+    let (findings, object_list) = match object_list::find_list(&log) {
+        Ok(folder) => (to_findings(&run.offenses, &theme_root), Some(folder)),
+        Err(problem) => {
             // Without the list most of them would be wrong.
             problems.insert(0, problem);
-            Vec::new()
+            (Vec::new(), None)
         }
     };
     let syntax_findings = findings
@@ -114,6 +116,7 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
         },
         theme_root,
         findings,
+        object_list,
         files_with_reported_syntax_error,
         problems,
         skipped_javascript,

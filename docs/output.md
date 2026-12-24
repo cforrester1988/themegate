@@ -31,7 +31,7 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `shopifyChecksVerified` | Always `false`, see [below](#what-finished-doesnt-promise) |
 | `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. It's also `false` when the run stopped before it read the config, as with `wrong-options` and `no-theme`. |
 | `findings` | See below |
-| `unchecked` | For each check of gate's own: how many places it couldn't decide (`count`), how many for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). A check that's turned off or couldn't run isn't in here. |
+| `unchecked` | For each check of gate's own: how many places it could decide (`checked`), how many it couldn't (`count`), how many of those for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). `UnknownObjectProperty` counts only reads from known objects. Reads from something that isn't known count under `UnknownProperty`, so look at both to see how much was checked. A check that's turned off or couldn't run isn't in here. |
 | `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when that isn't known, because the run isn't finished or a file can't be parsed and hides them. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
@@ -46,10 +46,12 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `no-theme` | The folder isn't there, or isn't a theme |
 | `bad-config` | `.theme-check.yml` can't be used |
 | `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
-| `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. |
+| `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. When only gate can't use the list, because it has a new form, those findings are kept and the message names the checks of gate's own that didn't run. |
 | `unreadable-file` | A theme file or folder can't be read. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
 | `crashed` | A check, or all of Shopify's, crashed |
+
+In these examples `UndefinedSetting` is the only check of gate's own that's on.
 
 ### Code 0
 
@@ -67,6 +69,7 @@ A clean theme. One setting is read through a name in a variable, so it's counted
   "findings": [],
   "unchecked": {
     "UndefinedSetting": {
+      "checked": 0,
       "count": 1,
       "reasons": {
         "the setting's name is only known when the page is built": 1
@@ -136,6 +139,7 @@ A clean theme. One setting is read through a name in a variable, so it's counted
   ],
   "unchecked": {
     "UndefinedSetting": {
+      "checked": 1,
       "count": 0,
       "reasons": {},
       "unreadCode": []
@@ -193,6 +197,7 @@ A section with a mistake in its schema.
   ],
   "unchecked": {
     "UndefinedSetting": {
+      "checked": 0,
       "count": 0,
       "reasons": {},
       "unreadCode": []
@@ -259,7 +264,7 @@ Known limits:
 
 - `AssetSizeCSS` and `AssetSizeJavaScript`, which are off by default, ask servers for the size of remote files. Without a network they find nothing, and the run still counts as finished.
 - Shopify's library downloads its list without a time limit. A server that accepts the connection and never answers holds up the run until you stop it, so set a limit of your own in CI, such as `timeout-minutes` on GitHub.
-- Shopify's list counts as whole when its files hold JSON. If they hold something else than they should, gate doesn't notice.
+- Shopify's list counts as whole when its files hold JSON. If they hold something else than they should, gate notices only when a check of its own that needs the list is on.
 - A Liquid file saved as UTF-16 looks like plain text, so nothing is found in it.
 - With `%20` or a backslash in a file's name, findings of Shopify's rules name another file.
 - A folder with a name like `x.liquid` or `x.json` counts as a file that can't be read.

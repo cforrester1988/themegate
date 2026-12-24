@@ -1,5 +1,5 @@
-//! Tells whether Shopify's library had its object list: the filters, objects,
-//! tags and schemas that its rules compare a theme with.
+//! Finds the object list that Shopify's library used: the filters, objects, tags
+//! and schemas that its rules compare a theme with.
 //!
 //! The library downloads the list and keeps a copy. Without either it goes on
 //! with an empty list and says so only in its log, so that's what this reads.
@@ -20,8 +20,9 @@ const MANIFEST: &str = "manifest_";
 
 const WITHOUT_LIST: &str = "so Shopify's rules have no result";
 
-/// `log` holds the library's messages from one run.
-pub fn find_problem(log: &[String]) -> Option<Problem> {
+/// The folder with the list, or why there's no list to use. `log` holds the library's
+/// messages from one run.
+pub fn find_list(log: &[String]) -> Result<PathBuf, Problem> {
     let loaded: Vec<PathBuf> = log.iter().filter_map(|line| loaded_file(line)).collect();
     let folder = saved_copy();
     let folder = folder.display();
@@ -32,7 +33,7 @@ pub fn find_problem(log: &[String]) -> Option<Problem> {
     if loaded.is_empty()
         && let Some(reason) = failed_download
     {
-        return Some(Problem::new(
+        return Err(Problem::new(
             ProblemCode::NoObjectList,
             format!(
                 "Shopify's list of filters, objects and tags isn't on this computer and couldn't \
@@ -41,18 +42,27 @@ pub fn find_problem(log: &[String]) -> Option<Problem> {
             ),
         ));
     }
-    if let Some(broken) = find_broken_file(&loaded) {
-        // The library compares only a version number, so it would keep this copy.
-        return Some(Problem::new(
-            ProblemCode::NoObjectList,
-            format!(
-                "Shopify's list of filters, objects and tags is damaged ({broken} can't be \
-                 used), {WITHOUT_LIST}. Remove the folder {folder} and run gate again with a \
-                 network connection"
-            ),
-        ));
-    }
-    None
+    let broken = match (find_broken_file(&loaded), folder_of_objects(&loaded)) {
+        (None, Some(folder)) => return Ok(folder),
+        (Some(broken), _) => broken,
+        (None, None) => "objects.json".to_string(),
+    };
+    // The library compares only a version number, so it would keep this copy.
+    Err(Problem::new(
+        ProblemCode::NoObjectList,
+        format!(
+            "Shopify's list of filters, objects and tags is damaged ({broken} can't be \
+             used), {WITHOUT_LIST}. Remove the folder {folder} and run gate again with a \
+             network connection"
+        ),
+    ))
+}
+
+fn folder_of_objects(loaded: &[PathBuf]) -> Option<PathBuf> {
+    let objects = loaded
+        .iter()
+        .find(|file| file_name(file) == "objects.json")?;
+    Some(objects.parent()?.to_path_buf())
 }
 
 /// The folder where Shopify's tools keep the list, as in `cache_root` in the

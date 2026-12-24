@@ -45,7 +45,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 | `shopifyChecksVerified` | Always `false` for now (FN7) |
 | `customChecksSkipped` | Whether the theme's config loads custom JavaScript checks, which gate doesn't run. `false` too when the run stopped before the config was read. |
 | `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
-| `unchecked` | Per check: `{count, reasons, unreadCode}`. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
+| `unchecked` | Per check: `{checked, count, reasons, unreadCode}`. `checked` is how many places the check could decide and `count` how many it couldn't. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
 | `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only. The last two count findings, not entries, and `staleBaseline` is `null` when it isn't known (FN21) |
 
 - **FN15** Adding a field keeps the version. Removing one, renaming one or changing what it means raises it.

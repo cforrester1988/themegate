@@ -93,6 +93,7 @@ fn finding_json(finding: &Finding) -> Value {
 fn unchecked_json(coverage: &Coverage) -> Value {
     let unread_code: Vec<Value> = coverage.unread_code.iter().map(place_json).collect();
     json!({
+        "checked": coverage.checked,
         "count": coverage.unchecked.values().sum::<usize>(),
         "reasons": coverage.unchecked,
         "unreadCode": unread_code,

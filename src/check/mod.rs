@@ -2,9 +2,12 @@
 //! `gate baseline` accepts what it finds.
 
 mod own_check;
+mod property_reads;
 mod runner;
 mod similar_name;
 mod undefined_setting;
+mod unknown_object_property;
+mod unknown_property;
 mod write_baseline;
 
 use std::path::Path;
@@ -69,8 +72,14 @@ fn check_theme(folder: &Path) -> Result<Report, Problem> {
     // Only now is it known which folder the config's `root` means.
     project::expect_theme(folder, &checked.theme_root)?;
     let reported_files = &checked.files_with_reported_syntax_error;
-    let own = runner::run(&checked.theme_root, &checked.config, reported_files)
-        .map_err(|error| Problem::new(ProblemCode::BadConfig, error))?;
+    let object_list = checked.object_list.as_deref();
+    let own = runner::run(
+        &checked.theme_root,
+        &checked.config,
+        reported_files,
+        object_list,
+    )
+    .map_err(|error| Problem::new(ProblemCode::BadConfig, error))?;
 
     let mut problems = checked.problems;
     for problem in own.problems {

@@ -56,13 +56,14 @@ fn the_documented_examples_are_what_gate_prints() {
         "layout/theme.liquid",
         "{{ content_for_header }}\n{{ content_for_layout }}\n{% assign name = 'size' %}{{ settings[name] }}\n",
     );
-    let clean = theme("doc-0", &[settings, computed]);
-    let mistakes = theme("doc-1", &[settings, WARNING_AND_ERROR]);
+    let one_check = (".theme-check.yml", "UnknownProperty:\n  enabled: false\n");
+    let clean = theme("doc-0", &[one_check, settings, computed]);
+    let mistakes = theme("doc-1", &[one_check, settings, WARNING_AND_ERROR]);
     let broken = (
         "sections/price.liquid",
         "{% schema %}{ \"name\": \"Price\", }}{% endschema %}\n",
     );
-    let unfinished = theme("doc-2", &[broken]);
+    let unfinished = theme("doc-2", &[one_check, broken]);
 
     for (code, run) in [
         (0, gate_check("doc-0", &clean, &JSON)),

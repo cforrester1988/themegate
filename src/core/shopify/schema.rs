@@ -38,8 +38,13 @@ pub enum Schema {
 /// The blocks that a section accepts.
 #[derive(Debug, PartialEq)]
 pub enum SchemaBlocks {
-    /// Only blocks that the section defines itself. These are all their settings.
-    Own(Vec<Setting>),
+    /// Only blocks that the section defines itself.
+    Own {
+        /// Without `@app`, which stands for the blocks of apps.
+        types: Vec<String>,
+        /// Those of all types together.
+        settings: Vec<Setting>,
+    },
     /// Also blocks from the theme's `blocks` folder.
     Shared,
 }
@@ -122,9 +127,13 @@ impl JsonText<'_> {
     /// The blocks a section accepts. Theme blocks use only `settings`.
     fn blocks_of(&self, schema: &ObjectNode) -> Result<SchemaBlocks, String> {
         let Some(blocks) = value_of(schema, "blocks") else {
-            return Ok(SchemaBlocks::Own(Vec::new()));
+            return Ok(SchemaBlocks::Own {
+                types: Vec::new(),
+                settings: Vec::new(),
+            });
         };
         let blocks = blocks.as_array().ok_or("`blocks` isn't a list")?;
+        let mut types = Vec::new();
         let mut settings = Vec::new();
         for block in &blocks.children {
             let block = block
@@ -137,9 +146,12 @@ impl JsonText<'_> {
             if !is_own && block_type != "@app" {
                 return Ok(SchemaBlocks::Shared);
             }
+            if block_type != "@app" {
+                types.push(block_type.clone());
+            }
             settings.extend(self.settings_of(block, Some(block_type))?);
         }
-        Ok(SchemaBlocks::Own(settings))
+        Ok(SchemaBlocks::Own { types, settings })
     }
 
     /// The settings in the `settings` list of a schema, a block or a group.

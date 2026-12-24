@@ -24,7 +24,7 @@ An app declares its metafields and metaobjects in `shopify.app.toml` and reads t
 - [ ] A3 Several files, one missing and one unreadable (R5). Shown by: tests.
 - [ ] A4 A real app (R6): no wrong report on at least one app that isn't ours, public or offered by the user, that declares definitions and has a theme extension. Shown by: every report looked up. If no such app is found, the documentation says the check hasn't been tried on a real one.
 - [ ] A6 The app's own file (R7): a field in it passes, one missing from it is reported, and without the file both are unchecked. Shown by: tests.
-- [ ] A5 Beyond the value (R4): a declared product reference is typed as a product, so `.value.titel` is reported by `UnknownProperty` when that check is on. Shown by: a test.
+- [ ] A5 Beyond the value (R4): a declared product reference is typed as a product, so `.value.titel` is reported by `UnknownObjectProperty` when that check is on. Shown by: a test.
 
 ## Out of scope
 - Finding definitions the app creates through the Admin API while it runs. An app that does this writes them to a file, as [definition-sources](definition-sources.done.md) says (its R4), and that file is read here too.
