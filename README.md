@@ -2,7 +2,7 @@
 
 A command-line toolkit for people who build Shopify themes and apps. It runs Shopify's own theme checks quickly and adds [checks they miss](docs/checks.md), such as a setting that the Liquid reads but no schema defines.
 
-Early days, with three commands so far. `gate check` in a theme's folder reports what `shopify theme check` does, and more, also [as JSON or as annotations on GitHub](docs/output.md). In an app's folder it checks the [theme app extensions](docs/output.md#an-app). `gate baseline` [accepts the findings an older theme has today](docs/baseline.md), so only new ones are shown. `gate definitions` collects a store's [metafield and metaobject definitions](docs/definitions.md) in one file for later checks. The [roadmap](.agents/plans/roadmap.md) says what comes next.
+Early days, with four commands so far. `gate check` in a theme's folder reports what `shopify theme check` does, and more, also [as JSON or as annotations on GitHub](docs/output.md). In an app's folder it checks the [theme app extensions](docs/output.md#an-app). `gate render` renders the sections of a theme's pages with an invented shop and [finds what prints an error](docs/output.md#a-render). `gate baseline` [accepts the findings an older theme has today](docs/baseline.md), so only new ones are shown. `gate definitions` collects a store's [metafield and metaobject definitions](docs/definitions.md) in one file for later checks. The [roadmap](.agents/plans/roadmap.md) says what comes next.
 
 To build it, install [rustup](https://rustup.rs) and run `cargo build`. To check a change, also install [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and run `python3 scripts/check.py`.
 

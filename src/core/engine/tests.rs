@@ -1,13 +1,16 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::run::Ending;
 use super::store::Store;
 use super::theme_files::Assets;
 use super::translations::Translations;
-use super::{Engine, LiquidError, RUBY_FILES, Render, Rendered, Shared, installed_folder};
+use super::{
+    Engine, ErrorKind, LiquidError, RUBY_FILES, Render, Rendered, Shared, installed_folder,
+};
 use crate::core::error::Error;
 
 /// The engine that scripts/liquid_engine.py prepared.
@@ -25,6 +28,8 @@ pub fn files(files: &[(&str, &str)]) -> Shared {
         assets: Assets::new(),
         translations: Translations::default(),
         data: Store::empty(),
+        settings: Map::new(),
+        theme_blocks: BTreeMap::new(),
         shopify_filters: Vec::new(),
         shopify_tags: Vec::new(),
     }
@@ -34,7 +39,8 @@ pub fn files(files: &[(&str, &str)]) -> Shared {
 pub fn strict(name: &str, variables: Value) -> Render {
     Render {
         name: name.to_string(),
-        globals: serde_json::Map::new(),
+        section: None,
+        globals: Map::new(),
         variables: variables.as_object().unwrap().clone(),
         strict_names: true,
     }
@@ -50,10 +56,23 @@ fn render(theme: &[(&str, &str)], name: &str, variables: Value) -> Rendered {
 }
 
 pub fn error(name: &str, line: usize, message: &str) -> LiquidError {
+    let kind = match message {
+        _ if message.starts_with("undefined variable") => ErrorKind::Variable,
+        _ => ErrorKind::Liquid,
+    };
     LiquidError {
+        kind,
         name: name.to_string(),
         line: Some(line),
         message: message.to_string(),
+    }
+}
+
+/// A property that `owner` doesn't have.
+pub fn missing_property(name: &str, line: usize, property: &str, owner: &str) -> LiquidError {
+    LiquidError {
+        kind: ErrorKind::Property(owner.to_string()),
+        ..error(name, line, &format!("undefined property {property}"))
     }
 }
 
@@ -138,7 +157,7 @@ fn a_misspelled_name_in_a_nested_snippet_is_an_error() {
     assert_eq!(
         rendered.errors,
         [
-            error("snippets/inner", 2, "undefined property titel"),
+            missing_property("snippets/inner", 2, "titel", "this value"),
             error("snippets/inner", 3, "undefined variable levle"),
         ]
     );
@@ -187,21 +206,22 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
     );
     let checked = render_all(&theme, std::slice::from_ref(&question)).remove(0);
     let checked = checked.unwrap();
+    let missing = |line, property, owner| missing_property("sections/a", line, property, owner);
+    let undefined = |line| error("sections/a", line, "undefined variable levle");
     let expected = [
-        (1, "undefined property frist"),
-        (2, "undefined property indx"),
-        (3, "undefined property siez"),
-        (4, "undefined property amount"),
-        (5, "undefined property shpo"),
-        (6, "undefined property titel"),
-        (8, "undefined property titel"),
-        (11, "undefined property lsat"),
-        (12, "undefined variable levle"),
-        (13, "undefined property nope"),
-        (14, "undefined variable levle"),
-        (15, "undefined property rde"),
+        missing(1, "frist", "a list"),
+        missing(2, "indx", "the object `forloop`"),
+        missing(3, "siez", "a text"),
+        missing(4, "amount", "a number"),
+        missing(5, "shpo", "this value"),
+        missing(6, "titel", "this value"),
+        missing(8, "titel", "a list"),
+        missing(11, "lsat", "a list"),
+        undefined(12),
+        missing(13, "nope", "a text"),
+        undefined(14),
+        missing(15, "rde", "a number"),
     ];
-    let expected = expected.map(|(line, message)| error("sections/a", line, message));
     assert_eq!(checked.errors, expected);
 
     // The names are only reported. What's printed stays the same.
@@ -427,6 +447,7 @@ fn a_file_that_is_not_there_is_not_empty() {
     let rendered = render(&[], "sections/a", json!({}));
     let message = "Could not find asset sections/a.liquid";
     let expected = LiquidError {
+        kind: ErrorKind::Liquid,
         name: "sections/a".to_string(),
         line: None,
         message: message.to_string(),

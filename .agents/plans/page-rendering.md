@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: ready, starts when rendering-base (24) is done
+Status: steps 1 and 2 in `main` since 2026-12-24; steps 3 and 4 follow on `feature/whole-pages`
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
@@ -72,10 +72,62 @@ The private theme is read by path and never changed. Its results stay in the loc
 If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before [theme-tests](theme-tests.md) starts.
 
 ## Progress
-Not started.
+Steps 1 and 2 are built: `gate render` renders every section of the JSON templates. Shopify still has no local renderer of its own.
+
+- A1, the part for JSON templates: `src/core/page/tests.rs`. Section groups, Liquid templates, forms and pagination are step 3.
+- A2, A10, and the app block and `content_for_header` of A5: `tests/render.rs`. A market's own section group is step 3.
+- A6, so far: no findings and no warnings on Horizon, Dawn and the private theme.
+
+| Theme | Sections | Templates | Output tags with a known value | Undecided conditions and loops |
+| --- | --- | --- | --- | --- |
+| Horizon | 19 | 12 | 3016 of 3304, 91% | 87 |
+| Dawn | 18 | 12 | 1543 of 1674, 92% | 53 |
+| The private theme | 52 | 23 | 14323 of 15335, 93% | 226 |
+
+  Following names that were set behind an undecided condition adds 16, 2 and 56 of those. No error on the three themes is held back by one.
+
+- A8, for JSON templates only: the private theme took 8.5 seconds on a quiet machine with an earlier state of the branch. The final state was only timed beside other builds: 9 to 13 seconds at best, 45 at worst. Horizon takes about 4 and Dawn 3. The slowest section alone takes 1.4 seconds with the engine's start. The 10 seconds leave no room for step 3, which adds layouts, section groups and unused sections. Sections are rendered one after the other on one core, so sharing them out over several engines is the first thing to try, before P5.
+
+- `gate check` prints the same as before on Horizon and Dawn, as text and as JSON, in the same time.
+- Most of what's unknown is the tags `form` and `paginate`, which step 3 builds, `line_item.index`, and the filter `applicable_disclosures`.
+
+Where Shopify's documentation is silent, the value is unknown:
+- A setting whose saved value is of the wrong kind, a `select` with a value that isn't one of its options, and a saved setting that the schema doesn't have.
+- A text setting without a value is an `empty` object by the documentation, so whether it equals `''` is unknown. Everything else about it is like an empty text.
+- A setting saved as `null`, and a color scheme in a theme that has none.
+- `section.blocks` beside static blocks, because no page says whether those are among them.
+- A resource setting with nothing chosen is `blank`, prints nothing and is an empty loop. As a condition on its own it's listed as undecided and counts as missing.
+- Liquid in a setting beyond a plain path, Liquid in the theme's own settings, chosen videos and metaobjects, and `settings`, `section.settings`, `closest` and a color palette by themselves.
+- Fonts with more than one word in their family name and whether a font is the system's, the alpha of a color with eight digits, the hue of a gray.
+- A section's `index` behind a hidden one, `page_title`, `page_description` and `canonical_url` outside of the home page, `customer` and `order`.
+
+Decided by the user on 2026-12-24: `image_url` without a size gives the address of the whole picture. Shopify's page says that a size is required, but Dawn and Horizon leave it out for `og:image` on every page, and they work.
+
+Calls made by the implementer:
+- What no value can change is reported behind an undecided condition too: a misspelled filter, and a file that is missing or can't be parsed.
+- A failure of Ruby itself in a tag that read an unknown value counts as unknown, like any other error there. Everywhere else it's a problem of the run.
+- `SilentLiquidError` is a check of its own, so a theme can turn it off or make it an error alone.
+- The language comes from the name of the default locale file. Of that language only the code is known, so its name is unknown.
+- Objects of another kind of page, such as `product` in a cart, are nothing.
+- Search results have an `object_type`, as documented, although Shopify's list doesn't name it.
+- IDs are made of the names in the template, `template--1__main`, so that two runs give the same. A static block in a loop has the same ID on each turn.
+- What was unknown stands in `unchecked` under `LiquidError`, like a check's own gaps.
+- A schema that can't be read makes the run unfinished, also when no template uses the file.
+- A block file that isn't there, custom CSS and a template's changes for one market are left out and counted by name.
+- `{% render block %}` is built for app blocks, because Dawn uses it.
+
+Known limits, for `feature/whole-pages`:
+- `wrapper` and `layout` of a JSON template aren't read yet.
+- `gate render` takes a theme's folder only, no files (R2), and its help says so.
+- `section.blocks` counts as known when a static block is only in the Liquid and not saved in the template.
+- A name that was set behind an undecided condition is followed in conditions of the same file and through `{% assign b = a %}`, not into loops, snippets or other values.
+- An error in a `capture` counts as printed when an output has its exact text. After `escape` or `upcase` it stays a warning.
+- `standard_event_data` in Horizon's predictive search gets an article and a page on the search template. That only matters once sections are rendered that no template uses.
+- A `{% if block %}` in a snippet is unknown when the section has blocks.
+- The engine gives a line and no column, so a finding marks the whole line.
 
 ## Review
-Not reviewed.
+Steps 1 and 2: reviewed twice from the code and tried by hand, with 502 values, 83 planted mistakes and 73 correct snippets on 11 kinds of pages. The findings are fixed or listed above. Steps 3 and 4 get their own review.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md): the counts, how well each part is documented, and the 92 defects by kind.

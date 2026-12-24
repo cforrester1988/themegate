@@ -190,6 +190,7 @@ impl OwnResults {
                             severity: settings.severity.unwrap_or(check.severity),
                             message,
                             hint,
+                            seen_in: Vec::new(),
                             place,
                             hides_others: false,
                             ambiguous: false,

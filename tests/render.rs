@@ -1,0 +1,406 @@
+//! Runs `gate render` on small themes: what it reports, how it ends, and what it admits
+//! not to know.
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::{Value, json};
+
+use common::small_themes::theme;
+use common::{CheckRun, command_for, gate_check, run};
+
+fn gate_render(name: &str, theme: &Path, options: &[&str]) -> CheckRun {
+    run(command_for(name, &["render"], theme).args(options))
+}
+
+fn json_of(run: &CheckRun) -> Value {
+    serde_json::from_str(&run.stdout).unwrap()
+}
+
+/// A template with one section, `sections/a.liquid`, and these settings.
+fn template(settings: &str) -> String {
+    format!(
+        r#"{{
+  "sections": {{
+    "main": {{
+      "type": "a",
+      "settings": {settings}
+    }}
+  }},
+  "order": ["main"]
+}}"#
+    )
+}
+
+#[test]
+fn planted_mistakes_are_found_with_their_file_line_and_page() {
+    let section = "{% assign size = 'large' %}\n\
+        {% assign key = 'sizes.' | append: size %}<p>{{ key | t }}</p>\n\
+        {% render 'price', number: section.settings.number %}\n\
+        {{ section.settings.code }}\n\
+        {% schema %}{ \"name\": \"A\", \"settings\": [\n\
+          { \"type\": \"number\", \"id\": \"number\", \"label\": \"Number\" },\n\
+          { \"type\": \"liquid\", \"id\": \"code\", \"label\": \"Code\" }] }{% endschema %}\n";
+    let price = "{% assign picture = number %}\n\
+        {{ picture | image_url: width: 100 }}\n{{ 10 | divided_by: number }}\n";
+    let index = template("{ \"number\": 0,\n \"code\": \"{{ 'a' | t }\" }");
+    let product = template(r#"{ "number": 0 }"#);
+    let files = [
+        ("sections/a.liquid", section),
+        ("snippets/price.liquid", price),
+        (
+            "locales/en.default.json",
+            r#"{ "sizes": { "small": "Small" } }"#,
+        ),
+        ("templates/index.json", index.as_str()),
+        ("templates/product.json", product.as_str()),
+    ];
+    let theme = theme("planted-mistakes", &files);
+
+    let run = gate_render("planted-mistakes", &theme, &["--format", "json"]);
+
+    let both = [
+        "templates/index.json (main)",
+        "templates/product.json (main)",
+    ];
+    let finding = |finding: &Value| {
+        let field = |name: &str| finding[name].clone();
+        let line = finding["start"]["line"].clone();
+        (
+            field("check"),
+            field("path"),
+            line,
+            field("message"),
+            field("seenIn"),
+        )
+    };
+    let report = json_of(&run);
+    let found: Vec<_> = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(finding)
+        .collect();
+    let expected = [
+        (
+            "MissingTranslation",
+            "sections/a.liquid",
+            2,
+            "The theme has no translation `sizes.large` in `en`.",
+            &both[..],
+        ),
+        (
+            "LiquidError",
+            "snippets/price.liquid",
+            2,
+            "Liquid error: image_url needs an image, not integer",
+            &both[..],
+        ),
+        (
+            "LiquidError",
+            "snippets/price.liquid",
+            3,
+            "Liquid error: divided by 0",
+            &both[..],
+        ),
+        (
+            "LiquidError",
+            "templates/index.json",
+            6,
+            "Liquid error: Variable '{{ 'a' | t }' was not properly terminated with regexp: /\\}\\}/",
+            &both[..1],
+        ),
+    ];
+    let expected = expected.map(|(check, path, line, message, seen_in)| {
+        (
+            json!(check),
+            json!(path),
+            json!(line),
+            json!(message),
+            json!(seen_in),
+        )
+    });
+    assert_eq!(found, expected);
+    assert_eq!(run.code, Some(1));
+
+    let check = gate_check("planted-mistakes", &theme, &["--format", "json"]);
+    let findings = json_of(&check)["findings"].clone();
+    let in_liquid = findings.as_array().unwrap().iter();
+    let in_liquid: Vec<_> = in_liquid
+        .filter(|one| one["path"] != "templates/index.json")
+        .collect();
+    assert!(in_liquid.is_empty(), "{in_liquid:?}");
+
+    let text = gate_render("planted-mistakes", &theme, &[]).stdout;
+    let expected = "snippets/price.liquid:3:1: error[LiquidError]: Liquid error: divided by 0";
+    assert!(text.contains(expected), "{text}");
+    assert!(
+        text.contains("note: seen in templates/index.json (main), templates/product.json (main)")
+    );
+}
+
+#[test]
+fn unknown_parts_are_named_and_the_rest_renders() {
+    let section = "{{ content_for_header }}{{ 1 | divided_by: 0 }}\n\
+        {% for block in section.blocks %}{% render block %}{% endfor %}\n\
+        {% if content_for_header %}{% endif %}\n\
+        {% schema %}{ \"name\": \"A\", \"blocks\": [{ \"type\": \"@app\" }], \
+        \"settings\": [{ \"type\": \"page\", \"id\": \"page\", \"label\": \"Page\" }] }{% endschema %}";
+    let index = r#"{ "sections": {
+        "main": { "type": "a", "settings": { "page": "our-story" }, "custom_css": ["p { color: red }"],
+          "blocks": { "stars": { "type": "shopify://apps/reviews/blocks/stars/0190-ab" } },
+          "block_order": ["stars"] },
+        "apps": { "type": "apps" } },
+      "order": ["main", "apps"] }"#;
+    let files = [
+        ("sections/a.liquid", section),
+        ("templates/index.json", index),
+        ("templates/index.context.canada.json", "{}"),
+    ];
+    let theme = theme("unknown-parts", &files);
+
+    let run = gate_render("unknown-parts", &theme, &["--format", "json"]);
+
+    let report = json_of(&run);
+    let expected = json!({
+        "templates": 1,
+        "sections": 1,
+        "outputs": 2,
+        "knownOutputs": 1,
+        "undecided": 1,
+        "standIns": 1,
+        "leftOut": {
+            "Shopify's own section apps": 1,
+            "a template's changes for one market": 1,
+            "custom CSS from the theme editor": 1,
+        },
+    });
+    assert_eq!(report["rendered"], expected);
+    let expected =
+        json!({ "content_for_header isn't in the data": 2, "the app block reviews/stars": 1 });
+    assert_eq!(report["unchecked"]["LiquidError"]["reasons"], expected);
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+
+    let text = gate_render("unknown-parts", &theme, &[]).stdout;
+    for line in [
+        "Rendered 1 section of 1 template: 1 error, 0 warnings, 0 infos",
+        "Known values: 1 of 2 outputs (50%)",
+        "     1  the app block reviews/stars",
+        "Left out: Shopify's own section apps (1)",
+    ] {
+        assert!(text.lines().any(|one| one == line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn the_exit_code_says_how_the_run_ended() {
+    let silent = "{% assign a = 1 | divided_by: 0 %}";
+    let endless =
+        "{% for a in (1..99999999) %}{% for b in (1..99999999) %}{% endfor %}{% endfor %}";
+    let good = template("{}");
+    let missing = r#"{ "sections": { "main": { "type": "gone" }, "a": { "type": "a" } },
+        "order": ["main", "a"] }"#;
+    let cases = [
+        ("clean", "{{ 'a' }}", good.as_str(), 0, None),
+        ("error", "{{ 1 | divided_by: 0 }}", &good, 1, None),
+        ("silent-error", silent, &good, 0, None),
+        ("unknown-filter", "{{ 1 | payment_terms }}", &good, 0, None),
+        ("endless", endless, &good, 2, Some("render-stopped")),
+        (
+            "unreadable",
+            "a",
+            "{ \"sections\": ",
+            2,
+            Some("broken-template"),
+        ),
+        ("missing-section", "a", missing, 2, Some("broken-template")),
+        (
+            "order",
+            "a",
+            r#"{ "sections": {}, "order": "main" }"#,
+            2,
+            Some("broken-template"),
+        ),
+        (
+            "sections-list",
+            "a",
+            r#"{ "sections": [], "order": [] }"#,
+            2,
+            Some("broken-template"),
+        ),
+        // Bytes that aren't text beside a letter stop Ruby itself.
+        (
+            "fault",
+            "{{ '/w==' | base64_decode | append: 'é' }}",
+            &good,
+            2,
+            Some("crashed"),
+        ),
+        (
+            "broken-schema",
+            "a{% schema %}{ 1 }{% endschema %}",
+            &good,
+            2,
+            Some("unreadable-schema"),
+        ),
+    ];
+    for (name, section, template, code, problem) in cases {
+        let name = format!("render-{name}");
+        let files = [
+            ("sections/a.liquid", section),
+            ("templates/index.json", template),
+            ("templates/page.json", &good),
+        ];
+        let theme = theme(&name, &files);
+        let run = gate_render(&name, &theme, &["--format", "json"]);
+        assert_eq!(run.code, Some(code), "{name}: {}", run.stderr);
+        let report = json_of(&run);
+        let problems = report["problems"].as_array().unwrap();
+        // The section is on two templates, and a file is named only once.
+        assert_eq!(
+            problems.len(),
+            usize::from(problem.is_some()),
+            "{name}: {problems:?}"
+        );
+        let code = problems
+            .first()
+            .map(|problem| problem["code"].as_str().unwrap());
+        assert_eq!(code, problem, "{name}: {problems:?}");
+        assert_eq!(report["finished"], json!(problem.is_none()), "{name}");
+    }
+}
+
+#[test]
+fn a_theme_can_turn_checks_on_and_off() {
+    let section = "{{ product.titel }}{{ section.widht }}{{ 'gone' | t }}\n\
+        {% # theme-check-disable LiquidError %}\n{{ 1 | divided_by: 0 }}";
+    let product = template("{}");
+    let mut files = vec![
+        ("locales/en.default.json", r#"{ "here": "Here" }"#),
+        ("sections/a.liquid", section),
+        ("templates/product.json", product.as_str()),
+    ];
+    let checks = |theme: &Path| {
+        let run = gate_render("render-config", theme, &["--format", "json"]);
+        let findings = json_of(&run)["findings"].clone();
+        let findings = findings.as_array().unwrap().iter();
+        findings
+            .map(|one| format!("{} {}", one["severity"], one["message"]).replace('"', ""))
+            .collect::<Vec<_>>()
+    };
+    let missing = "error The theme has no translation `gone` in `en`.";
+    assert_eq!(checks(&theme("render-config", &files)), [missing]);
+
+    let config = "UnknownProperty:\n  enabled: true\nUnknownObjectProperty:\n  enabled: true\n\
+                  MissingTranslation:\n  severity: info\n";
+    files.push((".theme-check.yml", config));
+    assert_eq!(
+        checks(&theme("render-config", &files)),
+        [
+            missing.replace("error", "info").as_str(),
+            "warning The property `titel` doesn't exist on the object `product`.",
+            "warning The property `widht` doesn't exist on the object `section`.",
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_named() {
+    let good = template("{}");
+    let files = [
+        ("sections/a.liquid", "a"),
+        ("templates/index.json", good.as_str()),
+        ("locales/en.default.json", "{ 1 }"),
+    ];
+    let theme = theme("render-bad-locale", &files);
+    let run = gate_render("render-bad-locale", &theme, &["--format", "json"]);
+    assert_eq!(run.code, Some(2));
+    assert_eq!(
+        json_of(&run)["problems"][0]["path"],
+        "locales/en.default.json"
+    );
+}
+
+#[test]
+fn warnings_fail_a_run_only_when_asked_and_github_shows_the_page() {
+    let index = template("{}");
+    let files = [
+        ("sections/a.liquid", "{% assign a = 1 | divided_by: 0 %}"),
+        ("templates/index.json", index.as_str()),
+    ];
+    let theme = theme("render-fail-level", &files);
+    let run = gate_render(
+        "render-fail-level",
+        &theme,
+        &["--fail-level", "warning", "--format", "github"],
+    );
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+    let message = "Shopify shows no message here, so `a` stays what it was before.";
+    assert!(run.stdout.contains(message), "{}", run.stdout);
+    assert!(
+        run.stdout.contains("templates/index.json (main)"),
+        "{}",
+        run.stdout
+    );
+}
+
+/// gate looks for the engine beside itself, and here a folder without its files is there.
+#[test]
+fn a_missing_engine_is_said() {
+    let index = template("{}");
+    let files = [
+        ("sections/a.liquid", "a"),
+        ("templates/index.json", index.as_str()),
+    ];
+    let theme = theme("render-no-engine", &files);
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gate-without-engine");
+    fs::create_dir_all(folder.join("liquid-engine")).unwrap();
+    let program = folder.join("gate");
+    let _ = fs::remove_file(&program);
+    fs::copy(env!("CARGO_BIN_EXE_gate"), &program).unwrap();
+    let usual = command_for("render-no-engine", &["render"], &theme);
+    let environment = usual.get_envs().map(|(name, value)| (name, value.unwrap()));
+
+    let mut command = Command::new(&program);
+    command
+        .args(usual.get_args())
+        .args(["--format", "json"])
+        .envs(environment);
+    let run = run(&mut command);
+    assert_eq!(run.code, Some(2));
+    assert_eq!(json_of(&run)["problems"][0]["code"], "no-engine");
+}
+
+#[test]
+fn the_documented_example_is_what_gate_prints() {
+    let section = "{% assign share = 100 | divided_by: section.settings.columns %}\n\
+        <p>{{ 100 | divided_by: section.settings.columns }}</p>\n\
+        {% if canonical_url contains '/products/' %}\n  \
+        {{ 100 | divided_by: product.price }}\n\
+        {% endif %}\n\
+        {% schema %}\n\
+        { \"name\": \"Grid\", \"settings\": [{ \"type\": \"number\", \"id\": \"columns\", \"label\": \"Columns\" }] }\n\
+        {% endschema %}\n";
+    let page = r#"{ "sections": { "main": { "type": "grid", "settings": { "columns": 0 } } }, "order": ["main"] }"#;
+    let files = [
+        ("sections/grid.liquid", section),
+        ("templates/collection.json", page),
+        ("templates/page.json", page),
+    ];
+    let run = gate_render("doc-render", &theme("doc-render", &files), &[]);
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/output.md");
+    let text = fs::read_to_string(file).unwrap();
+    let (_, section) = text.split_once("\n## A render\n").unwrap();
+    let (_, example) = section.split_once("```text\n").unwrap();
+    let example = example.split_once("```").unwrap().0;
+    assert!(
+        run.stdout == example,
+        "Replace the example under \"A render\" in docs/output.md with this:\n{}",
+        run.stdout
+    );
+}

@@ -52,9 +52,9 @@ fn a_themes_folder_gives_its_texts_and_assets() {
         schema.replace("}\n{%", "\n{%"),
     )
     .unwrap();
-    let message = read().err().unwrap().to_string();
+    let message = read().err().unwrap().message;
     assert!(
-        message.starts_with("sections/slides.liquid:4: "),
+        message.starts_with("sections/slides.liquid can't be read") && message.contains("line 4: "),
         "{message}"
     );
 }
@@ -148,6 +148,7 @@ fn questions(shared: &Shared, settings: &Value) -> Vec<Render> {
         .filter(|(path, _)| path.starts_with("snippets/"));
     snippets
         .map(|(path, text)| Render {
+            section: None,
             name: path.trim_end_matches(".liquid").to_string(),
             globals: Map::from_iter([("settings".to_string(), settings.clone())]),
             variables: arguments(shared, text),

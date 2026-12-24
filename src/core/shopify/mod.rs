@@ -10,13 +10,6 @@ pub mod docset;
 mod effects;
 pub mod expressions;
 mod ignored_files;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the store's data needs it, and gate render will be the first to use that"
-    )
-)]
 pub mod json_text;
 pub mod liquid_file;
 mod object_list;
@@ -25,6 +18,7 @@ pub mod schema;
 pub mod silencing;
 pub mod source_text;
 pub mod steps;
+pub mod theme_setup;
 pub mod type_names;
 mod unread_files;
 pub mod used_sections;
@@ -177,6 +171,7 @@ fn to_finding(offense: &Offense, source: &Rc<str>, theme_root: &Path) -> Finding
         },
         message: offense.message.clone(),
         hint: None,
+        seen_in: Vec::new(),
         place: Place {
             path: relative_path(&offense.uri, theme_root),
             start: to_position(offense.start),

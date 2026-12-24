@@ -6,7 +6,7 @@ What `gate render` and tests in Vitest (D40) share: what gets rendered, with whi
 
 - **RN1 A first pass.** A local render can show that something is broken, never that it's right. The summary says so in one line, and Shopify's own preview keeps the last word.
 - **RN2 No silent imitation.** A filter, tag or object that isn't built as Shopify documents it gives an unknown value. Nothing is approximated, and nothing is passed through unchanged.
-- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present and a loop over it runs once, so that the code behind it still runs. An error in a tag that read one isn't reported, but counted. A name assigned behind such a condition or in such a loop stays known, so the render lists each condition and loop that an unknown value decided. `gate render` counts unknown values; a test fails on one unless it accepts it by its exact cause (D41).
+- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present and a loop over it runs once, so that the code behind it still runs. The exception is a resource setting with nothing chosen: whether that is `nil` isn't documented, and as a condition it counts as absent, because the code behind it would find no object. An error in a tag that read an unknown value isn't reported, but counted. The render lists each condition and loop that an unknown value decided. What runs behind one is a guess, so an error or a missing translation there is counted as well and not reported, unless no value could change it: a misspelled filter, and a file that is missing or can't be parsed. A name assigned behind such a condition, in any of its branches, prints its value, but a condition that reads it in the same file is undecided too. `gate render` counts unknown values; a test fails on one unless it accepts it by its exact cause (D41).
 - **RN4 The share is printed.** Every run says how many of the output tags it ran had a known value, and lists what caused the rest, most frequent first. It also says how many conditions and loops an unknown value decided, because the page isn't complete with those either, even when every value is known.
 - **RN5 One failure stays small.** An error in one tag is reported, and the rest of the section still renders, as it does on Shopify.
 
@@ -25,7 +25,7 @@ What `gate render` and tests in Vitest (D40) share: what gets rendered, with whi
 | JSON templates, section groups, `disabled`, `wrapper` | exact | rendered |
 | Wrapper around sections and blocks | element and class exact, IDs only by example | rendered, with steady IDs |
 | Theme blocks, nested and static, and values passed to them | rules | rendered |
-| `closest` | rules | rendered |
+| `closest` | rules, with their order | rendered |
 | Settings without a value | rules for each type | rendered |
 | Settings that hold Liquid or a dynamic source | rules | rendered; a metafield turned into rich text is unknown |
 | Presets | rules | used only for sections that no template places |
@@ -43,6 +43,7 @@ What `gate render` and tests in Vitest (D40) share: what gets rendered, with whi
 | Finding | Severity | Risk of a wrong report | Does `gate check` see it? | Plan |
 | --- | --- | --- | --- | --- |
 | `LiquidError`: an error Shopify would print into the page | error | low: only if our data or our filter is wrong, and both can be fixed here | syntax errors only | page-rendering |
+| `SilentLiquidError`: an error that Shopify doesn't show, in a tag that prints nothing or inside a `capture` that isn't printed. The open gem decides which (`blank_tag` in its block_body.rb), and users' reports fit it | warning | low, as above. Not for `image_url` of nothing in an `assign`, which themes do on purpose | no | page-rendering |
 | `MissingTranslation` | error | very low: a key is there or it isn't | yes for a key written out, no for one put together from variables | page-rendering |
 | `UnknownProperty` on a section, block, text, number or list | as in checks.md | probably low: 10 right, 0 wrong and 4 doubtful on 100 themes, too few to be sure | only where the type can be followed, 37% of its reads on those themes | page-rendering, only when the theme's config turns it on (D37) |
 | `UnknownObjectProperty` on any other object | as in checks.md | high: Shopify's list has gaps | only where the type can be followed | page-rendering, only when the theme's config turns it on |

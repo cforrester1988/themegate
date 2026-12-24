@@ -17,6 +17,11 @@ class Unknown
     end
   end
 
+  # The same for something that a loop goes through.
+  def self.of_list(value)
+    of(value) unless value.is_a?(PartlyKnown) && value.known_in_loop?
+  end
+
   # The same, or the first one inside a list.
   def self.in(value)
     case value

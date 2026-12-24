@@ -21,6 +21,7 @@ module JsonFilters
   def plain_value(value)
     case value
     when nil, true, false, Integer, Float, Unknown then value
+    when EmptyText then unknown("a text setting without a value as JSON")
     when String then plain_text(value)
     when Array then value.map { |item| plain_value(item) }
     when Hash then value.transform_values { |item| plain_value(item) }

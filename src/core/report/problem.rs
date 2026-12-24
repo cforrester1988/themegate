@@ -16,8 +16,14 @@ pub enum ProblemCode {
     Crashed,
     /// Shopify's list of filters, objects and tags is missing or damaged.
     NoObjectList,
+    /// The Liquid engine that comes with gate is missing or can't be used.
+    NoEngine,
     UnreadableFile,
     UnreadableSchema,
+    /// A template that can't work on Shopify, such as one with a section that isn't there.
+    BrokenTemplate,
+    /// A part of the theme that was stopped while it was rendered.
+    RenderStopped,
 }
 
 #[derive(Clone, Debug, PartialEq)]

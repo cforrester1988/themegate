@@ -48,6 +48,9 @@ fn format_finding(finding: &Finding, theme_root: &Path) -> String {
     if let Some(hint) = &finding.hint {
         message.push_str(&format!("\n{hint}"));
     }
+    if !finding.seen_in.is_empty() {
+        message.push_str(&format!("\nSeen in {}", finding.seen_in.join(", ")));
+    }
     if finding.ambiguous {
         message.push_str(&format!("\n{AMBIGUOUS}"));
     }
@@ -104,6 +107,7 @@ mod tests {
             severity: Severity::Info,
             message: "50% off: a, b\r\n::error::no".to_string(),
             hint: Some("Did you mean `c`?".to_string()),
+            seen_in: Vec::new(),
             place: Place {
                 path: "snippets/a, 5%: b.liquid".to_string(),
                 start: to_position(start),

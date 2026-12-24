@@ -26,27 +26,45 @@ module UnknownInConditions
 
   # Works out one part, such as `a == b`, or `a` without an operator.
   def interpret_condition(left, right, operator, context)
+    has_guess = context.guessed?(left) || context.guessed?(right)
     left = context.evaluate(left)
     right = context.evaluate(right)
     answer = answer_for_unknown(left, right, operator, context)
+    is_assumed = has_guess || !answer.nil?
     # The gem evaluates both again. That is harmless, because a value gives itself.
-    return super(left, right, operator, context) if answer.nil?
-
-    context.assumed_answers << (answer ? true : false)
+    answer = super(left, right, operator, context) if answer.nil?
+    context.assumed_answers << (answer ? true : false) if is_assumed
     answer
   end
 
   # nil when neither side is unknown, and the gem can answer.
   def answer_for_unknown(left, right, operator, context)
+    # `{% if section.settings.product %}` asks the same as `section.settings.product != nil`.
+    return answer_for_nothing_chosen(left, nil, "!=") if left.is_a?(NothingChosen) && operator.nil?
     return (left if left.is_a?(Unknown)) if operator.nil?
     return answer_for_absent(right, left, operator) if ABSENT.include?(left)
     return answer_for_absent(left, right, operator) if ABSENT.include?(right)
+    return answer_for_empty_text(operator, context) if empty_text_and_quotes?(left, right)
     # `list contains 'a'` is known as soon as one of the known items is an `a`.
     return if operator == "contains" && left.is_a?(Array) && left.include?(right)
 
     return if known_comparison?(left, operator, right) || known_comparison?(right, operator, left)
 
     Unknown.in([left, right]) || context.unknown_comparison(left, right)
+  end
+
+  # `section.settings.title == ''`, when nothing has been entered (EmptyText in
+  # setting_values.rb). Two such settings are the same.
+  def empty_text_and_quotes?(left, right)
+    left == "" && right == "" && left.is_a?(EmptyText) != right.is_a?(EmptyText)
+  end
+
+  # It's taken for equal, because the text is empty either way.
+  def answer_for_empty_text(operator, context)
+    return unless ["==", "!=", "<>"].include?(operator)
+
+    context.unknown("whether a text setting without a value equals ''")
+    operator == "=="
   end
 
   def known_comparison?(value, operator, other)
@@ -57,11 +75,22 @@ module UnknownInConditions
   # that's there.
   def answer_for_absent(value, absent, operator)
     return ["!=", "<>"].include?(operator) if value.is_a?(Unknown)
+    return answer_for_nothing_chosen(value, absent, operator) if value.is_a?(NothingChosen)
 
     # `cart == empty`, when the data doesn't say whether the cart is empty. For `cart == nil`
     # that doesn't matter.
     is_empty = value.empty? if value.is_a?(ThemeObject) && !absent.nil?
     is_empty if is_empty.is_a?(Unknown)
+  end
+
+  # A setting where nothing is chosen is `blank`. Whether it's `nil` too, and so skips the
+  # code in `{% if section.settings.product %}`, isn't documented. It's taken for `nil`, unlike
+  # other unknown values: the code would find no product, and its errors would be wrong.
+  def answer_for_nothing_chosen(value, absent, operator)
+    return unless absent.nil?
+
+    value.to_unknown
+    !["!=", "<>"].include?(operator)
   end
 end
 Liquid::Condition.prepend(UnknownInConditions)
@@ -97,7 +126,7 @@ Liquid::Case.prepend(UnknownInCases)
 # conditions_and_loops_that_an_unknown_value_decides_are_listed
 module UnknownInLoops
   def render_to_output_buffer(context, output)
-    list = Unknown.of(context.evaluate(collection_name))
+    list = Unknown.of_list(context.evaluate(collection_name))
     # An unknown `limit` or `offset` fails in the gem. That it was unknown has to be noted
     # before, or the theme gets the blame.
     [limit, from].each { |value| Unknown.of(context.evaluate(value)) }
@@ -121,7 +150,7 @@ Liquid::For.prepend(UnknownInLoops)
 # The same for tags/table_row.rb.
 module UnknownInTableRows
   def render_to_output_buffer(context, output)
-    list = Unknown.of(context.evaluate(collection_name))
+    list = Unknown.of_list(context.evaluate(collection_name))
     # As in the loops above, and for `cols`.
     attributes.each_value { |value| Unknown.of(context.evaluate(value)) }
     return super if list.nil?
@@ -144,7 +173,7 @@ module UnknownInSnippetLoops
   def render_to_output_buffer(context, output)
     # `include` also goes through a list that is given as `with list`.
     may_loop = variable_name_expr && (for_loop? || is_a?(Liquid::Include))
-    context.note_undecided if may_loop && Unknown.of(context.evaluate(variable_name_expr))
+    context.note_undecided if may_loop && Unknown.of_list(context.evaluate(variable_name_expr))
     super
   end
 end
@@ -180,10 +209,14 @@ module UnknownInRanges
 end
 Liquid::RangeLookup.prepend(UnknownInRanges)
 
-# Stands in for `render_to_output_buffer` in tags/capture.rb. Same test.
+# Stands in for `render_to_output_buffer` in tags/capture.rb. Same test, and
+# errors_that_shopify_does_not_print for what goes wrong inside.
 module UnknownInCaptures
   def render_to_output_buffer(context, output)
+    outer = context.captured_in
+    context.captured_in = to
     super
+    context.captured_in = outer
     variables = context.scopes.last
     variables[to] = Unknown.if_marked(variables[to])
     output

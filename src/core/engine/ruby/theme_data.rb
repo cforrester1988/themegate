@@ -9,19 +9,30 @@ class ThemeData
   # Names that Shopify gives to every file.
   attr_reader :global_names
 
-  def initialize(data)
+  # `settings` are the theme's own, and `theme_blocks` has each file of the folder `blocks`
+  # by its type, with the values that its schema gives.
+  def initialize(data, settings, theme_blocks)
     @types = data["types"].transform_values do |type|
       Type.new(type["documented"].to_set, type["uncertain"].to_set, type["is_open"])
     end
     @objects = data["objects"]
+    @stand_ins = data["stand_ins"]
     @global_names = data["global_names"].to_set
     @globals = data["globals"]
+    @settings = Settings.new(settings, self)
+    @theme_blocks = theme_blocks
     @made = {}
   end
 
   # What every file can read. `others` are the ones that only this render has.
   def globals(others)
-    @globals.merge(others).transform_values { |value| read(value) }
+    given = @globals.merge(others).transform_values { |value| read(value) }
+    { "settings" => @settings }.merge(given)
+  end
+
+  # A theme block as it is before a merchant changes it, or nil for one that isn't there.
+  def unchanged_block(type, name)
+    @theme_blocks[type]&.merge("name" => name)
   end
 
   # Turns a value from gate's JSON into what Liquid works with.
@@ -36,7 +47,8 @@ class ThemeData
   # `id` has the kind and the handle, as in `product/linen-shirt`. The same object is
   # made only once, so that a theme can compare it with itself.
   def object(id)
-    @made[id] ||= read(@objects[id]) if @objects.key?(id)
+    written = @objects[id] || @stand_ins[id]
+    @made[id] ||= read(written) if written
   end
 
   def all_of(kind)
@@ -51,11 +63,28 @@ class ThemeData
       object(value["$object"])
     elsif value.key?("$all")
       ObjectsByHandle.new(value["$all"], self)
+    elsif value.key?("$setting")
+      read_setting(value["$setting"], value["value"])
+    elsif value.key?("$unknown")
+      UnknownInData.new(value["$unknown"])
     elsif value.key?("$type")
       name = value["$type"]
       ThemeObject.new(name, @types.fetch(name), value, self)
     else
       value.transform_values { |inner| read(inner) }
+    end
+  end
+
+  # The values that only settings have, see setting_values.rb.
+  def read_setting(kind, value)
+    case kind
+    when "nothing" then NothingChosen.new(value)
+    when "empty_text" then EmptyText.new
+    when "chosen" then ChosenObject.of(object(value))
+    when "list" then ChosenList.new(read(value))
+    when "address" then AddressInSetting.new(value["text"], read(value["properties"]))
+    when "palette" then Palette.new(read(value))
+    when "settings" then Settings.new(value, self)
     end
   end
 end
@@ -92,6 +121,15 @@ class ThemeObject < Liquid::Drop
   def property?(name)
     @properties.key?(name) || @type.is_open ||
       @type.documented.include?(name) || @type.uncertain.include?(name)
+  end
+
+  def copy_as(kind_of_object)
+    kind_of_object.new(type_name, @type, @properties, @data)
+  end
+
+  # https://shopify.dev/docs/api/liquid/objects/search#search-results-search-result-object_type
+  def as_search_result
+    ThemeObject.new(type_name, @type, @properties.merge("object_type" => type_name), @data)
   end
 
   # Two objects written out in the data are the same one when they have the same ID.
@@ -132,8 +170,14 @@ class ThemeObject < Liquid::Drop
   end
 
   def value_in_data(name)
-    @read[name] = @data.read(@properties[name]) unless @read.key?(name)
-    @read[name]
+    @read[name] = read_property(name) unless @read.key?(name)
+    UnknownInData.known(@read[name])
+  end
+
+  def read_property(name)
+    value = @data.read(@properties[name])
+    is_result = type_name == "search" && name == "results"
+    is_result ? value.map(&:as_search_result) : value
   end
 
   def in_menu?(name)
@@ -175,6 +219,8 @@ class ObjectsByHandle < Liquid::Drop
 
   def [](handle)
     return handle if handle.is_a?(Unknown)
+    # `all_products[settings.product]`, from when such a setting was only the handle.
+    return self[handle.to_s] if handle.is_a?(ChosenObject)
     return public_send(handle) if ["size", "first", "last"].include?(handle)
     unless handle.is_a?(String) && handle != ""
       return RenderContext.running.unknown("a #{@kind} without a handle")

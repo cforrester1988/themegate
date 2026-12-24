@@ -24,6 +24,10 @@ module PartlyKnown
     false
   end
 
+  def known_in_loop?
+    false
+  end
+
   def to_s
     to_unknown.to_s
   end

@@ -15,6 +15,8 @@ class Templates
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|
     AttachedFile::NAMES.each { |name| environment.register_tag(name, AttachedFile) }
     environment.register_tag("style", StyleTag)
+    environment.register_tag("content_for", ContentForTag)
+    environment.register_tag("render", RenderTag)
     FILTERS.each { |filters| environment.register_filter(filters) }
     environment.default_resource_limits = { render_length_limit: MOST_OUTPUT_BYTES }
   end
@@ -30,6 +32,8 @@ class Templates
     @parse_context = ThemeParseContext.new(environment: ENVIRONMENT, line_numbers: true)
     @parsed_files = {}
     @declared_names = {}
+    @names_set_in = {}.compare_by_identity
+    @leaves_loop = {}.compare_by_identity
     start_render
   end
 
@@ -63,7 +67,18 @@ class Templates
   # Names that a file can use although nothing has set them: the parameters in its
   # `{% doc %}`, and variables that only another branch of the file sets.
   def declared_names(name)
-    @declared_names[name] ||= names_in(@used_files[name].template)
+    # Liquid in a setting is in a JSON file, which declares nothing.
+    @declared_names[name] ||= @used_files.key?(name) ? names_in(@used_files[name].template) : []
+  end
+
+  # The variables that a tag sets, in any of its branches.
+  def names_set_in(tag)
+    @names_set_in[tag] ||= [].tap { |names| visitor_for_names(tag, names).visit }
+  end
+
+  # Whether a `break` or `continue` in this tag ends a loop around it.
+  def leaves_loop?(tag)
+    @leaves_loop.fetch(tag) { @leaves_loop[tag] = find_loop_exit(tag) }
   end
 
   def line_of(expression)
@@ -113,13 +128,26 @@ class Templates
 
   def names_in(template)
     names = []
-    visitor = Liquid::ParseTreeVisitor.for(template.root)
-    visitor.add_callback_for(Liquid::Assign, Liquid::Capture) { |tag| names << tag.to }
-    visitor.add_callback_for(Liquid::Increment, Liquid::Decrement) { |tag| names << tag.variable_name }
+    visitor = visitor_for_names(template.root, names)
     visitor.add_callback_for(Liquid::Doc) do |tag|
       names.concat(tag.nodelist.first.scan(/@param\s+(?:\{[^}]*\}\s*)?\[?([\w-]+)/).flatten)
     end
     visitor.visit
     names
+  end
+
+  def find_loop_exit(node)
+    return true if node.is_a?(Liquid::Break) || node.is_a?(Liquid::Continue)
+    # Those in a loop end only that one.
+    return false if node.is_a?(Liquid::For) || node.is_a?(Liquid::TableRow) || !node.respond_to?(:nodelist)
+
+    node.nodelist.to_a.map { |inner| find_loop_exit(inner) }.include?(true)
+  end
+
+  def visitor_for_names(node, names)
+    visitor = Liquid::ParseTreeVisitor.for(node)
+    visitor.add_callback_for(Liquid::Assign, Liquid::Capture) { |tag| names << tag.to }
+    visitor.add_callback_for(Liquid::Increment, Liquid::Decrement) { |tag| names << tag.variable_name }
+    visitor
   end
 end

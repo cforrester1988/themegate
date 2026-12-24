@@ -6,11 +6,12 @@
 
 mod compiled_ruby;
 mod made_by;
+pub mod part;
 mod run;
 pub mod store;
 mod system_calls;
 pub mod theme_files;
-mod translations;
+pub mod translations;
 
 #[cfg(test)]
 mod color_and_font_tests;
@@ -25,9 +26,9 @@ mod sample_tests;
 #[cfg(test)]
 mod shopify_specs;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 #[cfg(test)]
-mod unknown_tests;
+pub mod unknown_tests;
 
 use std::collections::BTreeMap;
 use std::env;
@@ -39,15 +40,20 @@ use serde_json::{Map, Value};
 
 use crate::core::error::Error;
 use compiled_ruby::CompiledRuby;
+use part::Part;
 use run::Ending;
 use store::Store;
 use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 33] = [
+const RUBY_FILES: [(&str, &str); 39] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
+    (
+        "content_for_tag.rb",
+        include_str!("ruby/content_for_tag.rb"),
+    ),
     ("early_exits.rb", include_str!("ruby/early_exits.rb")),
     ("filter_calls.rb", include_str!("ruby/filter_calls.rb")),
     ("filters/assets.rb", include_str!("ruby/filters/assets.rb")),
@@ -94,10 +100,15 @@ const RUBY_FILES: [(&str, &str); 33] = [
         "filters/translations.rb",
         include_str!("ruby/filters/translations.rb"),
     ),
+    ("guessed_names.rb", include_str!("ruby/guessed_names.rb")),
     ("links_in_menus.rb", include_str!("ruby/links_in_menus.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
+    ("page_parts.rb", include_str!("ruby/page_parts.rb")),
     ("parse_context.rb", include_str!("ruby/parse_context.rb")),
     ("render_context.rb", include_str!("ruby/render_context.rb")),
+    ("render_tag.rb", include_str!("ruby/render_tag.rb")),
+    ("setting_values.rb", include_str!("ruby/setting_values.rb")),
+    ("settings.rb", include_str!("ruby/settings.rb")),
     ("shopify_liquid.rb", include_str!("ruby/shopify_liquid.rb")),
     ("style_tag.rb", include_str!("ruby/style_tag.rb")),
     ("templates.rb", include_str!("ruby/templates.rb")),
@@ -126,6 +137,10 @@ pub struct Shared {
     pub translations: Translations,
     /// The store's objects.
     pub data: Store,
+    /// The theme's own settings.
+    pub settings: Map<String, Value>,
+    /// Each theme block as its schema makes it, by its type.
+    pub theme_blocks: BTreeMap<String, Part>,
     /// The names of all filters that Shopify has. One that isn't built here gives an
     /// unknown value, and any other name is a mistake.
     pub shopify_filters: Vec<String>,
@@ -134,10 +149,13 @@ pub struct Shared {
 }
 
 /// One file to render, with its data.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Render {
     /// The file's path in the theme without `.liquid`, such as `sections/header`.
     pub name: String,
+    /// The section that the file is rendered as, with its settings and blocks. Nothing for a
+    /// file on its own.
+    pub section: Option<Part>,
     /// What every file can read, such as `product`, beside the globals of the store.
     pub globals: Map<String, Value>,
     /// What only this file can read, and not the snippets it renders.
@@ -157,6 +175,14 @@ pub struct Rendered {
     /// Shopify another branch may run, or a loop more often, and what the code here has
     /// set looks known.
     pub undecided_places: Vec<Place>,
+    pub outputs: Outputs,
+}
+
+/// How many output tags such as `{{ title }}` ran. One in a loop counts on each turn.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+pub struct Outputs {
+    pub known: usize,
+    pub unknown: usize,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -179,10 +205,33 @@ pub struct UnknownValue {
 
 #[derive(Debug, Deserialize, PartialEq)]
 pub struct LiquidError {
+    pub kind: ErrorKind,
     /// The file with the mistake, named as in `Render`. It can be a snippet.
     pub name: String,
     pub line: Option<usize>,
     pub message: String,
+}
+
+/// What sort of mistake an error is.
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    /// Shopify prints it into the page.
+    Liquid,
+    /// Shopify prints nothing, because the tag never prints anything, such as `assign`. With
+    /// the name of the variable that isn't set then, if the tag sets one.
+    Silent(Option<String>),
+    /// Shopify prints it into the variable of this name, inside a `{% capture %}`, and no
+    /// output has printed that.
+    Captured(String),
+    /// Ruby itself failed. That's a fault of gate or of the gem, not of the theme.
+    Internal,
+    /// A key that has no text in the theme's language files.
+    Translation,
+    /// A name that nothing sets. Only with strict names, like the next one.
+    Variable,
+    /// A property that its owner doesn't have, with the owner, such as `the object `product``.
+    Property(String),
 }
 
 /// A line that Ruby answers with.
