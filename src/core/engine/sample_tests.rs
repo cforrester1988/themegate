@@ -158,10 +158,7 @@ fn questions(shared: &Shared, settings: &Value) -> Vec<Render> {
 /// What `{% doc %}` declares, as in `@param {product} [item] - ...`.
 fn arguments(shared: &Shared, text: &str) -> Map<String, Value> {
     let mut arguments = Map::new();
-    for (_, parameter) in text
-        .match_indices("@param {")
-        .map(|(at, start)| (at, &text[at + start.len()..]))
-    {
+    for parameter in text.split("@param {").skip(1) {
         let Some((kind, rest)) = parameter.split_once('}') else {
             continue;
         };

@@ -63,6 +63,7 @@ module ImageFilters
     fail_with("image_tag needs the address from image_url, not #{describe(address)}") unless address.is_a?(String)
     return unknown("image_tag with an address that isn't from image_url") unless address.is_a?(ImageAddress)
 
+    # Each part gives an unknown value when it can't be known, and then the whole tag is one.
     attributes = {
       "src" => address,
       "alt" => options.fetch("alt", address.alt),
