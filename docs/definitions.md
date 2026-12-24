@@ -2,7 +2,9 @@
 
 Checks on metafields and metaobjects compare a theme's code with the definitions in a store. Gate reads those from files in the project and never contacts a store, so a check gives the same result on every machine and in CI.
 
-**Importing hasn't been tried on a real saved result yet.** It was built from Shopify's documentation and tested with examples written by hand. The permissions, the page size and the exact form of the saved file may turn out different. No check uses the definitions yet either.
+Importing has been tried on the definitions of one real store, saved as two pages with Shopify's CLI 5.2.9. Two things are still open: which scopes a login needs at the least, and whether Shopify's answer leaves out definitions that belong to an app.
+
+No check uses the definitions yet.
 
 ## From a store
 
@@ -35,7 +37,7 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 **Delete the saved results before you refresh.** A page left over from last time can look like the next page of a new result, and gate can't always tell. It refuses the import when it can.
 
 - **More pages.** The query reads 25 definitions of each kind at a time. If the store has more, the import writes nothing and prints the command for the next page. Import all the pages together, in any order: `gate definitions import definitions-1.json definitions-2.json`.
-- **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250. Use the same `pageSize` for every page: pages of different sizes don't fit together, and the import refuses them.
+- **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250. At 25, Shopify counted a page as 267 points before it ran, of the 2,000 that this store allowed at once. Use the same `pageSize` for every page: pages of different sizes don't fit together, and the import refuses them.
 - **No permission for a kind.** Remove its line and its variable from the query. The file then says that the kind wasn't read, and checks leave it alone.
 - **When something fails,** the old definitions file stays as it was and the exit code is 2.
 
