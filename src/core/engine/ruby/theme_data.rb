@@ -39,6 +39,11 @@ class ThemeData
     @made[id] ||= read(@objects[id]) if @objects.key?(id)
   end
 
+  # For the filters that make an object, such as a lighter color.
+  def type(name)
+    @types.fetch(name)
+  end
+
   def all_of(kind)
     ids = @objects.keys.select { |id| id.start_with?("#{kind}/") }
     ids.map { |id| object(id) }

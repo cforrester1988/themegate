@@ -118,7 +118,7 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
 }
 
 /// Each case is a text and what Shopify prints for it.
-fn assert_prints(cases: &[(&str, String)]) {
+pub fn assert_prints(cases: &[(&str, String)]) {
     let texts: Vec<&str> = cases.iter().map(|(text, _)| *text).collect();
     for (rendered, (text, expected)) in render_each(&texts, |_| {}).iter().zip(cases) {
         assert_eq!(rendered.text, *expected, "{text}");
@@ -128,7 +128,7 @@ fn assert_prints(cases: &[(&str, String)]) {
 }
 
 /// Each case is a text and the cause of its unknown value.
-fn assert_unknown(cases: &[(&str, &str)]) {
+pub fn assert_unknown(cases: &[(&str, &str)]) {
     let texts: Vec<&str> = cases.iter().map(|(text, _)| *text).collect();
     for (rendered, (text, cause)) in render_each(&texts, |_| {}).iter().zip(cases) {
         let causes: Vec<&str> = rendered
@@ -143,7 +143,7 @@ fn assert_unknown(cases: &[(&str, &str)]) {
 }
 
 /// Each case is a text and the message of its error.
-fn assert_errors(cases: &[(&str, &str)]) {
+pub fn assert_errors(cases: &[(&str, &str)]) {
     let texts: Vec<&str> = cases.iter().map(|(text, _)| *text).collect();
     for (rendered, (text, message)) in render_each(&texts, |_| {}).iter().zip(cases) {
         let messages: Vec<&str> = rendered

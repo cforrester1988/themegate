@@ -17,6 +17,7 @@ require "render_context"
 require "names"
 require "filters/helpers"
 require "filters/assets"
+require "filters/colors"
 require "filters/dates"
 require "filters/handles"
 require "filters/images"
@@ -62,6 +63,7 @@ def context_for(theme, question)
     unknown_values: Set.new,
     undecided_places: Set.new,
     names: (Names.new(theme.templates) if question["strict_names"]),
+    data: theme.data,
     global_names: theme.data.global_names,
     # The gem looks for snippets under these names.
     file_system: theme.templates,
