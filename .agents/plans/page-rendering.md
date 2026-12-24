@@ -81,7 +81,7 @@ Steps 1 and 2 are built: `gate render` renders every section of the JSON templat
 | Theme | Sections | Templates | Output tags with a known value | Undecided conditions and loops |
 | --- | --- | --- | --- | --- |
 | Horizon | 19 | 12 | 3016 of 3304, 91% | 87 |
-| Dawn | 18 | 12 | 1529 of 1674, 91% | 53 |
+| Dawn | 18 | 12 | 1543 of 1674, 92% | 53 |
 | The private theme | 52 | 23 | 14323 of 15335, 93% | 226 |
 
   Following names that were set behind an undecided condition adds 16, 2 and 56 of those. No error on the three themes is held back by one.
@@ -101,8 +101,9 @@ Where Shopify's documentation is silent, the value is unknown:
 - Fonts with more than one word in their family name and whether a font is the system's, the alpha of a color with eight digits, the hue of a gray.
 - A section's `index` behind a hidden one, `page_title`, `page_description` and `canonical_url` outside of the home page, `customer` and `order`.
 
+Decided by the user on 2026-12-24: `image_url` without a size gives the address of the whole picture. Shopify's page says that a size is required, but Dawn and Horizon leave it out for `og:image` on every page, and they work.
+
 Calls made by the implementer:
-- `image_url` without a size stays unknown. Shopify's page calls it an error, but Dawn and Horizon do it for `og:image` on every page (`snippets/meta-tags.liquid`), and Dawn for each product card. One of the two must be wrong, and only a store can show which.
 - What no value can change is reported behind an undecided condition too: a misspelled filter, and a file that is missing or can't be parsed.
 - A failure of Ruby itself in a tag that read an unknown value counts as unknown, like any other error there. Everywhere else it's a problem of the run.
 - `SilentLiquidError` is a check of its own, so a theme can turn it off or make it an error alone.
@@ -118,6 +119,7 @@ Calls made by the implementer:
 Known limits, for `feature/whole-pages`:
 - `wrapper` and `layout` of a JSON template aren't read yet.
 - `gate render` takes a theme's folder only, no files (R2), and its help says so.
+- `section.blocks` counts as known when a static block is only in the Liquid and not saved in the template.
 - A name that was set behind an undecided condition is followed in conditions of the same file and through `{% assign b = a %}`, not into loops, snippets or other values.
 - An error in a `capture` counts as printed when an output has its exact text. After `escape` or `upcase` it stays a warning.
 - `standard_event_data` in Horizon's predictive search gets an article and a page on the search template. That only matters once sections are rendered that no template uses.
@@ -125,7 +127,7 @@ Known limits, for `feature/whole-pages`:
 - The engine gives a line and no column, so a finding marks the whole line.
 
 ## Review
-Not reviewed.
+Steps 1 and 2: reviewed twice from the code and tried by hand, with 502 values, 83 planted mistakes and 73 correct snippets on 11 kinds of pages. The findings are fixed or listed above. Steps 3 and 4 get their own review.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md): the counts, how well each part is documented, and the 92 defects by kind.

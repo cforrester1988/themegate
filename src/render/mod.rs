@@ -161,8 +161,8 @@ fn fault_of_gate(error: &LiquidError, seen_in: &str) -> Problem {
     let path = path_of(&error.name);
     let line = error.line.unwrap_or(1);
     let message = format!(
-        "{path}:{line}: gate itself failed at this tag, in {seen_in}. That's a mistake in gate, \
-         not in the theme. Its message: {}",
+        "{path}:{line}: gate or Liquid itself failed at this tag, in {seen_in}, so what it prints \
+         isn't known. That's rarely a mistake in the theme. Its message: {}",
         error.message
     );
     Problem {

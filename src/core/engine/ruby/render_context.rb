@@ -163,20 +163,27 @@ class RenderContext < Liquid::Context
     # The gem's own list would keep every single error of a tag in a loop.
     errors.clear
     unless WITHOUT_VALUES.include?(error.class)
-      if unknown_in_tag
-        # What the tag would have run or assigned is missing.
-        note_undecided
-        return unknown_in_tag.to_s
-      end
-      # `{% assign image = variant.image | image_url: width: 200 %}` is how a theme asks for a
-      # picture that may be missing: Shopify prints nothing, and the variable isn't set.
-      return "" if silent_node? && error.is_a?(NothingAsPicture)
-      if behind_undecided && !noted.is_a?(Liquid::InternalError)
-        return unknown("an error behind a condition or loop that an unknown value decided").to_s
-      end
+      excuse = excuse_for(error, noted)
+      return excuse if excuse
     end
     note_error(noted, text)
     text
+  end
+
+  # What the tag prints when its error isn't a mistake of the theme, or may not be one. Else
+  # nil.
+  def excuse_for(error, noted)
+    if unknown_in_tag
+      # What the tag would have run or assigned is missing.
+      note_undecided
+      return unknown_in_tag.to_s
+    end
+    # `{% assign image = variant.image | image_url: width: 200 %}` is how a theme asks for a
+    # picture that may be missing: Shopify prints nothing, and the variable isn't set.
+    return "" if silent_node? && error.is_a?(NothingAsPicture)
+    return if !behind_undecided || noted.is_a?(Liquid::InternalError)
+
+    unknown("an error behind a condition or loop that an unknown value decided").to_s
   end
 
   # Whether Shopify leaves out the message when the tag that runs now fails. The gem decides
@@ -270,17 +277,21 @@ class ThemeBlockBody < Liquid::BlockBody
     start = output.bytesize
     result = NESTED.any? { |type| node.is_a?(type) } ? super : in_own_frame { super }
     context.running_node = outer_node
-    context.behind_undecided = outer_is_undecided
-    # Not `any?`, which would leave its block early.
-    case node
-    when Liquid::Variable, Liquid::Echo
-      # Not `byteslice`: it shares its bytes with the output, and then the next text that is
-      # added makes a copy of the whole page.
-      printed = output.unpack1("a*", offset: start)
-      context.count_output(!printed.include?(Unknown::MARK))
-      context.note_printed(printed) unless context.captured_in || context.registers[:captured_errors].empty?
-    end
+    # `{% unless template contains 'product' %}{% continue %}{% endunless %}` decides about
+    # what comes after it too, up to the end of the loop.
+    is_guard = context.behind_undecided && context.registers[:file_system].leaves_loop?(node)
+    context.behind_undecided = outer_is_undecided || is_guard
+    note_output(context, output, start) if node.is_a?(Liquid::Variable) || node.is_a?(Liquid::Echo)
     result
+  end
+
+  # `start` is where the output of this one tag begins.
+  def note_output(context, output, start)
+    # Not `byteslice`: it shares its bytes with the output, and then the next text that is
+    # added makes a copy of the whole page. `unpack1` forgets that the bytes are text.
+    printed = output.unpack1("a*", offset: start).force_encoding(output.encoding)
+    context.count_output(!printed.include?(Unknown::MARK))
+    context.note_printed(printed) unless context.captured_in || context.registers[:captured_errors].empty?
   end
 end
 

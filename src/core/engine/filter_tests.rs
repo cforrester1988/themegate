@@ -328,6 +328,8 @@ fn addresses_of_images() {
             "{{ product | image_url: width: 450 }}",
             address("v=1&width=450"),
         ),
+        // The page says that a size is required, but Dawn and Horizon do this on every page.
+        ("{{ product | image_url }}", address("v=1")),
         (
             "{{ product.featured_image | image_url: height: 450 }}",
             address("height=450&v=1"),
@@ -388,10 +390,13 @@ fn addresses_of_images() {
             "{{ product | image_url: width: 400, crop: 'middle' }}",
             "image_url with crop: middle",
         ),
-        // The page calls this an error, but Dawn and Horizon do it on every page.
         (
-            "{{ product | image_url }}",
-            "image_url without a width or a height",
+            "{{ product | image_url: crop: 'top' }}",
+            "image_url with a crop, but without a size",
+        ),
+        (
+            "{{ product | image_url | image_tag: srcset: nil, loading: 'lazy' }}",
+            "the size that image_tag gives a picture whose address has none",
         ),
         // The page allows it, but the text alone doesn't tell the size of the picture.
         (

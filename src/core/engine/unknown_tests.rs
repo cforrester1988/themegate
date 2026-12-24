@@ -303,6 +303,9 @@ fn errors_behind_an_undecided_condition() {
         "{% assign y = 1 %}{% if x == nil %}{% assign y = 2 %}{% endif %}{% if y == 1 %}BAD{% endif %}",
         "{% if x %}{% assign y = 1 %}{% endif %}{% assign z = y %}{% if z %}BAD{% endif %}",
         "{% if x %}{% capture y %}1{% endcapture %}{% endif %}{% if y == '1' %}BAD{% endif %}",
+        // The rest of the loop, when it may have ended before.
+        "{% for i in (1..2) %}{% unless x %}{% continue %}{% endunless %}BAD{% endfor %}",
+        "{% for i in (1..2) %}{% if i %}{% if x == nil %}{% break %}{% endif %}{% endif %}BAD{% endfor %}",
     ];
     let cause = "an error behind a condition or loop that an unknown value decided";
     for case in cases {
@@ -322,6 +325,8 @@ fn errors_behind_an_undecided_condition() {
         "{% if x %}{% endif %}BAD",
         "{% if x %}{% assign y = 1 %}{% endif %}{% assign y = 2 %}{% if y %}BAD{% endif %}",
         "{% if true or x %}BAD{% endif %}",
+        "{% for i in (1..2) %}{% unless x %}{% break %}{% endunless %}{% endfor %}BAD",
+        "{% if x %}{% for i in (1..2) %}{% break %}{% endfor %}{% endif %}BAD",
     ] {
         let text = format!("{unknown_x}{}", case.replace("BAD", bad));
         let rendered = render(&[("sections/a.liquid", &text)], SHIRT);
@@ -392,6 +397,16 @@ fn errors_that_shopify_does_not_print() {
         let kinds: Vec<ErrorKind> = rendered.errors.into_iter().map(|one| one.kind).collect();
         assert_eq!(kinds, [ErrorKind::Liquid], "{text}");
     }
+
+    // With letters beyond ASCII in the message and in what is printed after it.
+    let text = "{% capture y %}{% render 'b' %}{% endcapture %}{{ 'Größe' }}";
+    let theme = [
+        ("sections/a.liquid", text),
+        ("snippets/b.liquid", "{{ 'Größe }}"),
+    ];
+    let rendered = render(&theme, SHIRT);
+    assert_eq!(rendered.text, "Größe");
+    assert_eq!(rendered.errors.len(), 1, "{:?}", rendered.errors);
 }
 
 #[test]

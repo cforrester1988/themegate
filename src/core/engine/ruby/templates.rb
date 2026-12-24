@@ -33,6 +33,7 @@ class Templates
     @parsed_files = {}
     @declared_names = {}
     @names_set_in = {}.compare_by_identity
+    @leaves_loop = {}.compare_by_identity
     start_render
   end
 
@@ -73,6 +74,11 @@ class Templates
   # The variables that a tag sets, in any of its branches.
   def names_set_in(tag)
     @names_set_in[tag] ||= [].tap { |names| visitor_for_names(tag, names).visit }
+  end
+
+  # Whether a `break` or `continue` in this tag ends a loop around it.
+  def leaves_loop?(tag)
+    @leaves_loop.fetch(tag) { @leaves_loop[tag] = find_loop_exit(tag) }
   end
 
   def line_of(expression)
@@ -128,6 +134,14 @@ class Templates
     end
     visitor.visit
     names
+  end
+
+  def find_loop_exit(node)
+    return true if node.is_a?(Liquid::Break) || node.is_a?(Liquid::Continue)
+    # Those in a loop end only that one.
+    return false if node.is_a?(Liquid::For) || node.is_a?(Liquid::TableRow) || !node.respond_to?(:nodelist)
+
+    node.nodelist.to_a.map { |inner| find_loop_exit(inner) }.include?(true)
   end
 
   def visitor_for_names(node, names)

@@ -54,11 +54,11 @@ module ImageFilters
   def image_url(input, options = {})
     return unknown("image_url with the option #{describe(options)}") unless options.is_a?(Hash)
 
-    unless options["width"] || options["height"] || options["crop"] == "region"
-      # The page says that this is an error, but Dawn and Horizon do it on every page, for
-      # `og:image` in snippets/meta-tags.liquid. One of the two must be wrong.
-      return unknown("image_url without a width or a height")
-    end
+    # The page says that the width or the height is required. But Dawn and Horizon leave out
+    # both for `og:image` on every page, and Dawn gives such an address the width of the whole
+    # picture in a `srcset`.
+    has_size = options["width"] || options["height"] || options["crop"] == "region"
+    return unknown("image_url with a crop, but without a size") if options["crop"] && !has_size
     return flag_url(input, options) if input.is_a?(ThemeObject) && input.type_name == "country"
 
     image = picture_of(input)
@@ -167,6 +167,10 @@ module ImageFilters
     return options.slice("width", "height") if options.key?("width") || options.key?("height")
 
     width, height = address.query.values_at("width", "height")
+    if width.nil? && height.nil? && address.query["crop"].nil?
+      return { "width" => unknown("the size that image_tag gives a picture whose address has none") }
+    end
+
     {
       "width" => width || other_side(address, height, "width", "height"),
       "height" => height || other_side(address, width, "height", "width"),
