@@ -16,7 +16,7 @@ What each check reports, what it leaves alone, and how it treats what it can't k
 | `UnknownObjectProperty` | warning | no | object-properties |
 | `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.done.md) |
 | `UndefinedMetaobject` | warning | no | [metaobject-definitions](../metaobject-definitions.done.md) |
-| `MetafieldValue` | warning | no | [definition-values](../definition-values.md) |
+| `MetafieldValue` | warning | no | [definition-values](../definition-values.done.md) |
 | `SnippetArgumentType` | warning | no, until it passes its precision test | [snippet-arguments](../snippet-arguments.md) |
 
 ## UndefinedSetting
@@ -52,11 +52,11 @@ A property that the thing it's read from doesn't have. Both are off by default a
 
 - **CK11a** Several possible types: reported only when none has the property.
 - **CK11b** Whatever the type model calls unknown is counted with its reason. An item of a list, such as `images[0]`, and a read from `nil` aren't counted.
-- **CK11c One mistake, one report.** Reads of settings belong to `UndefinedSetting`, also when it isn't clear whose settings they are, which metafield is read to `UndefinedMetafield`, which type of metaobject and which field of it to `UndefinedMetaobject`, and unknown names and filters to Shopify's rules. After a missing property, the ones behind it are unchecked.
+- **CK11c One mistake, one report.** Reads of settings belong to `UndefinedSetting`, also when it isn't clear whose settings they are, which metafield is read to `UndefinedMetafield`, which type of metaobject and which field of it to `UndefinedMetaobject`, a property that a metafield lacks and its value surely has to `MetafieldValue`, and unknown names and filters to Shopify's rules. After a missing property, the ones behind it are unchecked.
 - **CK11d** The checks have no exceptions for single properties. What may exist though Shopify's documentation doesn't have it is unknown, through the corrections file (CK14). On an object so is `x` where Shopify's list has `x?`, `x?` where it has `x`, and `empty?`, which it has only for the cart. A text, a number, a boolean or a list has no `empty?`.
 - **CK11e** A hint is one typing mistake away at most. For `section.width` it says to read `.settings.width` when the section's schema has that setting, and the same for blocks. In a section, every type of block has to have it, because it isn't known which one `block` is. It leaves out the variable, because a block can have any name in a loop. Names that differ only in digits, such as `text_1` and `text_3`, give no hint.
 - **CK11f** A `{% doc %}` parameter declared as `{string}` is unknown: Shopify's own themes pass colors in them.
-- **CK11g** In a snippet or block, a name that nothing in the file gives a value is unknown, also after `x | default: y`: a file that renders it may pass one.
+- **CK11g** In a snippet or block, a name that nothing in the file gives a value is unknown, also after `x | default: y`: a file that renders it may pass one. So is one in a layout, also when only a branch sets it: what a Liquid template sets is still there when its layout runs.
 
 ## UndefinedMetafield
 
@@ -78,11 +78,23 @@ A type of metaobject that has no definition, and a field that its type doesn't h
 - **CK11p Entries.** `system` always exists, and its properties are left to `UnknownObjectProperty`. A field is a metafield, so `value`, `type` and `list?` can be read from it. A list of references to metaobjects can be looped over and has a `count`. Shopify documents nothing else, so its first, last and numbered items count as entries, and other names are unknown.
 - **CK11q Message.** As in CK11j. For a name that is in `system`, the hint says to read it there. JSON files are looked at as in CK11k.
 
+## MetafieldValue
+
+A metafield, or the field of a metaobject, used in a way that its definition rules out. Off by default (CK4). It's compared with the same files as `UndefinedMetafield`.
+
+- **CK11r Without `.value`**, reported: `==` and `!=` with a boolean, a loop over a `list.` type, and a property that the value surely has. That's `product.metafields.custom.maker.name`, but not `.vlaue` or a property of JSON, which stay with `UnknownObjectProperty`. Unchecked, because no source settles it: a comparison with a text or a number, and a loop over any other type. Left alone and not counted: a test for truth, printing it, and passing it to a filter. The sources are in [definition-values](../definition-values.done.md).
+- **CK11s Wrong kind.** A text, number, boolean or list compared with something written out of another kind, by `==`, `!=`, `<`, `<=`, `>`, `>=`, `case`, or `contains` on a list. What those do with plain values is settled by Shopify's public `liquid` gem. An object, such as a color or a product, is unchecked.
+- **CK11t Not a choice.** By `==`, `!=`, `case` and `contains`, on a text or the items of a list. A part of a choice is enough for `contains` on a text. Capitals count. It's reported without `.value` too: the metafield gives either an object or its text there, and neither equals it. When the files that have the metafield give different choices, or only some of them give any, it's unchecked. A reduced file is no exception: DF4 is about names that are missing, not about rules.
+- **CK11u Always fine:** `blank`, `empty` and `nil`. A comparison with `''` is unchecked, because Shopify doesn't say what an empty metafield holds.
+- **CK11v Unchecked**, each with its reason: a value after a filter, except `append: ''` and `prepend: ''` on a text, one that went into another text as the first argument of a filter or in a `{% capture %}`, a name that an `{% include %}` or unread code can change, a comparison with something that isn't written out, a name that can also hold something else, and a type whose value isn't known. Several possible metafields are reported only when it's wrong for all.
+- **CK11w What it counts:** comparisons and loops with a metafield, its value or an item of that. Other comparisons in the theme aren't counted, nor is a value whose origin isn't known, such as a snippet's parameter, or a `{% capture %}` that prints nothing from a metafield.
+- **CK11x Message.** It names the metafield, the file and where that came from, and at most 10 choices. A `case` over a metafield without `.value`, or over a list, is reported once, at the metafield. It doesn't say that the metafield never has the value: a store can hold older or translated ones. A property is reported with every metafield whose value has it.
+
 ## The type model
 
 Added by [type-tracking](../type-tracking.done.md), and used by every check below.
 
-- **CK12 Types** are: text, number, boolean, nothing, a named Shopify object, the settings of the theme, a section or a block, a list of a type (some can also be read by handle), a kind of object's metafields, one namespace of them or a single metafield, all metaobjects, those of one type or a single one, a list of references, one of several types, or unknown with a reason.
+- **CK12 Types** are: text, number, boolean, nothing, a named Shopify object, the settings of the theme, a section or a block, a list of a type (some can also be read by handle), a kind of object's metafields, one namespace of them or a single metafield, all metaobjects, those of one type or a single one, a list of references, one of several types, or unknown with a reason. The value of a metafield also keeps which one it's from, whether a filter or another text changed it, and whether it can also be something unknown.
 - **CK13 Three different answers** to "what is `a.b`?": the property exists and has a type; the object is known and has no such property; the object isn't known. Shopify's TypeScript code gives the same answer for the last two, so the port has to separate them.
 - **CK14 Corrections.** Shopify's list has gaps, such as `line_item.index`. It also has some wrong types: a `color_lighten` gives a color, not a text. Both go in one data file here, `src/core/objects/corrections.json`, each with a link to proof. A property that the list lacks is marked `doubtful` when nothing proves it, and is then unknown instead of known. A type that isn't known is `untyped`. The items of a list of tags are a `tag`, which Shopify's list doesn't have, so what they hold is unknown. An entry for a wrong type also says what Shopify's list has, and counts only while that's still there, so a newer list at run time wins over it. A test looks at the pinned reference list and fails on every entry that no longer fits, so it speaks up when that list is updated.
 - **CK15 Coverage.** When a check that uses types is on, every run prints the share of property reads that could be checked. The JSON has both numbers.

@@ -7,7 +7,7 @@ use crate::core::model::meanings::find_meanings;
 use crate::core::model::metaobject_pages::metaobject_in_template;
 use crate::core::model::settings::Settings;
 use crate::core::model::typing::context::Context;
-use crate::core::model::typing::follow::find_property_reads;
+use crate::core::model::typing::follow::find_uses;
 use crate::core::model::typing::theme_types::PlacedRead;
 use crate::core::model::typing::theme_types::ThemeTypes;
 use crate::core::model::typing::theme_types::UnreadJson;
@@ -40,7 +40,7 @@ pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settin
     };
     for setting in connected {
         for meanings in find_meanings(slice::from_ref(&setting.liquid)) {
-            let reads = find_property_reads(&Context {
+            let uses = find_uses(&Context {
                 file: &setting.liquid,
                 meanings: &meanings,
                 settings,
@@ -50,7 +50,7 @@ pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settin
             });
             types
                 .reads_in_json
-                .extend(reads.into_iter().map(|read| PlacedRead {
+                .extend(uses.reads.into_iter().map(|read| PlacedRead {
                     place: setting.place(read.key.span, source),
                     read,
                 }));

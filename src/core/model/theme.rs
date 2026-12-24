@@ -20,7 +20,7 @@ use crate::core::model::typing::context::Context;
 use crate::core::model::typing::test_themes::reference_objects;
 use crate::core::model::typing::theme_types::ThemeTypes;
 use crate::core::model::typing::theme_types::TypeSources;
-use crate::core::model::typing::theme_types::find_placed_reads;
+use crate::core::model::typing::theme_types::find_placed_uses;
 #[cfg(test)]
 use crate::core::project::files::liquid_path;
 use crate::core::project::files::list_json_files;
@@ -163,14 +163,17 @@ fn build_model(
     for (file, meanings) in files.iter().zip(find_meanings(&files)) {
         setting_reads.extend(find_setting_reads(file, &meanings, &settings));
         if let Some(types) = &mut types {
-            types.reads.extend(find_placed_reads(&Context {
+            let uses = find_placed_uses(&Context {
                 file,
                 meanings: &meanings,
                 settings: &settings,
                 objects: &types.objects,
                 definitions: &types.definitions,
                 metaobject: pages.metaobject_in(file),
-            }));
+            });
+            types.reads.extend(uses.reads);
+            types.comparisons.extend(uses.comparisons);
+            types.loops.extend(uses.loops);
         }
         // Such a finding already says that the file needs a look.
         let error_is_reported =

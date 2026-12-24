@@ -63,7 +63,7 @@ fn each_kind_of_unknown_has_its_own_answer() {
             Property::Unknown(Reason::NoTypeInList),
         ),
     ] {
-        let reads = reads_in(&[("layout/theme.liquid", code)], &objects);
+        let reads = reads_in(&[("sections/main.liquid", code)], &objects);
         assert_eq!(reads.last().unwrap().property, expected, "{code}");
     }
 }
@@ -72,7 +72,7 @@ fn each_kind_of_unknown_has_its_own_answer() {
 fn an_assignment_counts_from_where_it_stands() {
     let undeclared = Type::Unknown(Reason::Undeclared);
     compare(
-        "layout/theme.liquid",
+        "sections/main.liquid",
         vec![
             (
                 "{{ x.probe }}{% assign x = cart %}{{ x.probe }}\
@@ -102,7 +102,7 @@ fn a_variable_of_a_tag_ends_with_the_tag() {
     let undeclared = Type::Unknown(Reason::Undeclared);
     let not_here = Type::Unknown(Reason::NotInThisFile);
     compare(
-        "layout/theme.liquid",
+        "sections/main.liquid",
         vec![
             (
                 "{% for item in cart.items %}{{ item.probe }}{{ forloop.probe }}{% endfor %}\
@@ -168,6 +168,24 @@ fn every_type_that_a_branch_can_give_is_kept() {
 }
 
 #[test]
+fn a_template_can_have_set_what_a_layout_does_not() {
+    let code = "{% unless x %}{% assign x = shop %}{% endunless %}{{ x.probe }}\
+                {% assign x = shop %}{{ x.probe }}";
+    let shop = Type::object("shop");
+    for (path, reason) in [
+        ("layout/theme.liquid", Reason::MaybeSetInTemplate),
+        ("snippets/card.liquid", Reason::MaybePassed),
+    ] {
+        let expected = vec![Type::Unknown(reason), shop.clone()];
+        compare(path, vec![(code, expected)]);
+    }
+    // Nothing reaches these from outside.
+    for path in ["sections/main.liquid", "templates/page.liquid"] {
+        compare(path, vec![(code, vec![shop.clone(), shop.clone()])]);
+    }
+}
+
+#[test]
 fn a_property_is_missing_only_when_no_possible_type_has_it() {
     let code = "{% if a %}{% assign x = product %}{% else %}{% assign x = collection %}{% endif %}\
                 {{ x.vendor }}{{ x.products }}{{ x.titel }}";
@@ -186,7 +204,7 @@ fn a_property_is_missing_only_when_no_possible_type_has_it() {
 fn what_a_loop_assigns_can_be_read_the_next_time_round() {
     let maybe_item = vec![Type::OneOf(vec![Type::Text, Type::object("line_item")]); 2];
     compare(
-        "layout/theme.liquid",
+        "sections/main.liquid",
         vec![
             (
                 "{% assign last = '' %}{% for item in cart.items %}{{ last.probe }}\

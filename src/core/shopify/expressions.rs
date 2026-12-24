@@ -7,7 +7,7 @@ use theme_check::ast::Node;
 use crate::core::shopify::liquid_file::Lookup;
 use crate::core::shopify::liquid_file::to_lookup;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Expression {
     Text,
     Number,
@@ -24,11 +24,14 @@ pub enum Expression {
     },
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Filter {
     pub name: String,
     /// The first argument that has no name, such as `'x'` in `default: 'x', allow_false: true`.
     pub argument: Option<Expression>,
+    /// Whether it's `append: ''` or `prepend: ''`. Themes write that to get an empty text for
+    /// `nil`, and any other text stays as it is.
+    pub adds_nothing: bool,
 }
 
 pub fn variable_to_expression(variable: &LiquidVariable) -> Expression {
@@ -60,8 +63,10 @@ pub fn to_expression(node: &Node) -> Expression {
 fn to_filter(filter: &LiquidFilter) -> Filter {
     let mut arguments = filter.args.iter();
     let argument = arguments.find(|argument| !matches!(argument, Node::NamedArgument(_)));
+    let is_empty_text = matches!(argument, Some(Node::String(text)) if text.value.is_empty());
     Filter {
         name: filter.name.to_string(),
         argument: argument.map(to_expression),
+        adds_nothing: matches!(filter.name.as_ref(), "append" | "prepend") && is_empty_text,
     }
 }

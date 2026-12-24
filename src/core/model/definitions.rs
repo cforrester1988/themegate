@@ -1,6 +1,7 @@
 //! Answers what a metafield or metaobject field is, from all definitions files together.
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::core::error::Error;
@@ -8,6 +9,7 @@ use crate::core::model::definition_file::Definition;
 use crate::core::model::definition_file::DefinitionFile;
 use crate::core::model::definition_file::is_owner_kind;
 use crate::core::model::shopify_metafields::from_shopify_metafields;
+use crate::core::objects::types::FieldName;
 use crate::core::project::files::read_text;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
@@ -143,6 +145,40 @@ impl Definitions {
         combine(answers)
     }
 
+    /// The definition that all files agree on.
+    pub fn definition(&self, field: &FieldName) -> Option<Definition> {
+        let answer = match field {
+            FieldName::Metafield {
+                kind,
+                namespace,
+                key,
+            } => self.metafield(kind, namespace, key),
+            FieldName::MetaobjectField { metaobject, field } => {
+                self.metaobject_field(metaobject, field)
+            }
+        };
+        match answer {
+            Answer::Defined(definition) => Some(definition),
+            _ => None,
+        }
+    }
+
+    /// The values that it can have, or an empty set when the files give no choices. Nothing
+    /// when the files that have it differ, also when only one of them gives choices.
+    pub fn choices(&self, field: &FieldName) -> Option<BTreeSet<String>> {
+        let having = self.files.iter().filter_map(|file| file.definition(field));
+        let mut in_each_file = having.map(|definition| definition.choices.unwrap_or_default());
+        let first = in_each_file.next().unwrap_or_default();
+        in_each_file.all(|other| other == first).then_some(first)
+    }
+
+    /// The files that have it, described as in `files_covering`.
+    pub fn files_with(&self, field: &FieldName) -> Vec<String> {
+        let files = self.files.iter();
+        let having = files.filter(|file| file.definition(field).is_some());
+        having.map(LoadedFile::description).collect()
+    }
+
     /// One message for each metafield, and each field of a metaobject, that has different
     /// types in two files.
     pub fn conflicts(&self) -> Vec<String> {
@@ -167,10 +203,12 @@ impl Definitions {
 
 fn read_file(folder: &Path, name: &str) -> Result<DefinitionFile, String> {
     let text = read_text(folder, name)?;
+    // Some editors on Windows put a byte order mark at the start, which isn't JSON.
+    let text = text.trim_start_matches('\u{feff}');
     let contents = if Path::new(name).ends_with(SHOPIFY_FILE) {
-        from_shopify_metafields(&text)
+        from_shopify_metafields(text)
     } else {
-        DefinitionFile::from_text(&text)
+        DefinitionFile::from_text(text)
     };
     contents.map_err(|error: Error| error.to_string())
 }
@@ -197,6 +235,20 @@ impl LoadedFile {
         let namespaces = self.contents.metafields.get(kind);
         let keys = namespaces.and_then(|namespaces| namespaces.get(namespace));
         keys.cloned().unwrap_or_default()
+    }
+
+    fn definition(&self, field: &FieldName) -> Option<Definition> {
+        match field {
+            FieldName::Metafield {
+                kind,
+                namespace,
+                key,
+            } => self.keys(kind, namespace).remove(key),
+            FieldName::MetaobjectField { metaobject, field } => {
+                let fields = self.contents.metaobjects.get(metaobject)?;
+                fields.get(field).cloned()
+            }
+        }
     }
 
     fn description(&self) -> String {
@@ -371,6 +423,13 @@ mod tests {
                 ..Definition::default()
             })
         );
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_not_part_of_the_file() {
+        let definitions = load("mark", &[&format!("\u{feff}{STORE}")]).unwrap();
+        let width = definitions.metafield("product", "custom", "width");
+        assert_eq!(type_of(width), "number_integer");
     }
 
     #[test]

@@ -26,6 +26,7 @@ TARGET = REPOSITORY / "target"
 FINDING = re.compile(r"([^\s\d].*?):(\d+):(\d+): (error|warning|info)\[(\w+)\]: (.*)")
 # Checks that Shopify's CLI doesn't have. The list in src/check/runner.rs has the same ones.
 OWN_CHECKS = {
+    "MetafieldValue",
     "UndefinedMetafield",
     "UndefinedMetaobject",
     "UndefinedSetting",

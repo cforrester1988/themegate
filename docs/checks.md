@@ -1,6 +1,6 @@
 # Gate's own checks
 
-`gate check` runs Shopify's rules and five checks of its own. All but `UndefinedSetting` are off until you turn them on.
+`gate check` runs Shopify's rules and six checks of its own. All but `UndefinedSetting` are off until you turn them on.
 
 ## UndefinedSetting
 
@@ -48,6 +48,31 @@ UndefinedMetaobject:
 - What it can't decide isn't reported, and the end of the output counts it with the reason: a type that no file covers, one that belongs to an app (`app--` or `$app`) or to Shopify (`shopify--` or `product_review`) and isn't in a file, `metaobjects[type]`, and a reference whose definition doesn't say what it points to.
 - It doesn't see, or count, what a snippet reads from an entry that it gets as a parameter (unless the `{% doc %}` calls it a `{metaobject}`, and then it's counted), nor what comes after a filter such as `sort`. Whether there is an entry with a certain handle isn't checked either: that's content of the store.
 
+## MetafieldValue
+
+Reports code that uses a metafield, or the field of a metaobject, in a way that its definition rules out. Liquid gives no error for it, so the page takes the wrong branch. It's a warning and **off by default**:
+
+```yaml
+MetafieldValue:
+  enabled: true
+```
+
+| Reported | Example |
+| --- | --- |
+| A text that isn't one of the choices in the definition | `{% if product.metafields.custom.fit.value == 'regulr' %}` |
+| Another kind of value than the metafield holds | a boolean compared with `'true'`, a number with `'5'`, a whole list with one text |
+| A metafield without `.value`, compared with `true` or `false` | `{% if product.metafields.custom.new == true %}` |
+| A loop over a list without `.value` | `{% for size in product.metafields.custom.sizes %}` |
+| A property that only the value has | `{{ product.metafields.custom.maker.name }}`, where `.value.name` was meant |
+
+- It compares the code with [definitions files](definitions.md). Only a file imported from a store, or written by an app, has choices. Shopify's `.shopify/metafields.json` doesn't, so with only that file the first row is never reported.
+- It looks at `==`, `!=`, `<`, `>`, `contains` and each value after a `{% when %}`. Capitals count, as they do in Liquid. The items of a list have the list's choices, and `list contains 'x'` is checked too. A name is followed through `assign` and loops, and `append: ''` doesn't change a text.
+- `blank`, `empty` and `nil` are always fine, and so is a metafield that is only tested for a value, as in `{% if product.metafields.custom.fit %}`.
+- **A store can still hold a value that isn't a choice any more,** from before the definition changed, and a translated value can differ from every choice. The message names the file and the store it came from.
+- When two definitions files have different choices, or only one of them has any, the comparison is unchecked. When the code can read one of several metafields, it's reported only if it's wrong for all of them.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a value that went through any other filter, such as `downcase` or `default`, or into another text with `append` or `{% capture %}`, a name that an `{% include %}` can change, a comparison with another variable, a comparison with `''`, and types such as JSON, files and products. So is a metafield without `.value` that is compared with a text or a number, because Shopify doesn't say what that does. A text that isn't one of its choices is still reported there, because it's wrong either way.
+- It doesn't see, or count, comparisons in a snippet with a value or an entry that it gets as a parameter.
+
 ## UnknownProperty and UnknownObjectProperty
 
 Both report a property that doesn't exist. Liquid gives no error for it and prints nothing. Both are warnings and **off by default**; the block below turns them on.
@@ -63,10 +88,10 @@ UnknownObjectProperty:
 ```
 
 - They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
-- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, and for `product[name]`.
+- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, for one in a layout that a Liquid template can have set, and for `product[name]`.
 - The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 37% on those 100 themes, so no report doesn't mean no mistake.
 - With definitions files they also know what a metafield's `value` holds: `{{ product.metafields.custom.lead_time.value.width }}` is reported when it's a number. The same goes for the field of a metaobject: `{{ author.name.value.width }}` is reported by `UnknownProperty` when the name is a text. Lists of products, files and the like aren't followed.
-- Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, types and fields of metaobjects to `UndefinedMetaobject`, and names that don't exist to Shopify's `UndefinedObject`.
+- Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, types and fields of metaobjects to `UndefinedMetaobject`, a property that only a metafield's `value` has to `MetafieldValue`, and names that don't exist to Shopify's `UndefinedObject`. So `product.metafields.custom.maker.name` is only reported when `MetafieldValue` is on.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
 
 ## Settings
