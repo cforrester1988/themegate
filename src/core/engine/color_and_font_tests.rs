@@ -152,3 +152,88 @@ fn colors_that_stay_unknown() {
         ("{{ '#fff' | color_darken }}", "color_darken with nothing"),
     ]);
 }
+
+/// Shopify makes the last part of a font file's name from its content, so that can't match the
+/// pages.
+#[test]
+fn fonts() {
+    let file = "//shop.example/cdn/fonts/assistant/assistant";
+    let face = |display: &str| {
+        format!(
+            "@font-face {{\n  font-family: Assistant;\n  font-weight: 400;\n  \
+             font-style: normal;\n{display}  src: url(\"{file}_n4.1.woff2\") format(\"woff2\"),\n       \
+             url(\"{file}_n4.1.woff\") format(\"woff\");\n}}"
+        )
+    };
+    assert_prints(&[
+        // https://shopify.dev/docs/api/liquid/filters/font_face
+        ("{{ font | font_face }}", face("")),
+        (
+            "{{ font | font_face: font_display: 'swap' }}",
+            face("  font-display: swap;\n"),
+        ),
+        // https://shopify.dev/docs/api/liquid/filters/font_url
+        ("{{ font | font_url }}", format!("{file}_n4.1.woff2")),
+        ("{{ font | font_url: 'woff' }}", format!("{file}_n4.1.woff")),
+        // https://shopify.dev/docs/api/liquid/filters/font_modify
+        (
+            "{% assign bold = font | font_modify: 'weight', 'bold' %}{{ bold.weight }} \
+             {{ bold | font_modify: 'weight', '-300' | font_url }} \
+             {{ font | font_modify: 'style', 'italic' | font_url }}",
+            format!("700 {file}_n4.1.woff2 {file}_i4.1.woff2"),
+        ),
+        // A variant that doesn't exist is nothing.
+        (
+            "{% assign bold = font | font_modify: 'weight', 'bold' %}\
+             {% assign heavy = font | font_modify: 'weight', '900' | default: bold %}\
+             {% assign oblique = font | font_modify: 'style', 'oblique' %}\
+             {{ heavy.weight }}{% unless oblique %} none{% endunless %}",
+            "700 none".to_string(),
+        ),
+    ]);
+    assert_unknown(&[
+        ("{{ nil | font_face }}", "font_face with nothing"),
+        ("{{ 'assistant_n4' | font_face }}", "font_face with string"),
+        ("{{ blue | font_url }}", "font_url with color"),
+        (
+            "{{ arial | font_face }}",
+            "font_face with a font of the system",
+        ),
+        (
+            "{{ two_words | font_url }}",
+            "the file of the font \"DM Sans\"",
+        ),
+        (
+            "{{ font | font_face: font_display: 'x' }}",
+            "font_face with other options than a known font_display",
+        ),
+        (
+            "{{ font | font_face: 'swap' }}",
+            "font_face with other options than a known font_display",
+        ),
+        (
+            "{{ font | font_url: 'ttf' }}",
+            "font_url with another format than woff2 or woff",
+        ),
+        (
+            "{{ nil | font_modify: 'style', 'italic' }}",
+            "font_modify with nothing",
+        ),
+        (
+            "{{ font | font_modify: 'weight', 700 }}",
+            "font_modify with weight: integer",
+        ),
+        (
+            "{{ font | font_modify: 'weight', 'bolder' }}",
+            "font_modify with weight: bolder",
+        ),
+        (
+            "{{ font | font_modify }}",
+            "font_modify with nothing: nothing",
+        ),
+        (
+            "{{ two_words | font_modify: 'weight', 'bold' }}",
+            "font.variants, which is nothing in the data",
+        ),
+    ]);
+}
