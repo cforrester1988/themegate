@@ -46,6 +46,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 | `customChecksSkipped` | Whether the theme's config loads custom JavaScript checks, which gate doesn't run. `false` too when the run stopped before the config was read. |
 | `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
 | `unchecked` | Per check: `{checked, count, reasons, unreadCode}`. `checked` is how many places the check could decide and `count` how many it couldn't. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
+| `unclearArguments` | Only when there are any: `{path, start, end}` of each argument for a snippet whose type isn't known and that left something unchecked (CK18) |
 | `extensions` | Only for an app: `{path, filesChecked}` for each theme app extension that was checked. Empty when there was nothing to check. |
 | `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only. The last two count findings, not entries, and `staleBaseline` is `null` when it isn't known (FN21) |
 
