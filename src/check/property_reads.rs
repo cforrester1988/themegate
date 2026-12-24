@@ -1,6 +1,7 @@
 //! Judges property reads for `UnknownProperty` and `UnknownObjectProperty`. Each read
 //! belongs to one of the two, by what the property is read from.
 
+use crate::check::computed_key::judge_read;
 use crate::check::own_check::Looked;
 use crate::check::own_check::Verdict;
 use crate::check::similar_name::closest_spelling;
@@ -8,8 +9,7 @@ use crate::core::model::settings::Defined;
 use crate::core::model::settings::Scope;
 use crate::core::model::settings::Settings;
 use crate::core::model::theme::ThemeModel;
-use crate::core::model::typing::follow::PropertyRead;
-use crate::core::model::typing::theme_types::PlacedRead;
+use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::list::Property;
 use crate::core::objects::types::Type;
@@ -32,11 +32,15 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
         return looked;
     };
     for placed in &types.reads {
-        let owner = &placed.read.owner;
-        if is_counted(placed) && owners_of(owner) == owners {
+        let place = &placed.place;
+        let verdict = judge_read(&placed.read, |read| {
+            let is_ours = is_counted(read) && owners_of(&read.owner) == owners;
+            is_ours.then(|| verdict_on(read, &place.path, &types.objects, &theme.settings))
+        });
+        if let Some(verdict) = verdict {
             looked.push(Looked {
-                place: placed.place.clone(),
-                verdict: verdict_on(placed, &types.objects, &theme.settings),
+                place: place.clone(),
+                verdict,
             });
         }
     }
@@ -44,8 +48,7 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
 }
 
 /// Whether a property is read, and not something else that looks like one.
-fn is_counted(placed: &PlacedRead) -> bool {
-    let read = &placed.read;
+fn is_counted(read: &PropertyRead) -> bool {
     // `UndefinedSetting` counts what is read from settings, `UndefinedMetafield` which
     // metafield is read, and `UndefinedMetaobject` which metaobject and which field of it.
     let has_own_check = possible_types(&read.owner).iter().any(|one| {
@@ -94,13 +97,17 @@ pub fn possible_types(owner: &Type) -> Vec<Type> {
     owner.possible().to_vec()
 }
 
-fn verdict_on(placed: &PlacedRead, objects: &ObjectList, settings: &Settings) -> Verdict {
-    let read = &placed.read;
+fn verdict_on(
+    read: &PropertyRead,
+    path: &str,
+    objects: &ObjectList,
+    settings: &Settings,
+) -> Verdict {
     match (&read.property, &read.key.name) {
         (Property::Unknown(reason), _) => Verdict::Unchecked(reason.text()),
         (Property::Missing, Some(name)) => {
             let owner = describe(&read.owner);
-            let misplaced = setting_hint(name, &read.owner, &placed.place.path, settings);
+            let misplaced = setting_hint(name, &read.owner, path, settings);
             Verdict::Mistake {
                 message: format!("The property `{name}` doesn't exist on {owner}."),
                 hint: misplaced.or_else(|| hint(name, &read.owner, objects)),
@@ -382,6 +389,30 @@ mod tests {
         let or_unknown = "{% if a %}{% assign x = product %}{% else %}\
                           {% assign x = shop.metafields.a.b %}{% endif %}{{ x.titel }}";
         assert_eq!(mistakes_in("sections/a.liquid", or_unknown), [[], []]);
+    }
+
+    #[test]
+    fn a_key_in_brackets_that_can_be_several_texts() {
+        let keys = "{% assign keys = 'title,titel' | split: ',' %}{% for key in keys %}";
+        let with_key = |property: &str, owner: &str, hint: &str| {
+            let (message, hint) = mistake(property, owner, hint).remove(0);
+            let key = format!("The key in the brackets can be `{property}`.");
+            vec![(format!("{message} {key}"), hint)]
+        };
+        let titel = with_key("titel", "the object `product`", "Did you mean `title`?");
+        for (read, expected) in [
+            ("{{ product[key] }}", [vec![], titel]),
+            // `width` is read from a text.
+            (
+                "{% if key == 'title' %}{{ product[key].width }}{% endif %}",
+                [mistake("width", "a text", TEXT_HINT), vec![]],
+            ),
+            // It gives nothing, but Shopify doesn't say so.
+            ("{{ product.images[key] }}", [vec![], vec![]]),
+        ] {
+            let code = format!("{keys}{read}{{% endfor %}}");
+            assert_eq!(mistakes_in("sections/a.liquid", &code), expected, "{read}");
+        }
     }
 
     #[test]

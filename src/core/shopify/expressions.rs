@@ -9,7 +9,8 @@ use crate::core::shopify::liquid_file::to_lookup;
 
 #[derive(Clone, Debug)]
 pub enum Expression {
-    Text,
+    /// Without its quotes.
+    Text(String),
     Number,
     Boolean,
     /// `nil`, and also `blank` and `empty`: they stand for no value, though Liquid
@@ -49,7 +50,7 @@ pub fn variable_to_expression(variable: &LiquidVariable) -> Expression {
 
 pub fn to_expression(node: &Node) -> Expression {
     match node {
-        Node::String(_) => Expression::Text,
+        Node::String(text) => Expression::Text(text.value.to_string()),
         Node::Number(_) => Expression::Number,
         Node::LiquidLiteral(literal) if matches!(literal.keyword, "true" | "false") => {
             Expression::Boolean

@@ -209,7 +209,7 @@ impl Type {
     }
 
     /// `nil`, or a name that nothing sets, which is `nil` in Liquid too.
-    fn has_no_value(&self) -> bool {
+    pub fn has_no_value(&self) -> bool {
         matches!(self, Type::Nothing | Type::Unknown(Reason::Undeclared))
     }
 

@@ -27,6 +27,8 @@ pub enum Reason {
     InlineSnippet,
     /// `product[name]`
     ComputedName,
+    /// The same when the name is put together from written texts, but it can be too many.
+    TooManyTexts,
     /// Shopify's list doesn't say what the property holds or what the filter gives.
     NoTypeInList,
     /// It may exist, but Shopify's documentation doesn't say so.
@@ -126,6 +128,7 @@ impl Reason {
             Reason::SyntaxError => "the file has a syntax error",
             Reason::InlineSnippet => "it's inside a `{% snippet %}` tag",
             Reason::ComputedName => "the property's name is only known when the page is built",
+            Reason::TooManyTexts => "the property's name can be more texts than gate follows",
             Reason::NoTypeInList => "Shopify's list doesn't say what it holds",
             Reason::Undocumented => "Shopify doesn't document whether the property exists",
             Reason::NoPropertiesInList => "Shopify's list doesn't say which properties it has",

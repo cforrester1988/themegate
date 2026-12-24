@@ -4,11 +4,13 @@
 use theme_check::ast::Document;
 use theme_check::ast::LiquidBranch;
 use theme_check::ast::LiquidTag;
+use theme_check::ast::LogicalExpression;
 use theme_check::ast::Markup;
 use theme_check::ast::Node;
 use theme_check::ast::NodeRef;
 use theme_check::ast::Span;
 
+use crate::core::shopify::captured_text::captured_parts;
 use crate::core::shopify::expressions::Expression;
 use crate::core::shopify::expressions::to_expression;
 use crate::core::shopify::expressions::variable_to_expression;
@@ -27,7 +29,12 @@ pub enum Step {
     /// `{% assign %}`
     Set { name: String, value: Expression },
     /// `{% capture %}`, which makes a text of what its content prints.
-    Capture { name: String, body: Vec<Step> },
+    Capture {
+        name: String,
+        body: Vec<Step>,
+        /// The texts and values that it puts together. Nothing when it does more than that.
+        parts: Option<Vec<Expression>>,
+    },
     /// `{{ product.title }}` and `{% echo %}`
     Print(Expression),
     /// `{% increment %}` and `{% decrement %}`
@@ -36,6 +43,8 @@ pub enum Step {
     Loop(Loop),
     /// `{% break %}` and `{% continue %}`
     LeaveLoop,
+    /// `{% include %}`. A `{% break %}` in the other file also ends a loop around this tag.
+    Include,
     /// Only one of the lists runs, as in `{% if %}` and `{% case %}`.
     Branches {
         branches: Vec<Vec<Step>>,
@@ -74,25 +83,30 @@ pub struct Loop {
     pub is_in_snippet: bool,
     /// `forloop` or `tablerowloop`
     pub loop_object: &'static str,
+    /// Whether it leaves some out with `limit` or `offset`.
+    pub skips_items: bool,
     pub body: Vec<Step>,
     /// What `{% else %}` has for an empty list.
     pub when_empty: Vec<Step>,
 }
 
-pub fn read_steps(document: &Document) -> Vec<Step> {
+/// `text` is the whole file.
+pub fn read_steps(document: &Document, text: &str) -> Vec<Step> {
     let mut reader = StepReader {
+        text,
         in_inline_snippet: false,
     };
     reader.steps_in(NodeRef::Document(document))
 }
 
-struct StepReader {
+struct StepReader<'a> {
+    text: &'a str,
     /// Shopify's parser doesn't know `{% snippet %}`, so what's in it isn't inside the
     /// tag but after it.
     in_inline_snippet: bool,
 }
 
-impl StepReader {
+impl StepReader<'_> {
     /// The steps in everything that's directly inside the node.
     fn steps_in(&mut self, node: NodeRef) -> Vec<Step> {
         let mut parts = node.children_visit_order();
@@ -111,6 +125,7 @@ impl StepReader {
         }
         let mut steps = match node {
             NodeRef::LiquidTag(tag) => return self.steps_of_tag(tag),
+            NodeRef::LogicalExpression(both) => return self.steps_of_logic(both),
             _ => self.steps_in(node),
         };
         match node {
@@ -139,6 +154,19 @@ impl StepReader {
         steps
     }
 
+    /// In `a and b`, the first one decides whether Liquid looks at the second.
+    fn steps_of_logic(&mut self, both: &LogicalExpression) -> Vec<Step> {
+        let mut steps = self.steps_of(both.left.to_ref());
+        let second = self.steps_of(both.right.to_ref());
+        if !second.is_empty() {
+            steps.push(Step::Branches {
+                branches: vec![second],
+                one_always_runs: false,
+            });
+        }
+        steps
+    }
+
     fn steps_of_tag(&mut self, tag: &LiquidTag) -> Vec<Step> {
         match tag.name.as_ref() {
             "snippet" => self.in_inline_snippet = true,
@@ -161,6 +189,9 @@ impl StepReader {
         if self.in_inline_snippet {
             return steps;
         }
+        if tag.name == "include" {
+            steps.push(Step::Include);
+        }
         if tag.name == "echo" {
             self.print(&mut steps, &tag.markup);
         }
@@ -169,7 +200,13 @@ impl StepReader {
         {
             let name = to_lookup(name).variable;
             match tag.name.as_ref() {
-                "capture" => return vec![Step::Capture { name, body: steps }],
+                "capture" => {
+                    return vec![Step::Capture {
+                        name,
+                        body: steps,
+                        parts: captured_parts(tag, self.text),
+                    }];
+                }
                 "increment" | "decrement" => steps.push(Step::Count(name)),
                 _ => {}
             }
@@ -241,18 +278,23 @@ impl StepReader {
                 when_empty.extend(in_branch);
             }
         }
-        let (variable, list) = match &tag.markup {
-            Markup::Node(markup) if let Node::ForMarkup(markup) = markup.as_ref() => (
-                markup.variable_name.to_string(),
-                Some(to_operand(&markup.collection)),
-            ),
-            _ => (String::new(), None),
+        let (variable, list, skips_items) = match &tag.markup {
+            Markup::Node(markup) if let Node::ForMarkup(markup) = markup.as_ref() => {
+                let mut arguments = markup.args.iter();
+                (
+                    markup.variable_name.to_string(),
+                    Some(to_operand(&markup.collection)),
+                    arguments.any(|argument| matches!(argument.name.as_ref(), "limit" | "offset")),
+                )
+            }
+            _ => (String::new(), None, false),
         };
         steps.push(Step::Loop(Loop {
             variable,
             list,
             is_in_snippet: self.in_inline_snippet,
             loop_object,
+            skips_items,
             body,
             when_empty,
         }));

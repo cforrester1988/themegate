@@ -2,6 +2,7 @@
 //! such as `product.metafields.custom.lead_tme`. Liquid gives no error for it and prints
 //! nothing.
 
+use crate::check::computed_key::judge_read;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -10,7 +11,7 @@ use crate::check::similar_name::closest_spelling;
 use crate::core::model::definitions::Definitions;
 use crate::core::model::definitions::SHOPIFY_FILE;
 use crate::core::model::theme::ThemeModel;
-use crate::core::model::typing::follow::PropertyRead;
+use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
@@ -42,7 +43,8 @@ fn run(theme: &ThemeModel, ignored_namespaces: &[String]) -> Vec<Looked> {
         return looked;
     };
     for placed in types.reads.iter().chain(&types.reads_in_json) {
-        if let Some(verdict) = verdict_on(&placed.read, ignored_namespaces, &types.definitions) {
+        let judge = |read: &PropertyRead| verdict_on(read, ignored_namespaces, &types.definitions);
+        if let Some(verdict) = judge_read(&placed.read, judge) {
             looked.push(Looked {
                 place: placed.place.clone(),
                 verdict,
@@ -279,6 +281,72 @@ mod tests {
             // An assigned value is read once.
             let found = verdicts("sections/a.liquid", code, store());
             assert_eq!(found, missing(name, hint), "{code}");
+        }
+    }
+
+    /// The keys of a loop over these sizes, and the `READ` inside it.
+    fn in_loop(sizes: &str, inside: &str) -> String {
+        let code = "{% assign sizes = 'SIZES' | split: ',' %}{% for size in sizes %}\
+                    {% assign key = size | append: '_time' %}INSIDE{% endfor %}";
+        code.replace("SIZES", sizes).replace("INSIDE", inside)
+    }
+
+    #[test]
+    fn a_key_is_checked_for_each_text_that_it_can_be() {
+        const READ: &str = "{{ product.metafields.custom[key].value }}";
+        const MAY_NOT_OCCUR: &str = "one of the texts that the key can be doesn't exist, and it \
+                                     isn't sure that it's ever used";
+        let missing_in = |sizes: &str, name: &str, hint: &str, keys: &str| {
+            let found = verdicts("sections/a.liquid", &in_loop(sizes, READ), store());
+            let name = format!("`product.metafields.custom.{name}`");
+            let message = missing(&name, hint).remove(0);
+            let (message, hint) = message.split_once("). ").unwrap();
+            let expected = format!("{message}). The key in the brackets can be {keys}. {hint}");
+            // What `.value` holds isn't for this check.
+            assert_eq!(found, [expected], "{sizes}");
+        };
+        // The second message has the hint of the key that it names first.
+        missing_in(
+            "lead,leed",
+            "leed_time",
+            "Did you mean `lead_time`? ",
+            "`leed_time`",
+        );
+        missing_in(
+            "a,lead,b,zzzz",
+            "a_time",
+            "",
+            "`a_time`, and the same goes for `b_time`, `zzzz_time`",
+        );
+        let many: Vec<String> = (10..22).map(|number| number.to_string()).collect();
+        let named: Vec<String> = (11..20).map(|number| format!("`{number}_time`")).collect();
+        let keys = format!(
+            "`10_time`, and the same goes for {} and 2 more",
+            named.join(", ")
+        );
+        missing_in(&many.join(","), "10_time", "", &keys);
+
+        let in_branch = format!("{{% if size == 'lead' %}}{READ}{{% endif %}}");
+        let too_long: Vec<String> = (0..51).map(|number| number.to_string()).collect();
+        let too_many = "the property's name can be more texts than gate follows";
+        let from_setting = "{% assign key = section.settings.key | append: '_time' %}";
+        for (code, expected) in [
+            (in_loop("lead", READ), "fine"),
+            (in_loop("lead", &in_branch), "fine"),
+            (in_loop("lead,zzz", &in_branch), MAY_NOT_OCCUR),
+            (in_loop(&too_long.join(","), READ), too_many),
+            (
+                format!("{from_setting}{READ}"),
+                "the property's name is only known when the page is built",
+            ),
+            // One key exists and one can't be decided.
+            (
+                in_loop("lead", READ).replace(".custom", "['app--1--x']"),
+                "an app can hide its definitions, and no file covers them",
+            ),
+        ] {
+            let found = verdicts("sections/a.liquid", &code, store());
+            assert_eq!(found, [expected], "{code}");
         }
     }
 

@@ -9,6 +9,7 @@ mod metaobject_pages;
 pub mod setting_reads;
 pub mod settings;
 pub mod shopify_metafields;
+mod steps_inside;
 pub mod template_names;
 pub mod theme;
 pub mod typing;

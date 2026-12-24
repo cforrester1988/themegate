@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 
 use crate::core::model::calls::with_included_files;
+use crate::core::model::steps_inside::for_each_name_set;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::liquid_file::Call;
 use crate::core::shopify::liquid_file::LiquidFile;
-use crate::core::shopify::steps::Step;
 
 /// The names that each file can find set by a template, in the same order as the files.
 pub fn find_template_names(files: &[LiquidFile]) -> Vec<TemplateNames> {
@@ -51,34 +51,9 @@ fn names_set_by_templates(files: &[LiquidFile]) -> TemplateNames {
             return TemplateNames::Any;
         }
         names.extend(file.names_in_unread_code.iter().cloned());
-        add_names_set(&file.steps, &mut names);
+        for_each_name_set(&file.steps, &mut |name| {
+            names.insert(name.to_string());
+        });
     }
     TemplateNames::Some(names)
-}
-
-/// The names of loops, `form` and `paginate` end with their tag, so those aren't among them.
-fn add_names_set(steps: &[Step], names: &mut BTreeSet<String>) {
-    for step in steps {
-        match step {
-            Step::Set { name, .. } | Step::Count(name) => {
-                names.insert(name.clone());
-            }
-            Step::Capture { name, body } => {
-                names.insert(name.clone());
-                add_names_set(body, names);
-            }
-            Step::Loop(a_loop) => {
-                add_names_set(&a_loop.body, names);
-                add_names_set(&a_loop.when_empty, names);
-            }
-            Step::Branches { branches, .. } => {
-                for branch in branches {
-                    add_names_set(branch, names);
-                }
-            }
-            Step::WithObject { body, .. } => add_names_set(body, names),
-            Step::Read(_) | Step::ReadInSnippet(_) | Step::Compare(_) => {}
-            Step::Print(_) | Step::LeaveLoop => {}
-        }
-    }
 }

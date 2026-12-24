@@ -2,6 +2,7 @@
 //! rules and our own checks.
 //! `gate baseline` accepts what it finds.
 
+mod computed_key;
 mod extensions;
 mod metafield_value;
 mod own_check;

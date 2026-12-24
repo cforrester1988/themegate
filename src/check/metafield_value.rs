@@ -2,6 +2,7 @@
 //! that its definition rules out: without `.value`, or compared with something that it never
 //! holds. Liquid gives no error for it, so the page takes the wrong branch.
 
+use crate::check::computed_key::judge_read;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -9,9 +10,9 @@ use crate::check::similar_name::closest_spelling;
 use crate::check::undefined_metafield::IMPORT_AGAIN;
 use crate::core::model::definitions::Definitions;
 use crate::core::model::theme::ThemeModel;
-use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::follow::TypedComparison;
 use crate::core::model::typing::follow::TypedOperand;
+use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::model::typing::theme_types::PlacedComparison;
 use crate::core::objects::types::FieldName;
 use crate::core::objects::types::Origin;
@@ -93,23 +94,33 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
         }
     }
     for placed in &types.reads {
-        if let Some(judgement) = judge_read(&placed.read, definitions) {
-            looked.push(to_looked(placed.place.clone(), judgement));
+        let judge = |read: &PropertyRead| judge_property(read, definitions).map(to_verdict);
+        if let Some(verdict) = judge_read(&placed.read, judge) {
+            looked.push(Looked {
+                place: placed.place.clone(),
+                verdict,
+            });
         }
     }
     looked
 }
 
 fn to_looked(place: Place, judgement: Judgement) -> Looked {
-    let verdict = match judgement {
+    Looked {
+        place,
+        verdict: to_verdict(judgement),
+    }
+}
+
+fn to_verdict(judgement: Judgement) -> Verdict {
+    match judgement {
         Judgement::Fine => Verdict::Fine,
         Judgement::Unchecked(reason) => Verdict::Unchecked(reason),
         Judgement::Wrong(mistake) => Verdict::Mistake {
             message: mistake.message,
             hint: Some(mistake.hint),
         },
-    };
-    Looked { place, verdict }
+    }
 }
 
 /// Nothing when neither side is from a metafield.
@@ -195,10 +206,10 @@ impl Comparison<'_> {
         match self.literal.expression {
             // `blank`, `empty` and `nil`
             Expression::Nothing => return Judgement::Fine,
-            Expression::Text if self.literal.written.is_empty() => {
+            Expression::Text(_) if self.literal.written.is_empty() => {
                 return Judgement::Unchecked(EMPTY_TEXT);
             }
-            Expression::Text | Expression::Number | Expression::Boolean => {}
+            Expression::Text(_) | Expression::Number | Expression::Boolean => {}
             Expression::Lookup(_) | Expression::Range | Expression::Filtered { .. } => {
                 return Judgement::Unchecked(NOT_WRITTEN_OUT);
             }
@@ -266,7 +277,7 @@ impl Comparison<'_> {
             ("==" | "!=", Expression::Boolean, Type::Text | Type::Number) => {
                 return self.wrong_kind(field, value);
             }
-            ("==" | "!=", Expression::Text, Type::Text) => {
+            ("==" | "!=", Expression::Text(_), Type::Text) => {
                 if let Judgement::Wrong(mistake) = self.judge_choice(field, false) {
                     return Judgement::Wrong(mistake);
                 }
@@ -325,7 +336,7 @@ impl Comparison<'_> {
             _ => "a list",
         };
         let other = match self.literal.expression {
-            Expression::Text => "a text",
+            Expression::Text(_) => "a text",
             Expression::Number => "a number",
             _ => "a boolean",
         };
@@ -370,7 +381,7 @@ impl Comparison<'_> {
 fn is_kind_of(literal: &Expression, holds: &Type) -> bool {
     matches!(
         (literal, holds),
-        (Expression::Text, Type::Text)
+        (Expression::Text(_), Type::Text)
             | (Expression::Number, Type::Number)
             | (Expression::Boolean, Type::Boolean)
     )
@@ -413,7 +424,7 @@ fn is_list(field: &FieldName, definitions: &Definitions) -> bool {
 
 /// Only for `product.metafields.custom.photo.width`, where the value has a `width`. The other
 /// checks judge every other read.
-fn judge_read(read: &PropertyRead, definitions: &Definitions) -> Option<Judgement> {
+fn judge_property(read: &PropertyRead, definitions: &Definitions) -> Option<Judgement> {
     if read.only_on_value_of.is_empty() {
         return None;
     }
@@ -1112,10 +1123,37 @@ mod tests {
     }
 
     #[test]
+    fn the_items_of_a_sorted_list_have_the_same_choices() {
+        let sizes = "metafield `product.metafields.custom.sizes`";
+        let mistake = not_a_choice(sizes, "x", "`l`, `m`, `s`", "");
+        for list in ["sort", "sort_natural | reverse", "where: 'x' | uniq"] {
+            let code = format!(
+                "{{% assign all = m.sizes.value | {list} %}}{{% for one in all %}}\
+                 {{% if one == 'x' %}}{{% endif %}}{{% if one == 's' %}}{{% endif %}}{{% endfor %}}"
+            );
+            // The last one is the loop.
+            assert_eq!(verdicts(&code), [&mistake, "fine", "fine"], "{code}");
+        }
+        let code = "{% assign one = m.sizes.value | first %}{% if one == 'x' %}{% endif %}";
+        assert_eq!(verdicts(code), [mistake]);
+    }
+
+    #[test]
+    fn a_key_in_brackets_that_only_the_value_has() {
+        let code = "{% assign keys = 'type,red' | split: ',' %}{% for key in keys %}\
+                    {{ product.metafields.custom.photo[key] }}{% endfor %}";
+        let found = verdicts(code);
+        assert_eq!(found.len(), 1);
+        let end = "has no property `red`. Its value has, by the definition in store.json (from \
+                   example.myshopify.com). The key in the brackets can be `red`. Read `.value.red`.";
+        assert!(found[0].ends_with(end), "{found:?}");
+    }
+
+    #[test]
     fn a_value_that_went_into_something_else_is_still_counted() {
         for value in [
-            "{% assign f = m.sizes.value | first %}",
-            "{% assign f = m.sizes.value | first | strip %}",
+            "{% assign f = m.sizes.value | join %}",
+            "{% assign f = m.sizes.value | sort | first | strip %}",
             "{% assign f = m.data.value | first %}",
             "{% assign f = m.zzz.value | strip %}",
             "{% assign f = '' | append: m.fit.value %}",

@@ -3,6 +3,7 @@
 //! files and settings for our own checks.
 
 pub mod broken_files;
+mod captured_text;
 pub mod config;
 pub mod connected_settings;
 pub mod docset;

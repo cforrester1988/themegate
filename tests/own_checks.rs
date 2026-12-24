@@ -482,6 +482,38 @@ templates/page.liquid:1:30: warning[UndefinedMetafield]: The metafield `product.
     assert_eq!(run.code, Some(0), "{}", run.stderr);
 }
 
+/// The key is put together from known texts, and one of them has no definition.
+#[test]
+fn a_key_in_brackets_is_reported_once_and_names_the_text() {
+    let code = "\
+{% assign sizes = 'regular,slim' | split: ',' %}
+{% for size in sizes %}
+  {% assign key = 'fit_' | append: size %}
+  {{ product.metafields.custom[key].value }}
+{% endfor %}";
+    let definitions = CHOICES.replace("\"fit\"", "\"fit_slim\"");
+    let config = "Definitions:\n  files: [defs.json]\nUndefinedMetafield:\n  enabled: true\n";
+    let files = [
+        (".theme-check.yml", config),
+        ("defs.json", definitions.as_str()),
+        ("sections/fit.liquid", code),
+    ];
+    let run = gate_check("own-key", &theme("own-key", &files), &[]);
+
+    let finding = "\
+sections/fit.liquid:4:32: warning[UndefinedMetafield]: The metafield `product.metafields.custom.fit_regular` isn't defined in defs.json. The key in the brackets can be `fit_regular`.
+  |
+4 |   {{ product.metafields.custom[key].value }}
+  |                                ^^^
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    let expected = ["sections/fit.liquid:4"];
+    assert_eq!(places(&run.stdout, "UndefinedMetafield"), expected);
+    let summary = "\nUndefinedMetafield, metafield reads: 1 checked, 0 not checked";
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}
+
 #[test]
 fn definitions_that_cannot_be_used_end_with_2_only_when_a_check_needs_them() {
     let other_type = |file_type: &str| {

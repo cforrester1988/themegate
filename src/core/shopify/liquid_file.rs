@@ -88,6 +88,8 @@ pub struct Key {
     pub name: Option<String>,
     /// Whether it's a number, as in `images[0]`.
     pub is_number: bool,
+    /// The variable in the brackets of `images[name]`.
+    pub variable: Option<Lookup>,
     /// Without the quotes, if it has any.
     pub span: Span,
 }
@@ -152,7 +154,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
             let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
             silenced = find_silenced_ranges(document, &source);
-            steps = read_steps(document);
+            steps = read_steps(document, &source.text);
             has_no_layout = file.kind == FileKind::Template && says_layout_none(document);
         }
         Err(_) => {
@@ -381,6 +383,10 @@ fn to_key(key: &Node) -> Key {
         return Key {
             name: None,
             is_number: matches!(key, Node::Number(_)),
+            variable: match key {
+                Node::VariableLookup(lookup) => Some(to_lookup(lookup)),
+                _ => None,
+            },
             span: key.span(),
         };
     };
@@ -389,6 +395,7 @@ fn to_key(key: &Node) -> Key {
     Key {
         name: Some(text.value.to_string()),
         is_number: false,
+        variable: None,
         span: Span::new(text.span.start + quotes, text.span.end - quotes),
     }
 }

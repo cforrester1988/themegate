@@ -3,10 +3,10 @@
 
 use crate::core::model::definitions::Definitions;
 use crate::core::model::typing::context::Context;
-use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::follow::TypedComparison;
 use crate::core::model::typing::follow::TypedOperand;
 use crate::core::model::typing::follow::find_uses;
+use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::objects::list::ObjectList;
 use crate::core::report::Place;
 use crate::core::shopify::schema::NamedMetaobject;

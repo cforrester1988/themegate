@@ -3,20 +3,22 @@
 //! In place of `buildSymbolsTable` and `inferLookupType` in Shopify's TypeSystem.ts at
 //! 2c67a54. Unlike those, it keeps every type that a branch or a loop may have given.
 
-use std::mem;
-
+use crate::core::model::steps_inside::can_leave_loop;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::expression::type_of;
 use crate::core::model::typing::first_type::first_type;
 use crate::core::model::typing::known_names::KnownNames;
-use crate::core::model::typing::property::property_of;
-use crate::core::objects::list::Property;
+use crate::core::model::typing::known_names::Value;
+use crate::core::model::typing::known_texts::Texts;
+use crate::core::model::typing::known_texts::joined_texts;
+use crate::core::model::typing::known_texts::texts_of;
+use crate::core::model::typing::known_texts::texts_of_lookup;
+use crate::core::model::typing::property_reads::PropertyRead;
+use crate::core::model::typing::property_reads::read_keys;
 use crate::core::objects::reason::Reason;
-use crate::core::objects::types::FieldName;
 use crate::core::objects::types::Origin;
 use crate::core::objects::types::Type;
 use crate::core::shopify::expressions::Expression;
-use crate::core::shopify::liquid_file::Key;
 use crate::core::shopify::liquid_file::Lookup;
 use crate::core::shopify::steps::Comparison;
 use crate::core::shopify::steps::Loop;
@@ -26,19 +28,8 @@ use crate::core::shopify::steps::Step;
 /// Each loop in a loop can double the rounds. The most that a file in Horizon or Dawn needs
 /// is 25.
 const MAX_ROUNDS: usize = 1_000;
-
-/// One property that is read: `product.featured_image.width` has two.
-#[derive(Clone, Debug)]
-pub struct PropertyRead {
-    pub key: Key,
-    /// What it's read from.
-    pub owner: Type,
-    pub property: Property,
-    /// The metafields it's read from without `.value`, when only their values have it.
-    pub only_on_value_of: Vec<FieldName>,
-    /// Whether nothing is read from it, as with `width` above.
-    pub is_last: bool,
-}
+/// How often a loop is followed before the texts that still change are taken for unknown.
+const ROUNDS_FOR_TEXTS: usize = 2;
 
 /// A comparison, with the type of each side.
 #[derive(Clone, Debug)]
@@ -108,15 +99,19 @@ impl Follower<'_> {
                 }
                 Step::ReadInSnippet(lookup) => {
                     let unknown = Type::Unknown(Reason::InlineSnippet);
-                    let (reads, _) = read_keys(&lookup.keys, unknown, self.context);
+                    let (reads, _) =
+                        read_keys(&lookup.keys, unknown, self.context, |_| Texts::unknown());
                     self.uses.reads.extend(reads);
                 }
                 Step::Compare(comparison) => self.compare(comparison, &names),
                 Step::Set { name, value } => {
-                    let its_type = self.type_of(value, &names);
-                    names.assign(name, its_type);
+                    let value = Value {
+                        its_type: self.type_of(value, &names),
+                        texts: texts_of(value, &self.texts_in(&names)),
+                    };
+                    names.assign(name, value);
                 }
-                Step::Capture { name, body } => {
+                Step::Capture { name, body, parts } => {
                     self.captures.push(false);
                     names = self.follow(body, names);
                     let has_metafield = self.captures.pop() == Some(true);
@@ -125,7 +120,14 @@ impl Follower<'_> {
                     } else {
                         Type::Text
                     };
-                    names.assign(name, text);
+                    let value = Value {
+                        its_type: text,
+                        texts: match parts {
+                            Some(parts) => joined_texts(parts, &self.texts_in(&names)),
+                            None => Texts::unknown(),
+                        },
+                    };
+                    names.assign(name, value);
                 }
                 Step::Print(value) => {
                     // Most of what a file prints is outside a capture, and needs no type.
@@ -137,19 +139,26 @@ impl Follower<'_> {
                     }
                 }
                 Step::Count(name) => names.count(name, first_type(name, self.context)),
+                Step::Include => {}
                 Step::LeaveLoop => {
                     if let Some(at_exits) = self.names_at_exits.last_mut() {
                         at_exits.push(names.clone());
                     }
                 }
-                Step::Loop(a_loop) => names = self.follow_loop(a_loop, names),
+                Step::Loop(a_loop) => {
+                    let after = self.follow_loop(a_loop, &names);
+                    names = after.after_branch(&names, step);
+                }
                 Step::Branches {
                     branches,
                     one_always_runs,
-                } => names = self.follow_branches(branches, *one_always_runs, names),
+                } => {
+                    let after = self.follow_branches(branches, *one_always_runs, &names);
+                    names = after.after_branch(&names, step);
+                }
                 Step::WithObject { name, body } => {
                     let count = names.count_temporary();
-                    names.add_temporary(name, Type::object(name));
+                    names.add_temporary(name, Value::of_type(Type::object(name)));
                     names = self.follow(body, names);
                     names.end_temporary(count);
                 }
@@ -162,8 +171,9 @@ impl Follower<'_> {
         &mut self,
         branches: &[Vec<Step>],
         one_always_runs: bool,
-        before: KnownNames,
+        before: &KnownNames,
     ) -> KnownNames {
+        let before = before.in_branch();
         let mut after = (!one_always_runs).then(|| before.clone());
         for branch in branches {
             let after_branch = self.follow(branch, before.clone());
@@ -177,20 +187,29 @@ impl Follower<'_> {
 
     /// What a loop sets at its end can be read at its start the next time round. So
     /// this repeats the loop until its start has every type that the end can give.
-    fn follow_loop(&mut self, a_loop: &Loop, before: KnownNames) -> KnownNames {
+    fn follow_loop(&mut self, a_loop: &Loop, before: &KnownNames) -> KnownNames {
         let item = match &a_loop.list {
             Some(list) => {
-                let typed = self.type_operand(list, a_loop.is_in_snippet, &before);
-                let item = typed.its_type.item();
+                let typed = self.type_operand(list, a_loop.is_in_snippet, before);
+                let texts = texts_of(&list.expression, &self.texts_in(before));
+                let takes_each = !a_loop.skips_items && !can_leave_loop(&a_loop.body);
+                let item = Value {
+                    its_type: typed.its_type.item(),
+                    texts: texts.item(takes_each),
+                };
                 self.uses.loops.push(typed);
                 item
             }
-            None => Type::Nothing,
+            None => Value::of_type(Type::Nothing),
         };
+        let before = before.in_branch();
         let before_body = self.count_uses();
         let mut at_start = before.clone();
-        loop {
-            let next_start = self.follow_round(a_loop, &item, &at_start);
+        for round in 1.. {
+            let mut next_start = self.follow_round(a_loop, &item, &at_start);
+            if round > ROUNDS_FOR_TEXTS {
+                next_start.forget_texts_changed_since(&at_start);
+            }
             if next_start == at_start || self.has_too_many_rounds() {
                 break;
             }
@@ -204,11 +223,12 @@ impl Follower<'_> {
 
     /// Follows a loop once. Returns what the names can be after it, whichever way the
     /// round ends, or when there's no round.
-    fn follow_round(&mut self, a_loop: &Loop, item: &Type, at_start: &KnownNames) -> KnownNames {
+    fn follow_round(&mut self, a_loop: &Loop, item: &Value, at_start: &KnownNames) -> KnownNames {
         self.rounds += 1;
         let mut names = at_start.clone();
         let count = names.count_temporary();
-        names.add_temporary(a_loop.loop_object, Type::object(a_loop.loop_object));
+        let loop_object = Type::object(a_loop.loop_object);
+        names.add_temporary(a_loop.loop_object, Value::of_type(loop_object));
         names.add_temporary(&a_loop.variable, item.clone());
 
         self.names_at_exits.push(Vec::new());
@@ -220,7 +240,8 @@ impl Follower<'_> {
             names.end_temporary(count);
             after = self.either(&after, &names);
         }
-        after
+        // Which of the texts a round starts with depends on how many there were before it.
+        after.in_branch()
     }
 
     fn count_uses(&self) -> [usize; 3] {
@@ -265,7 +286,9 @@ impl Follower<'_> {
     }
 
     fn either(&self, one: &KnownNames, other: &KnownNames) -> KnownNames {
-        one.or(other, |name| first_type(name, self.context))
+        one.or(other, |name| {
+            Value::at_first(first_type(name, self.context))
+        })
     }
 
     fn type_of(&self, expression: &Expression, names: &KnownNames) -> Type {
@@ -273,23 +296,30 @@ impl Follower<'_> {
         type_of(expression, &type_of_lookup, self.context.objects)
     }
 
-    /// Each property that the lookup reads, and the type of the last one.
-    fn look_up(&self, lookup: &Lookup, names: &KnownNames) -> (Vec<PropertyRead>, Type) {
-        let variable = self.type_of_name(&lookup.variable, names);
-        read_keys(&lookup.keys, variable, self.context)
+    /// Gives what is known of the texts of a name.
+    fn texts_in(&self, names: &KnownNames) -> impl Fn(&str) -> Texts {
+        |name| self.value_of_name(name, names).texts
     }
 
-    fn type_of_name(&self, name: &str, names: &KnownNames) -> Type {
+    /// Each property that the lookup reads, and the type of the last one.
+    fn look_up(&self, lookup: &Lookup, names: &KnownNames) -> (Vec<PropertyRead>, Type) {
+        let variable = self.value_of_name(&lookup.variable, names).its_type;
+        read_keys(&lookup.keys, variable, self.context, |key| {
+            texts_of_lookup(key, &self.texts_in(names))
+        })
+    }
+
+    fn value_of_name(&self, name: &str, names: &KnownNames) -> Value {
         let known = names.get(name);
         match self.why_unknown(name) {
             // Something else can have set the name since the file gave it this value.
-            Some(reason) if known.is_some_and(Type::is_from_metafield) => {
-                Type::Unknown(reason).with_origin(&Origin::Unsure)
+            Some(reason) if known.is_some_and(|known| known.its_type.is_from_metafield()) => {
+                Value::of_type(Type::Unknown(reason).with_origin(&Origin::Unsure))
             }
-            Some(reason) => Type::Unknown(reason),
+            Some(reason) => Value::of_type(Type::Unknown(reason)),
             None => match known {
                 Some(known) => known.clone(),
-                None => first_type(name, self.context),
+                None => Value::at_first(first_type(name, self.context)),
             },
         }
     }
@@ -315,44 +345,4 @@ impl Follower<'_> {
         }
         None
     }
-}
-
-fn read_keys(keys: &[Key], variable: Type, context: &Context) -> (Vec<PropertyRead>, Type) {
-    let mut reads = Vec::new();
-    let mut owner = variable;
-    for (index, key) in keys.iter().enumerate() {
-        let property = property_of(&owner, key.name.as_deref(), context);
-        let its_type = match &property {
-            Property::Exists(its_type) => its_type.clone(),
-            Property::Missing => Type::Unknown(Reason::AfterMissingProperty),
-            Property::Unknown(reason) => Type::Unknown(*reason),
-        };
-        reads.push(PropertyRead {
-            key: key.clone(),
-            only_on_value_of: match property {
-                Property::Unknown(Reason::OnlyOnValue) => {
-                    metafields_whose_value_has(&owner, key, context)
-                }
-                _ => Vec::new(),
-            },
-            owner: mem::replace(&mut owner, its_type).without_origin(),
-            property,
-            is_last: index + 1 == keys.len(),
-        });
-    }
-    (reads, owner)
-}
-
-/// Empty when the owner itself isn't known, because a property before this one lacks `.value`.
-fn metafields_whose_value_has(owner: &Type, key: &Key, context: &Context) -> Vec<FieldName> {
-    let mut fields = Vec::new();
-    for one in owner.without_origin().possible() {
-        let property = property_of(one, key.name.as_deref(), context);
-        if let Type::Metafield { name, .. } = one
-            && property == Property::Unknown(Reason::OnlyOnValue)
-        {
-            fields.push(name.clone());
-        }
-    }
-    fields
 }

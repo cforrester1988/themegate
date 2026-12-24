@@ -10,9 +10,11 @@ mod expression;
 mod first_type;
 pub mod follow;
 mod known_names;
+mod known_texts;
 mod metafields;
 pub mod metaobjects;
 mod property;
+pub mod property_reads;
 pub mod theme_types;
 
 #[cfg(test)]
@@ -21,3 +23,5 @@ mod ported_tests;
 pub mod test_themes;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_tests;

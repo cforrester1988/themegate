@@ -318,6 +318,56 @@ fn a_collection_can_be_read_by_its_handle() {
 }
 
 #[test]
+fn a_filter_that_only_selects_or_reorders_keeps_the_items() {
+    let images = Type::list_of(Type::object("image"));
+    let not_in_list = Type::Unknown(Reason::NoTypeInList);
+    let mut cases = Vec::new();
+    for filter in [
+        "where: 'alt', 'x'",
+        "reject: 'alt', 'x'",
+        "sort: 'alt'",
+        "sort_natural: 'alt'",
+        "reverse",
+        "uniq",
+        "compact",
+        "slice: 0, 2",
+        "sort | reverse",
+    ] {
+        let code = format!("{{% assign x = product.images | {filter} %}}{{{{ x.probe }}}}");
+        cases.push((code, images.clone()));
+    }
+    for (value, expected) in [
+        ("product.images | first", Type::object("image")),
+        ("product.images | last", Type::object("image")),
+        ("product.images | find: 'alt', 'x'", Type::object("image")),
+        // These make other items.
+        (
+            "product.images | map: 'alt'",
+            Type::list_of(not_in_list.clone()),
+        ),
+        (
+            "product.images | concat: product.tags",
+            Type::list_of(not_in_list.clone()),
+        ),
+        // The items can't be read by their handle any more.
+        (
+            "collections | where: 'title', 'x'",
+            Type::list_of(Type::object("collection")),
+        ),
+        ("product.title | first", not_in_list.clone()),
+        ("section.x | reverse", Type::list_of(not_in_list)),
+    ] {
+        cases.push((
+            format!("{{% assign x = {value} %}}{{{{ x.probe }}}}"),
+            expected,
+        ));
+    }
+    for (code, expected) in cases {
+        compare("sections/main.liquid", vec![(&code, vec![expected])]);
+    }
+}
+
+#[test]
 fn slice_keeps_a_list_a_list() {
     compare(
         "layout/theme.liquid",
