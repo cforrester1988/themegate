@@ -8,8 +8,10 @@ use crate::core::model::definition_file::Definition;
 use crate::core::model::definitions::Answer;
 use crate::core::model::definitions::belongs_to_an_app;
 use crate::core::model::typing::context::Context;
+use crate::core::model::typing::property::property_of;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
+use crate::core::objects::types::FieldName;
 use crate::core::objects::types::Type;
 
 /// What `product.metafields.custom.key` is. A metafield without a definition is unknown and
@@ -17,7 +19,12 @@ use crate::core::objects::types::Type;
 pub fn metafield(kind: &str, namespace: &str, key: &str, context: &Context) -> Property {
     let reason = match context.definitions.metafield(kind, namespace, key) {
         Answer::Defined(definition) => {
-            return Property::Exists(defined_metafield(&definition));
+            let name = FieldName::Metafield {
+                kind: kind.to_string(),
+                namespace: namespace.to_string(),
+                key: key.to_string(),
+            };
+            return Property::Exists(defined_metafield(name, &definition));
         }
         Answer::NotDefined | Answer::NotInReducedFile
             if matches!(key, "size" | "first" | "last") =>
@@ -32,16 +39,30 @@ pub fn metafield(kind: &str, namespace: &str, key: &str, context: &Context) -> P
     Property::Unknown(reason)
 }
 
-/// `value`, `type` or `list?` of a defined metafield.
-pub fn property_of_metafield(value: &Type, name: &str, context: &Context) -> Property {
-    match name {
-        "value" => Property::Exists(value.clone()),
-        _ => context.objects.property("metafield", name),
+/// `value`, `type` or `list?` of a defined metafield. What only its value has is unknown and
+/// not missing, because `MetafieldValue` reports that.
+pub fn property_of_metafield(
+    field: &FieldName,
+    value: &Type,
+    name: &str,
+    context: &Context,
+) -> Property {
+    if name == "value" {
+        return Property::Exists(Type::value_of(field, value.clone(), false));
     }
+    let property = context.objects.property("metafield", name);
+    let value_has_it = || matches!(property_of(value, Some(name), context), Property::Exists(_));
+    if property == Property::Missing && value_has_it() {
+        return Property::Unknown(Reason::OnlyOnValue);
+    }
+    property
 }
 
-pub fn defined_metafield(definition: &Definition) -> Type {
-    Type::Metafield(Box::new(type_of_value(definition)))
+pub fn defined_metafield(name: FieldName, definition: &Definition) -> Type {
+    Type::Metafield {
+        name,
+        value: Box::new(type_of_value(definition)),
+    }
 }
 
 fn type_of_value(definition: &Definition) -> Type {

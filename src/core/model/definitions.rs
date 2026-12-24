@@ -8,6 +8,7 @@ use crate::core::model::definition_file::Definition;
 use crate::core::model::definition_file::DefinitionFile;
 use crate::core::model::definition_file::is_owner_kind;
 use crate::core::model::shopify_metafields::from_shopify_metafields;
+use crate::core::objects::types::FieldName;
 use crate::core::project::files::read_text;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
@@ -141,6 +142,40 @@ impl Definitions {
             });
         }
         combine(answers)
+    }
+
+    /// The definition that all files agree on.
+    pub fn definition(&self, field: &FieldName) -> Option<Definition> {
+        let answer = match field {
+            FieldName::Metafield {
+                kind,
+                namespace,
+                key,
+            } => self.metafield(kind, namespace, key),
+            FieldName::MetaobjectField { metaobject, field } => {
+                self.metaobject_field(metaobject, field)
+            }
+        };
+        match answer {
+            Answer::Defined(definition) => Some(definition),
+            _ => None,
+        }
+    }
+
+    /// The files that have it, described as in `files_covering`.
+    pub fn files_with(&self, field: &FieldName) -> Vec<String> {
+        let having = self.files.iter().filter(|file| match field {
+            FieldName::Metafield {
+                kind,
+                namespace,
+                key,
+            } => file.keys(kind, namespace).contains_key(key),
+            FieldName::MetaobjectField { metaobject, field } => {
+                let fields = file.contents.metaobjects.get(metaobject);
+                fields.is_some_and(|fields| fields.contains_key(field))
+            }
+        });
+        having.map(LoadedFile::description).collect()
     }
 
     /// One message for each metafield, and each field of a metaobject, that has different

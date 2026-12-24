@@ -11,6 +11,7 @@ use crate::core::model::typing::context::Context;
 use crate::core::model::typing::metafields::defined_metafield;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
+use crate::core::objects::types::FieldName;
 use crate::core::objects::types::Type;
 
 /// What `metaobjects.author` or `closest.metaobject.author` is about: an entry of that type.
@@ -45,7 +46,13 @@ pub fn property_of_metaobject(metaobject: &str, name: &str, context: &Context) -
         return Property::Unknown(reason);
     }
     match context.definitions.metaobject_field(metaobject, name) {
-        Answer::Defined(definition) => Property::Exists(defined_metafield(&definition)),
+        Answer::Defined(definition) => {
+            let name = FieldName::MetaobjectField {
+                metaobject: metaobject.to_string(),
+                field: name.to_string(),
+            };
+            Property::Exists(defined_metafield(name, &definition))
+        }
         Answer::NotDefined | Answer::NotInReducedFile => {
             Property::Unknown(Reason::NoMetaobjectField)
         }

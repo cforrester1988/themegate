@@ -9,7 +9,7 @@ use crate::core::model::settings::Settings;
 use crate::core::model::theme::files_of;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::follow::PropertyRead;
-use crate::core::model::typing::follow::find_property_reads;
+use crate::core::model::typing::follow::find_uses;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::types::Type;
 use crate::core::shopify::liquid_file::LiquidFile;
@@ -32,14 +32,15 @@ pub fn reads_of_files(
     let settings = Settings::new(theme_settings.ok(), files);
     let mut reads = Vec::new();
     for (file, meanings) in files.iter().zip(&find_meanings(files)) {
-        reads.push(find_property_reads(&Context {
+        let uses = find_uses(&Context {
             file,
             meanings,
             settings: &settings,
             objects,
             definitions: &Definitions::default(),
             metaobject: metaobject_in_template(&file.source.path),
-        }));
+        });
+        reads.push(uses.reads);
     }
     reads
 }

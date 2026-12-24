@@ -12,6 +12,7 @@ use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::theme_types::PlacedRead;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::list::Property;
+use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
 
 /// What the properties are read from.
@@ -61,8 +62,11 @@ fn is_counted(placed: &PlacedRead) -> bool {
                 | Type::UnclearMetaobject(_)
         )
     });
+    // `MetafieldValue` reports `product.metafields.custom.photo.width`.
+    let lacks_value = read.property == Property::Unknown(Reason::OnlyOnValue)
+        && !matches!(read.owner, Type::Unknown(_));
     // There's nothing to read from `nil`.
-    !is_item_of_list(read) && !has_own_check && read.owner != Type::Nothing
+    !is_item_of_list(read) && !has_own_check && !lacks_value && read.owner != Type::Nothing
 }
 
 /// Such as `images[0]` or `images[index]`.
@@ -77,7 +81,7 @@ fn is_item_of_list(read: &PropertyRead) -> bool {
 fn owners_of(owner: &Type) -> Owners {
     let is_other_object = |one: &Type| match one {
         Type::Object(name) => !WELL_KNOWN_OBJECTS.contains(&name.as_str()),
-        Type::Metafield(_) => true,
+        Type::Metafield { .. } => true,
         _ => false,
     };
     if possible_types(owner).iter().any(is_other_object) {
@@ -89,10 +93,7 @@ fn owners_of(owner: &Type) -> Owners {
 
 /// The types in a `OneOf`, or else the owner alone.
 pub fn possible_types(owner: &Type) -> Vec<Type> {
-    match owner {
-        Type::OneOf(types) => types.clone(),
-        _ => vec![owner.clone()],
-    }
+    owner.possible().to_vec()
 }
 
 fn verdict_on(placed: &PlacedRead, objects: &ObjectList, settings: &Settings) -> Verdict {
@@ -117,7 +118,7 @@ fn describe(owner: &Type) -> String {
     for one in possible_types(owner) {
         let description = match one {
             Type::Object(name) => format!("the object `{name}`"),
-            Type::Metafield(_) => "the object `metafield`".to_string(),
+            Type::Metafield { .. } => "the object `metafield`".to_string(),
             Type::Text => "a text".to_string(),
             Type::Number => "a number".to_string(),
             Type::Boolean => "a boolean".to_string(),
@@ -159,7 +160,7 @@ fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
     for one in &types {
         match one {
             Type::Object(object) => names.extend(objects.property_names(object)),
-            Type::Metafield(_) => names.extend(objects.property_names("metafield")),
+            Type::Metafield { .. } => names.extend(objects.property_names("metafield")),
             Type::Text | Type::List(_) => names.extend(["first", "last", "size"]),
             _ => {}
         }

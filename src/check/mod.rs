@@ -1,6 +1,7 @@
 //! `gate check`: finds mistakes in a theme, with Shopify's rules and our own checks.
 //! `gate baseline` accepts what it finds.
 
+mod metafield_value;
 mod own_check;
 mod property_reads;
 mod runner;

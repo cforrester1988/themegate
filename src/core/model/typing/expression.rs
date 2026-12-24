@@ -24,13 +24,24 @@ pub fn type_of(
         Expression::Range => Type::list_of(Type::Number),
         Expression::Lookup(lookup) => type_of_lookup(lookup),
         Expression::Filtered { value, filters } => {
-            let mut result = type_of(value, type_of_lookup, objects);
+            let value = type_of(value, type_of_lookup, objects);
+            let mut result = value.without_origin();
+            if result == Type::Text && filters.iter().all(|filter| filter.adds_nothing) {
+                // It still has the choices of its metafield.
+                return value;
+            }
             for filter in filters {
                 let argument = filter.argument.as_ref();
-                let argument = argument.map(|argument| type_of(argument, type_of_lookup, objects));
+                let argument = argument.map(|argument| {
+                    let argument = type_of(argument, type_of_lookup, objects);
+                    argument.without_origin()
+                });
                 result = result_of(filter, result, argument, objects);
             }
-            result
+            match value.field() {
+                Some(field) => Type::value_of(field, result, true),
+                None => result,
+            }
         }
     }
 }

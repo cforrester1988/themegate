@@ -1,5 +1,7 @@
 //! What kind of value something in Liquid is: a text, a product, a list of images.
 
+use std::slice;
+
 use crate::core::objects::reason::Reason;
 use crate::core::shopify::type_names::TypeName;
 
@@ -21,7 +23,12 @@ pub enum Type {
         namespace: String,
     },
     /// A defined metafield, with the type of its `value`.
-    Metafield(Box<Type>),
+    Metafield {
+        name: FieldName,
+        value: Box<Type>,
+    },
+    /// What the `value` of a metafield holds, or an item of it when that's a list.
+    ValueOf(Box<StoredValue>),
     /// `metaobjects`, which has every entry by its type and handle.
     Metaobjects,
     /// `closest.metaobject`, which has one entry for each type.
@@ -43,6 +50,29 @@ pub enum Type {
     Unknown(Reason),
 }
 
+/// A metafield, or the field of a metaobject, by its place in the definitions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldName {
+    Metafield {
+        kind: String,
+        namespace: String,
+        key: String,
+    },
+    MetaobjectField {
+        metaobject: String,
+        field: String,
+    },
+}
+
+/// A value together with the metafield that it comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredValue {
+    pub field: FieldName,
+    pub holds: Type,
+    /// Whether it went through a filter, so it may be something else by now.
+    pub is_filtered: bool,
+}
+
 /// Whose settings they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsOf {
@@ -58,6 +88,51 @@ impl Type {
 
     pub fn list_of(item: Type) -> Type {
         Type::List(Box::new(item))
+    }
+
+    /// What a value from this metafield is. It has no origin to keep when nothing is known
+    /// about it, or when it can be the metafield itself.
+    pub fn value_of(field: &FieldName, holds: Type, is_filtered: bool) -> Type {
+        let has_nothing_to_keep = holds.possible().iter().any(|one| {
+            matches!(
+                one,
+                Type::Unknown(_) | Type::Nothing | Type::Metafield { .. }
+            )
+        });
+        if has_nothing_to_keep {
+            return holds;
+        }
+        Type::ValueOf(Box::new(StoredValue {
+            field: field.clone(),
+            holds,
+            is_filtered,
+        }))
+    }
+
+    /// The types in a `OneOf`, or else this one alone.
+    pub fn possible(&self) -> &[Type] {
+        match self {
+            Type::OneOf(types) => types,
+            _ => slice::from_ref(self),
+        }
+    }
+
+    /// The metafield that it is or comes from, or the first one of several.
+    pub fn field(&self) -> Option<&FieldName> {
+        self.possible().iter().find_map(|one| match one {
+            Type::Metafield { name, .. } => Some(name),
+            Type::ValueOf(stored) => Some(&stored.field),
+            _ => None,
+        })
+    }
+
+    /// The same type without the metafield that a value comes from.
+    pub fn without_origin(&self) -> Type {
+        match self {
+            Type::ValueOf(stored) => stored.holds.clone(),
+            Type::OneOf(types) => Type::one_of(types.iter().map(Type::without_origin).collect()),
+            _ => self.clone(),
+        }
     }
 
     /// The type with this name in Shopify's list.
@@ -124,6 +199,9 @@ impl Type {
     pub fn item(&self) -> Type {
         match self {
             Type::List(item) | Type::ListByHandle(item) | Type::References(item) => *item.clone(),
+            Type::ValueOf(stored) => {
+                Type::value_of(&stored.field, stored.holds.item(), stored.is_filtered)
+            }
             // Liquid takes a text for a list with one item, and a number for an empty one.
             Type::Text => Type::Text,
             Type::Number | Type::Boolean | Type::Nothing => Type::Nothing,
@@ -136,7 +214,7 @@ impl Type {
             Type::EntriesOf(_) => Type::UnclearMetaobject(Reason::Undocumented),
             Type::Object(_)
             | Type::Settings(_)
-            | Type::Metafield(_)
+            | Type::Metafield { .. }
             | Type::Metaobject(_)
             | Type::UnclearMetaobject(_) => Type::Unknown(Reason::NotAList),
             Type::Unknown(reason) => Type::Unknown(*reason),

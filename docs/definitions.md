@@ -54,11 +54,11 @@ Definitions:
     - example-app-definitions.json
 ```
 
-Several files are read as one. When two of them give a metafield or a field of a metaobject different types, that one isn't checked, and the run ends with code 2 and names both files.
+Several files are read as one. When two of them give a metafield or a field of a metaobject different types, that one isn't checked, and the run ends with code 2 and names both files. When only the choices differ, the choices aren't used, and nothing says so.
 
 Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
 
-The files are only read when a check needs them: `UndefinedMetafield`, `UndefinedMetaobject`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
+The files are only read when a check needs them: `UndefinedMetafield`, `UndefinedMetaobject`, `MetafieldValue`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
 
 ## Definitions that apps own
 

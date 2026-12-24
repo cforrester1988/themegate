@@ -30,6 +30,15 @@ pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Prope
         // Reading from nothing gives nothing again, without an error.
         Type::Nothing => Property::Exists(Type::Nothing),
         Type::OneOf(types) => property_of_any(types, name, context),
+        Type::ValueOf(stored) => match property_of(&stored.holds, name, context) {
+            // `sizes.value.first`, which is one of the texts in the metafield.
+            Property::Exists(item)
+                if matches!(stored.holds, Type::List(_)) && name != Some("size") =>
+            {
+                Property::Exists(Type::value_of(&stored.field, item, stored.is_filtered))
+            }
+            property => property,
+        },
         Type::List(item) | Type::ListByHandle(item) => {
             let is_by_handle = matches!(owner, Type::ListByHandle(_));
             property_of_list(item, is_by_handle, name)
@@ -55,7 +64,9 @@ fn property_of_any(types: &[Type], name: Option<&str>, context: &Context) -> Pro
             Property::Missing => {}
             // A metafield that one kind of owner lacks can still be defined for another, and so
             // can the field of a metaobject.
-            Property::Unknown(reason @ (Reason::NoDefinition | Reason::NoMetaobjectField)) => {
+            Property::Unknown(
+                reason @ (Reason::NoDefinition | Reason::NoMetaobjectField | Reason::OnlyOnValue),
+            ) => {
                 undefined = Some(reason);
             }
             Property::Unknown(reason) => return Property::Unknown(reason),
@@ -94,7 +105,9 @@ fn named_property(owner: &Type, name: &str, context: &Context) -> Property {
             namespace: name.to_string(),
         }),
         Type::MetafieldNamespace { kind, namespace } => metafield(kind, namespace, name, context),
-        Type::Metafield(value) => property_of_metafield(value, name, context),
+        Type::Metafield { name: field, value } => {
+            property_of_metafield(field, value, name, context)
+        }
         Type::Metaobject(metaobject) => property_of_metaobject(metaobject, name, context),
         Type::UnclearMetaobject(reason) => property_of_unclear(*reason, name, context),
         Type::Settings(settings_of) => property_of_settings(*settings_of, name, context),

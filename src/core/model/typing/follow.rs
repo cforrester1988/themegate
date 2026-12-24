@@ -16,7 +16,9 @@ use crate::core::objects::types::Type;
 use crate::core::shopify::expressions::Expression;
 use crate::core::shopify::liquid_file::Key;
 use crate::core::shopify::liquid_file::Lookup;
+use crate::core::shopify::steps::Comparison;
 use crate::core::shopify::steps::Loop;
+use crate::core::shopify::steps::Operand;
 use crate::core::shopify::steps::Step;
 
 /// Each loop in a loop can double the rounds. The most that a file in Horizon or Dawn needs
@@ -34,11 +36,33 @@ pub struct PropertyRead {
     pub is_last: bool,
 }
 
-/// Every property that the file reads, in the order in which the code runs.
-pub fn find_property_reads(context: &Context) -> Vec<PropertyRead> {
+/// A comparison, with the type of each side.
+#[derive(Clone, Debug)]
+pub struct TypedComparison {
+    pub left: TypedOperand,
+    pub operator: &'static str,
+    pub right: TypedOperand,
+}
+
+#[derive(Clone, Debug)]
+pub struct TypedOperand {
+    pub operand: Operand,
+    pub its_type: Type,
+}
+
+/// What a file does with values, in the order in which the code runs.
+#[derive(Default)]
+pub struct Uses {
+    pub reads: Vec<PropertyRead>,
+    pub comparisons: Vec<TypedComparison>,
+    /// What each loop goes over.
+    pub loops: Vec<TypedOperand>,
+}
+
+pub fn find_uses(context: &Context) -> Uses {
     let mut follower = Follower {
         context,
-        reads: Vec::new(),
+        uses: Uses::default(),
         names_at_exits: Vec::new(),
         rounds: 0,
         gave_up: false,
@@ -47,15 +71,15 @@ pub fn find_property_reads(context: &Context) -> Vec<PropertyRead> {
     if follower.has_too_many_rounds() {
         // Some loops weren't repeated enough. Once more, with every name unknown.
         follower.gave_up = true;
-        follower.reads.clear();
+        follower.uses = Uses::default();
         follower.follow(&context.file.steps, KnownNames::new());
     }
-    follower.reads
+    follower.uses
 }
 
 struct Follower<'a> {
     context: &'a Context<'a>,
-    reads: Vec<PropertyRead>,
+    uses: Uses,
     /// For each loop around the current step, the names at every `break` and `continue`
     /// so far. The last one is the innermost.
     names_at_exits: Vec<Vec<KnownNames>>,
@@ -72,13 +96,14 @@ impl Follower<'_> {
             match step {
                 Step::Read(lookup) => {
                     let (reads, _) = self.look_up(lookup, &names);
-                    self.reads.extend(reads);
+                    self.uses.reads.extend(reads);
                 }
                 Step::ReadInSnippet(lookup) => {
                     let unknown = Type::Unknown(Reason::InlineSnippet);
                     let (reads, _) = read_keys(&lookup.keys, unknown, self.context);
-                    self.reads.extend(reads);
+                    self.uses.reads.extend(reads);
                 }
+                Step::Compare(comparison) => self.compare(comparison, &names),
                 Step::Set { name, value } => {
                     let its_type = self.type_of(value, &names);
                     names.assign(name, its_type);
@@ -125,8 +150,15 @@ impl Follower<'_> {
     /// What a loop sets at its end can be read at its start the next time round. So
     /// this repeats the loop until its start has every type that the end can give.
     fn follow_loop(&mut self, a_loop: &Loop, before: KnownNames) -> KnownNames {
-        let item = self.type_of(&a_loop.list, &before).item();
-        let reads_before = self.reads.len();
+        let item = match &a_loop.list {
+            Some(list) => {
+                let typed = self.type_operand(list, a_loop.is_in_snippet, &before);
+                self.uses.loops.push(typed);
+                self.type_of(&list.expression, &before).item()
+            }
+            None => Type::Nothing,
+        };
+        let before_body = self.count_uses();
         let mut at_start = before.clone();
         loop {
             let next_start = self.follow_round(a_loop, &item, &at_start);
@@ -135,7 +167,7 @@ impl Follower<'_> {
             }
             at_start = next_start;
             // The next round finds these again, with every type.
-            self.reads.truncate(reads_before);
+            self.forget_uses_after(before_body);
         }
         let when_empty = self.follow(&a_loop.when_empty, before);
         self.either(&at_start, &when_empty)
@@ -160,6 +192,43 @@ impl Follower<'_> {
             after = self.either(&after, &names);
         }
         after
+    }
+
+    fn count_uses(&self) -> [usize; 3] {
+        let uses = &self.uses;
+        [uses.reads.len(), uses.comparisons.len(), uses.loops.len()]
+    }
+
+    fn forget_uses_after(&mut self, [reads, comparisons, loops]: [usize; 3]) {
+        self.uses.reads.truncate(reads);
+        self.uses.comparisons.truncate(comparisons);
+        self.uses.loops.truncate(loops);
+    }
+
+    fn compare(&mut self, comparison: &Comparison, names: &KnownNames) {
+        let is_in_snippet = comparison.is_in_snippet;
+        let typed = TypedComparison {
+            left: self.type_operand(&comparison.left, is_in_snippet, names),
+            operator: comparison.operator,
+            right: self.type_operand(&comparison.right, is_in_snippet, names),
+        };
+        self.uses.comparisons.push(typed);
+    }
+
+    fn type_operand(
+        &self,
+        operand: &Operand,
+        is_in_snippet: bool,
+        names: &KnownNames,
+    ) -> TypedOperand {
+        TypedOperand {
+            operand: operand.clone(),
+            its_type: if is_in_snippet {
+                Type::Unknown(Reason::InlineSnippet)
+            } else {
+                self.type_of(&operand.expression, names)
+            },
+        }
     }
 
     fn has_too_many_rounds(&self) -> bool {
@@ -218,7 +287,7 @@ fn read_keys(keys: &[Key], variable: Type, context: &Context) -> (Vec<PropertyRe
         };
         reads.push(PropertyRead {
             key: key.clone(),
-            owner: mem::replace(&mut owner, its_type),
+            owner: mem::replace(&mut owner, its_type).without_origin(),
             property,
             is_last: index + 1 == keys.len(),
         });

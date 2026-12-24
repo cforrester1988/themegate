@@ -773,3 +773,110 @@ fn a_json_template_that_cannot_be_opened_leaves_the_type_of_sections_open() {
     assert!(reasons["the JSON can't be read"].is_null(), "{reasons}");
     assert_eq!(json["finished"], true, "{json}");
 }
+
+const CHOICES: &str = r#"{
+    "version": 1, "source": null, "reduced": false,
+    "read": { "metafields": ["product"], "metaobjects": true },
+    "metafields": { "product": { "custom": {
+        "fit": { "type": "single_line_text_field", "choices": ["regular", "slim"] },
+        "photo": { "type": "color" },
+        "sizes": { "type": "list.single_line_text_field" }
+    } } },
+    "metaobjects": {}
+}"#;
+
+/// One mistake on each line for `MetafieldValue`, and one for each of the others.
+const FIT: &str = "\
+{% if product.metafields.custom.fit.value == 'regulr' %}{% endif %}
+{% for size in product.metafields.custom.sizes %}{{ size.width }}{% endfor %}
+{{ product.metafields.custom.photo.red.width }}
+{% if product.metafields.custom.fitt.value == 'slim' %}{% endif %}
+{{ product.metafields.custom.photo.vlaue }}
+{{ product.metafields.custom.fit.value.width }}";
+
+#[test]
+fn a_metafield_value_is_reported_once_with_the_check_alone_and_with_the_others() {
+    let alone = "MetafieldValue:\n  enabled: true\n";
+    let others = [
+        "UndefinedMetafield",
+        "UnknownObjectProperty",
+        "UnknownProperty",
+    ];
+    for (checks, lines_of_others) in [
+        (alone.to_string(), [vec![], vec![], vec![]]),
+        (
+            format!("{alone}{METAFIELD_CHECKS}"),
+            [["fit.liquid:4"], ["fit.liquid:5"], ["fit.liquid:6"]].map(Vec::from),
+        ),
+    ] {
+        let config = format!("Definitions:\n  files: [defs.json]\n{checks}");
+        let files = [
+            (".theme-check.yml", config.as_str()),
+            ("defs.json", CHOICES),
+            ("sections/fit.liquid", FIT),
+        ];
+        let run = gate_check("own-value", &theme("own-value", &files), &[]);
+
+        let finding = "\
+sections/fit.liquid:1:46: warning[MetafieldValue]: The metafield `product.metafields.custom.fit` is never `regulr`. Its choices in defs.json are `regular`, `slim`.
+  |
+1 | {% if product.metafields.custom.fit.value == 'regulr' %}{% endif %}
+  |                                              ^^^^^^^^
+  |
+  = help: Did you mean `regular`? If the store has it, save and import the definitions again.
+";
+        assert!(run.stdout.contains(finding), "{}", run.stdout);
+        let expected = [
+            "sections/fit.liquid:1",
+            "sections/fit.liquid:2",
+            "sections/fit.liquid:3",
+        ];
+        assert_eq!(places(&run.stdout, "MetafieldValue"), expected);
+        for (check, lines) in others.iter().zip(lines_of_others) {
+            let lines: Vec<String> = lines
+                .iter()
+                .map(|line| format!("sections/{line}"))
+                .collect();
+            assert_eq!(places(&run.stdout, check), lines, "{check}: {}", run.stdout);
+        }
+        let summary = "\nMetafieldValue, comparisons and loops with metafields: 3 checked, \
+                       1 not checked (75% checked)\n";
+        assert!(run.stdout.contains(summary), "{}", run.stdout);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_read_or_is_ignored_does_not_stop_the_check_on_values() {
+    let config = "ignore: [snippets/old.liquid]\nDefinitions:\n  files: [defs.json]\n\
+                  MetafieldValue:\n  enabled: true\n";
+    let files = [
+        (".theme-check.yml", config),
+        ("defs.json", CHOICES),
+        ("sections/fit.liquid", FIT),
+        ("snippets/old.liquid", FIT),
+        // The parser gives up on this one, so nothing in it is known.
+        (
+            "snippets/broken.liquid",
+            "{% if product.metafields.custom.fit.value == 'x' %}",
+        ),
+        ("templates/product.json", "{ broken, metafields"),
+        // So `old.json` is a folder.
+        ("templates/old.json/a.txt", ""),
+    ];
+    let run = gate_check("own-value-old", &theme("own-value-old", &files), &[]);
+    let expected = [
+        "sections/fit.liquid:1",
+        "sections/fit.liquid:2",
+        "sections/fit.liquid:3",
+    ];
+    assert_eq!(
+        places(&run.stdout, "MetafieldValue"),
+        expected,
+        "{}",
+        run.stdout
+    );
+    let summary =
+        "\nMetafieldValue, comparisons and loops with metafields: 3 checked, 2 not checked";
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
+}

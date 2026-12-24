@@ -43,6 +43,9 @@ pub enum Reason {
     ConflictingDefinitions,
     /// `product.metafields.custom.size` is a metafield, or else the number of metafields.
     BuiltInName,
+    /// It's read from the metafield itself, and only its `value` has it. The check on values
+    /// reports that.
+    OnlyOnValue,
     /// Shopify doesn't say exactly what a metafield of this type holds.
     MetafieldType,
     /// Nothing says which type of metaobject it is: a metafield's definition without a target,
@@ -81,6 +84,31 @@ pub enum Reason {
 }
 
 impl Reason {
+    /// Whether only something from a metafield or metaobject can be unknown for this reason.
+    pub fn is_about_definitions(self) -> bool {
+        matches!(
+            self,
+            Reason::StoreDefinition
+                | Reason::DefinitionNotRead
+                | Reason::AppDefinition
+                | Reason::NoDefinition
+                | Reason::ConflictingDefinitions
+                | Reason::BuiltInName
+                | Reason::OnlyOnValue
+                | Reason::MetafieldType
+                | Reason::UnknownMetaobjectType
+                | Reason::MetaobjectNotRead
+                | Reason::StandardMetaobject
+                | Reason::NoMetaobjectType
+                | Reason::NoMetaobjectField
+                | Reason::MetaobjectOfPage
+                | Reason::SectionWithPresets
+                | Reason::SectionOnOtherPages
+                | Reason::UnusedSection
+                | Reason::SectionInUnreadCode
+        )
+    }
+
     pub fn text(self) -> &'static str {
         match self {
             Reason::Undeclared => "nothing gives the name a value",
@@ -104,6 +132,7 @@ impl Reason {
             Reason::BuiltInName => {
                 "`size`, `first` and `last` also work without a metafield of that name"
             }
+            Reason::OnlyOnValue => "only the metafield's `value` has the property",
             Reason::MetafieldType => "Shopify doesn't say what this type of metafield holds",
             Reason::UnknownMetaobjectType => "nothing says which type of metaobject it is",
             Reason::MetaobjectNotRead => "no definitions file covers this type of metaobject",
