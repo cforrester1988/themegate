@@ -100,6 +100,6 @@ Reviewed at `8c5406c` by someone who hadn't built it. Fixed in `43986b3`: a sect
 Timed on 2026-12-24 beside other work, best of 10, with this check and the three others for types on, against all four off: Horizon 0.75 and 0.78 s, Dawn 0.51 and 0.49 s, with the same memory. A theme with 1,102 Liquid files takes 15.2 s instead of 6.5, and 13.8 with the three other checks alone.
 
 ## References
-- `Type::Metafield` drops a definition's targets and choices. This item and [definition-values](definition-values.md) extend it.
+- `Type::Metafield` drops a definition's targets and choices. This item and [definition-values](definition-values.done.md) extend it.
 - In a real result, a metafield's allowed targets name `shopify--…` metaobject types that aren't among the metaobject definitions, so a missing `shopify--` type has to be unknown, like `app--`.
 - `Definitions::conflicts` leaves out metaobjects, because no check read them. This item has to add them (DF2).
