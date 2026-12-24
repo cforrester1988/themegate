@@ -1,5 +1,6 @@
-# The gem has the filter `date`. Shopify adds formats by name, as in
-# `date: format: "month_day_year"`: https://shopify.dev/docs/api/liquid/filters/date#date-format
+# Dates as text, and in a `<time>` tag. The gem has the filter `date`. Shopify adds formats by
+# name, as in `date: format: "month_day_year"`:
+# https://shopify.dev/docs/api/liquid/filters/date#date-format
 
 module DateFilters
   include FilterHelpers
@@ -21,7 +22,50 @@ module DateFilters
     format.is_a?(Unknown) ? format : super(input, format)
   end
 
+  # https://shopify.dev/docs/api/liquid/filters/time_tag
+  def time_tag(input, *arguments)
+    options = arguments.last.is_a?(Hash) ? arguments.pop : {}
+    format, *others = [*arguments, options["format"]].compact
+    is_known = format.is_a?(String) && others.empty? && (options.keys - ["format", "datetime"]).empty?
+    return unknown("time_tag with these options") unless is_known
+
+    time = time_with_zone(input)
+    return time if time.is_a?(Unknown)
+
+    text = options.key?("format") ? date(input, { "format" => format }) : date_in_english(input, format)
+    datetime = time.getutc.strftime("%Y-%m-%dT%H:%M:%SZ")
+    datetime = own_datetime(time, options["datetime"]) if options.key?("datetime")
+    found = Unknown.in([text, datetime])
+    return found if found
+    return unknown("time_tag with special characters") if text.match?(/[<>&"']/)
+
+    "<time#{html_attributes({ "datetime" => datetime })}>#{text}</time>"
+  end
+
   private
+
+  # The attribute is in UTC, so it can't be known when the input doesn't name its zone.
+  def time_with_zone(input)
+    has_zone = input.is_a?(String) && input.match?(/\d:\d\d ?([+-]\d\d:?\d\d|Z|UTC)\z/)
+    (Liquid::Utils.to_date(input) if has_zone) || unknown("time_tag with a time without a time zone")
+  end
+
+  # The page shows the names of months and days only in English.
+  def date_in_english(input, format)
+    language = language_of_page
+    return language if language.is_a?(Unknown)
+    return date(input, format) if language.start_with?("en") || !format.match?(WITH_WORDS)
+
+    unknown("the words of a date in #{language}")
+  end
+
+  # The page's example is the same in the time of the input and in UTC.
+  def own_datetime(time, format)
+    return unknown("time_tag with a datetime of #{describe(format)}") unless format.is_a?(String)
+
+    in_utc = time.getutc.strftime(format)
+    in_utc == time.strftime(format) ? in_utc : unknown("the time zone of time_tag's datetime")
+  end
 
   # A theme has its own formats under `date_formats` in its locale files.
   def format_of_theme(name)

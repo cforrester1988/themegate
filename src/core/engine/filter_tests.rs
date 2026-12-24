@@ -53,8 +53,26 @@ const DATA: &str = r##"{
         "blue": { "red": 51, "green": 79, "blue": 180, "alpha": 1.0 },
         "glass": { "red": 51, "green": 79, "blue": 180, "alpha": 0.5 }
     },
+    "font": {
+        "assistant": {
+            "family": "Assistant", "style": "normal", "weight": 400, "system?": false,
+            "variants": [
+                { "$handle": "assistant" }, { "$handle": "assistant-bold" },
+                { "family": "Assistant", "style": "italic", "weight": 400, "system?": false }
+            ]
+        },
+        "assistant-bold": {
+            "family": "Assistant", "style": "normal", "weight": 700, "system?": false,
+            "variants": [{ "$handle": "assistant" }, { "$handle": "assistant-bold" }]
+        },
+        "two-words": {
+            "family": "\"DM Sans\"", "style": "normal", "weight": 400, "system?": false,
+            "variants": null
+        },
+        "arial": { "family": "Arial", "style": "normal", "weight": 400, "system?": true }
+    },
     "globals": {
-        "shop": { "money_format": "${{amount}}" },
+        "shop": { "money_format": "${{amount}}", "money_with_currency_format": "${{amount}} CAD" },
         "request": { "host": "shop.example", "locale": { "iso_code": "en" } }
     }
 }"##;
@@ -109,6 +127,9 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
                 ("glass".to_string(), object("color", "glass")),
                 ("partial".to_string(), object("image", "partial")),
                 ("partial_color".to_string(), object("color", "partial")),
+                ("font".to_string(), object("font", "assistant")),
+                ("two_words".to_string(), object("font", "two-words")),
+                ("arial".to_string(), object("font", "arial")),
             ]);
             question
         })
@@ -166,6 +187,16 @@ fn prices_handles_and_styles() {
             "{{ 1905 | money }} {{ 100100 | money }} {{ 123456789 | money }}",
             text("$19.05 $1,001.00 $1,234,567.89"),
         ),
+        // https://shopify.dev/docs/api/liquid/filters/money_with_currency
+        (
+            "{{ product.price | money_with_currency }} {{ 100100 | money_with_currency }}",
+            text("$10.00 CAD $1,001.00 CAD"),
+        ),
+        // https://shopify.dev/docs/api/liquid/filters/money_without_currency
+        (
+            "{{ product.price | money_without_currency }} {{ 100100 | money_without_currency }}",
+            text("10.00 1,001.00"),
+        ),
         // https://shopify.dev/docs/api/liquid/objects/color#color-referencing-color-settings-directly
         ("{{ blue }}", text("#334fb4")),
         // https://shopify.dev/docs/api/liquid/filters/handleize
@@ -191,6 +222,14 @@ fn prices_handles_and_styles() {
         ("{{ nil | money }}", "money with nothing"),
         ("{{ '10' | money }}", "money with string"),
         (
+            "{{ product | money_with_currency }}",
+            "money_with_currency with product",
+        ),
+        (
+            "{{ 1.5 | money_without_currency }}",
+            "money_without_currency with float",
+        ),
+        (
             "{{ \"It's\" | handle }}",
             "handleize with special characters",
         ),
@@ -204,6 +243,56 @@ fn prices_handles_and_styles() {
             "{{ '2024-04-14' | date: format: 'abbreviated_date' }}",
             "date with the format abbreviated_date",
         ),
+    ]);
+}
+
+/// <https://shopify.dev/docs/api/liquid/filters/time_tag>
+/// The page's example with `abbreviated_date` can't match, because it shows only one date in
+/// that format.
+#[test]
+fn tags_for_times() {
+    let tag = |datetime: &str| format!("<time datetime=\"{datetime}\">April 14, 2022</time>");
+    let time = "{{ '2022-04-14 16:56:02 -0400' | time_tag:";
+    let cases = [
+        ("'%B %d, %Y' }}", tag("2022-04-14T20:56:02Z")),
+        ("'%B %d, %Y', datetime: '%Y-%m-%d' }}", tag("2022-04-14")),
+    ];
+    let cases = cases.map(|(options, expected)| (format!("{time} {options}"), expected));
+    let cases: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(text, expected)| (text.as_str(), expected.clone()))
+        .collect();
+    assert_prints(&cases);
+
+    let options = "time_tag with these options";
+    let no_zone = "time_tag with a time without a time zone";
+    assert_unknown(&[
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: format: 'abbreviated_date' }}",
+            "date with the format abbreviated_date",
+        ),
+        ("{{ '2022-04-14 16:56:02 -0400' | time_tag }}", options),
+        ("{{ '2022-04-14 16:56:02 -0400' | time_tag: 5 }}", options),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%Y', class: 'a' }}",
+            options,
+        ),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%Y', datetime: '%H' }}",
+            "the time zone of time_tag's datetime",
+        ),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '<b>%Y</b>' }}",
+            "time_tag with special characters",
+        ),
+        ("{{ '2022-04-14' | time_tag: '%Y' }}", no_zone),
+        (
+            "{{ '2022-14-14 99:56:02 -0400' | time_tag: '%Y' }}",
+            no_zone,
+        ),
+        ("{{ 1650000000 | time_tag: '%Y' }}", no_zone),
+        ("{{ nil | time_tag: '%Y' }}", no_zone),
+        ("{{ product | time_tag: '%Y' }}", no_zone),
     ]);
 }
 
@@ -576,6 +665,9 @@ fn texts_in_two_languages() {
         // https://shopify.dev/docs/api/liquid/filters/date#date-setting-format-options-in-locale-files
         "{{ '2022-04-14 16:56:02 -0400' | date: format: 'month_day_year' }}",
         "{{ '2022-04-14' | date: format: 'only_english' }}",
+        // https://shopify.dev/docs/api/liquid/filters/time_tag#time_tag-setting-format-options-in-locale-files
+        "{{ '2022-04-14 16:56:02 -0400' | time_tag: format: 'month_day_year' }}",
+        "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%B' }}",
     ];
     let render_in = |language: &str| {
         render_each(&texts, |shared| {
@@ -636,6 +728,8 @@ fn texts_in_two_languages() {
         "<a href=\"/a\">Go</a> [unknown: whether t escapes a value in the text of link_html]",
         "April 14, 2022",
         "2022",
+        "<time datetime=\"2022-04-14T20:56:02Z\">April 14, 2022</time>",
+        "<time datetime=\"2022-04-14T20:56:02Z\">April</time>",
     ];
     assert_eq!(printed(&english), expected);
     assert!(english.iter().all(|one| one.errors.is_empty()));
@@ -658,8 +752,10 @@ fn texts_in_two_languages() {
         "Shopify's own text shopify.checkout.pay in fr"
     );
     // The page has the names of months only in English.
-    let cause = &french[8].unknown_values[0].cause;
-    assert_eq!(cause, "the words of a date in fr");
+    for place in [8, 10, 11] {
+        let cause = &french[place].unknown_values[0].cause;
+        assert_eq!(cause, "the words of a date in fr");
+    }
     let message = &french[9].errors[0].message;
     assert_eq!(message, "the date format only_english is missing in fr");
 }
