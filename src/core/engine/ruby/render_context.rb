@@ -19,6 +19,15 @@ class RenderContext < Liquid::Context
     Unknown.because(cause)
   end
 
+  def mistake(message)
+    registers[:mistakes] << { name: template_name, line: line_number, message: message }
+  end
+
+  def path_of_page
+    request = static_environments.first["request"]
+    request ? request["path"] : unknown("request isn't in the data")
+  end
+
   def evaluate(expression)
     RenderContext.running = self
     value = super

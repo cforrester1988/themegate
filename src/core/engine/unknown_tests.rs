@@ -31,6 +31,7 @@ fn render_with(theme: &[(&str, &str)], data: &str, strict_names: bool) -> Render
     let shared = Shared {
         data: store(data).unwrap(),
         shopify_filters: reference_list().filter_names(),
+        shopify_tags: vec!["form".to_string()],
         ..files(theme)
     };
     let mut question = strict("sections/a", json!({}));
@@ -158,6 +159,20 @@ fn mistakes_beside_an_unknown_value_are_reported() {
         error("sections/a", 3, "divided by 0"),
     ];
     assert_eq!(rendered.errors, expected);
+}
+
+#[test]
+fn a_tag_that_is_not_built_is_unknown_and_its_content_renders() {
+    let text = "{% if false %}{% form 'x' %}{% endform %}{% endif %}\n\
+                {% form 'x' %}in{{ form.errors }}{% endform %}{% sparkle %}";
+    let rendered = render(&[("sections/a.liquid", text)], SHIRT);
+    let mark = "[unknown: the tag form]";
+    let printed = format!("\n{mark}in{mark}Liquid syntax error");
+    assert!(rendered.text.starts_with(&printed), "{}", rendered.text);
+    let expected = error("sections/a", 2, "Unknown tag 'sparkle'");
+    assert_eq!(rendered.errors, [expected]);
+    let expected = unknown("sections/a", 2, "the tag form");
+    assert_eq!(rendered.unknown_values, [expected]);
 }
 
 #[test]

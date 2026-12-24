@@ -6,8 +6,15 @@
 class Templates
   MOST_OUTPUT_BYTES = 10_000_000
 
+  FILTERS = [
+    AssetFilters, DateFilters, HandleFilters, ImageFilters, JsonFilters, MoneyFilters,
+    PlaceholderFilters, TranslationFilters,
+  ].freeze
+
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|
     AttachedFile::NAMES.each { |name| environment.register_tag(name, AttachedFile) }
+    environment.register_tag("style", StyleTag)
+    FILTERS.each { |filters| environment.register_filter(filters) }
     environment.default_resource_limits = { render_length_limit: MOST_OUTPUT_BYTES }
   end
 
@@ -44,10 +51,11 @@ class Templates
     file.template
   end
 
-  # Tags that the engine doesn't know, in all files of this render, run or not.
-  def unknown_tags
+  # Tags that Shopify doesn't have, in all files of this render, run or not.
+  def misspelled_tags(shopify_tags)
     @used_files.flat_map do |name, file|
-      file.unknown_tags.map { |tag| tag.error_in(name) }
+      misspelled = file.unknown_tags.reject { |tag| shopify_tags.include?(tag.tag_name) }
+      misspelled.map { |tag| tag.error_in(name) }
     end
   end
 

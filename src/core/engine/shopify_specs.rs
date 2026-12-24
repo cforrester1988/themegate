@@ -13,8 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::run::Ending;
-use super::store::Store;
-use super::tests::engine;
+use super::tests::{engine, files as files_only};
 use super::{Engine, RUBY_FILES, Render, Shared};
 
 /// Which tests the engine doesn't pass, why, and what it gives instead.
@@ -152,8 +151,7 @@ fn misses_in(engine: &Engine, group: &Group) -> Vec<String> {
     }
     let shared = Shared {
         files,
-        data: Store::empty(),
-        shopify_filters: Vec::new(),
+        ..files_only(&[])
     };
     let results = engine.render_all(&shared, &renders).unwrap();
 

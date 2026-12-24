@@ -77,6 +77,8 @@ class ThemeObject < Liquid::Drop
     if @properties.key?(name)
       @read[name] = @data.read(@properties[name]) unless @read.key?(name)
       @read[name]
+    elsif type_name == "link" && LinksInMenus::PROPERTIES.include?(name)
+      LinksInMenus.read(name, self, RenderContext.running.path_of_page)
     elsif @type.documented.include?(name)
       RenderContext.running.unknown("#{type_name}.#{name} isn't in the data")
     elsif property?(name)
@@ -114,6 +116,7 @@ class ThemeObject < Liquid::Drop
     when "image" then self["src"].to_s
     when "country" then self["name"].to_s
     when "color_scheme" then self["id"].to_s
+    when "url" then self["url"].to_s
     when "focal_point" then "#{self["x"]}% #{self["y"]}%"
     else RenderContext.running.unknown("what #{type_name} prints").to_s
     end

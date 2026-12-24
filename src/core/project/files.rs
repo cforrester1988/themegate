@@ -77,7 +77,7 @@ pub fn read_text(theme_root: &Path, path: &str) -> Result<String, String> {
 }
 
 /// The names in a folder, sorted. A folder that doesn't exist has none.
-fn file_names(folder: &Path) -> io::Result<Vec<String>> {
+pub fn file_names(folder: &Path) -> io::Result<Vec<String>> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),

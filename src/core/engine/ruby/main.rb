@@ -5,21 +5,45 @@
 require "json"
 require "shopify_liquid"
 require "attached_files"
+require "style_tag"
 require "unknown_tags"
 require "parse_context"
 require "unknown"
+require "links_in_menus"
 require "theme_data"
 require "unknown_in_tags"
 require "filter_calls"
 require "render_context"
 require "names"
+require "filters/helpers"
+require "filters/assets"
+require "filters/dates"
+require "filters/handles"
+require "filters/images"
+require "filters/json"
+require "filters/money"
+require "filters/placeholders"
+require "filters/plural_forms"
+require "filters/product_for_json"
+require "filters/translations"
 require "templates"
 
 # What all renders of a run work with.
-Theme = Struct.new(:templates, :data, :shopify_filters)
+class Theme
+  attr_reader :templates, :data, :for_context
 
-def read_theme(shared)
-  Theme.new(Templates.new(shared["files"]), ThemeData.new(shared["data"]), shared["shopify_filters"])
+  # `shared` is the first line from gate.
+  def initialize(shared)
+    @templates = Templates.new(shared["files"])
+    @data = ThemeData.new(shared["data"])
+    @for_context = {
+      shopify_filters: shared["shopify_filters"],
+      shopify_tags: shared["shopify_tags"],
+      assets: shared["assets"],
+      translations: shared["translations"]["by_language"],
+      shopifys_translations: shared["translations"]["shopifys"],
+    }
+  end
 end
 
 def render(theme, question)
@@ -27,7 +51,7 @@ def render(theme, question)
   context = context_for(theme, question)
   text = text_of(theme.templates, question["name"], context)
   mistakes = context.registers[:mistakes]
-  theme.templates.unknown_tags.each { |error| mistakes << describe(error) }
+  theme.templates.misspelled_tags(context.registers[:shopify_tags]).each { |error| mistakes << describe(error) }
   { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a }
 end
 
@@ -36,11 +60,11 @@ def context_for(theme, question)
     mistakes: Set.new,
     unknown_values: Set.new,
     names: (Names.new(theme.templates) if question["strict_names"]),
-    shopify_filters: theme.shopify_filters,
     global_names: theme.data.global_names,
     # The gem looks for snippets under these names.
     file_system: theme.templates,
     template_factory: theme.templates,
+    **theme.for_context,
   }
   context = RenderContext.build(
     environment: Templates::ENVIRONMENT,
@@ -73,7 +97,7 @@ rescue StandardError, NoMemoryError => error
   JSON.generate({ failed: "#{error.class}: #{error.message}" })
 end
 
-theme = read_theme(JSON.parse($stdin.gets))
+theme = Theme.new(JSON.parse($stdin.gets))
 puts JSON.generate({ ready: true })
 $stdout.flush
 while (line = $stdin.gets)

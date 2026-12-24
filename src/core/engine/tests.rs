@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 
 use super::run::Ending;
 use super::store::Store;
+use super::theme_files::Assets;
+use super::translations::Translations;
 use super::{Engine, LiquidError, RUBY_FILES, Render, Rendered, Shared, installed_folder};
 use crate::core::error::Error;
 
@@ -20,8 +22,11 @@ pub fn files(files: &[(&str, &str)]) -> Shared {
         files: files
             .map(|(path, text)| (path.to_string(), text.to_string()))
             .collect(),
+        assets: Assets::new(),
+        translations: Translations::default(),
         data: Store::empty(),
         shopify_filters: Vec::new(),
+        shopify_tags: Vec::new(),
     }
 }
 
@@ -591,7 +596,7 @@ fn an_engine_that_cannot_start_says_why() {
 }
 
 /// Not in /tmp, which can be too small for the engine.
-fn temporary_folder() -> PathBuf {
+pub fn temporary_folder() -> PathBuf {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tmp");
     fs::create_dir_all(&folder).unwrap();
     folder

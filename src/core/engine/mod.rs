@@ -9,7 +9,13 @@ mod made_by;
 mod run;
 pub mod store;
 mod system_calls;
+pub mod theme_files;
+mod translations;
 
+#[cfg(test)]
+mod filter_tests;
+#[cfg(test)]
+mod sample_tests;
 #[cfg(test)]
 mod shopify_specs;
 #[cfg(test)]
@@ -29,17 +35,50 @@ use crate::core::error::Error;
 use compiled_ruby::CompiledRuby;
 use run::Ending;
 use store::Store;
+use theme_files::Assets;
+use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 13] = [
+const RUBY_FILES: [(&str, &str); 26] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     ("early_exits.rb", include_str!("ruby/early_exits.rb")),
     ("filter_calls.rb", include_str!("ruby/filter_calls.rb")),
+    ("filters/assets.rb", include_str!("ruby/filters/assets.rb")),
+    ("filters/dates.rb", include_str!("ruby/filters/dates.rb")),
+    (
+        "filters/handles.rb",
+        include_str!("ruby/filters/handles.rb"),
+    ),
+    (
+        "filters/helpers.rb",
+        include_str!("ruby/filters/helpers.rb"),
+    ),
+    ("filters/images.rb", include_str!("ruby/filters/images.rb")),
+    ("filters/json.rb", include_str!("ruby/filters/json.rb")),
+    ("filters/money.rb", include_str!("ruby/filters/money.rb")),
+    (
+        "filters/placeholders.rb",
+        include_str!("ruby/filters/placeholders.rb"),
+    ),
+    (
+        "filters/plural_forms.rb",
+        include_str!("ruby/filters/plural_forms.rb"),
+    ),
+    (
+        "filters/product_for_json.rb",
+        include_str!("ruby/filters/product_for_json.rb"),
+    ),
+    (
+        "filters/translations.rb",
+        include_str!("ruby/filters/translations.rb"),
+    ),
+    ("links_in_menus.rb", include_str!("ruby/links_in_menus.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
     ("parse_context.rb", include_str!("ruby/parse_context.rb")),
     ("render_context.rb", include_str!("ruby/render_context.rb")),
     ("shopify_liquid.rb", include_str!("ruby/shopify_liquid.rb")),
+    ("style_tag.rb", include_str!("ruby/style_tag.rb")),
     ("templates.rb", include_str!("ruby/templates.rb")),
     ("theme_data.rb", include_str!("ruby/theme_data.rb")),
     ("unknown.rb", include_str!("ruby/unknown.rb")),
@@ -61,10 +100,15 @@ pub struct Engine {
 pub struct Shared {
     /// The text of the theme's Liquid files by path.
     pub files: BTreeMap<String, String>,
+    pub assets: Assets,
+    pub translations: Translations,
+    /// The store's objects.
     pub data: Store,
     /// The names of all filters that Shopify has. One that isn't built here gives an
     /// unknown value, and any other name is a mistake.
     pub shopify_filters: Vec<String>,
+    /// The same for tags.
+    pub shopify_tags: Vec<String>,
 }
 
 /// One file to render, with its data.

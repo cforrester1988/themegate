@@ -1,7 +1,13 @@
 # Stands in for tags that the engine doesn't know. Liquid itself refuses the whole
 # file then. This way only the tag is an error, and the rest still renders.
+#
+# A tag that Shopify has, but that isn't built here, is an unknown value instead of an
+# error. What's inside it still renders.
 
 class UnknownTag < Liquid::Tag
+  # These give their content a variable of their own name, such as `form.errors`.
+  WITH_VARIABLE = ["form", "paginate"].freeze
+
   def initialize(name, markup, parse_context)
     super
     # Noted here and not when it's rendered, because the tag can be in a part that isn't
@@ -17,8 +23,13 @@ class UnknownTag < Liquid::Tag
     error
   end
 
-  def render_to_output_buffer(context, _output)
-    raise error_in(context.template_name)
+  def render_to_output_buffer(context, output)
+    raise error_in(context.template_name) unless context.registers[:shopify_tags].include?(tag_name)
+
+    context.line_number = line_number
+    value = context.unknown("the tag #{tag_name}")
+    context.scopes.last[tag_name] = value if WITH_VARIABLE.include?(tag_name)
+    output << value.to_s
   end
 end
 
