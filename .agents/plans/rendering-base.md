@@ -40,6 +40,15 @@ D31, D33, D35 from the decisions log.
 - P2 The sample store is written by hand. Shopify's own demo store appears in its documentation, but copying it would mix its text and licence into the program for no gain.
 - P3 The 95% in A2 is a rough target. R5's list gives 97% or more in the count.
 
+Decided by the orchestrator during the review, without the user:
+- P4 `image_url` without a size stays unknown. Its page calls it an error, but Horizon and Dawn rely on it.
+- P5 `t` leaves an apostrophe as it is and escapes `<`, `>`, `&` and `"`. The page contradicts itself: its sentence says that any HTML character is escaped, its example prints `You've`. The example is printed output, and both look the same in a browser.
+- P6 In a `case` on an unknown value the first `when` that can match runs, once, and the rest is skipped.
+- P7 A name assigned behind a condition that an unknown value decided stays known (RN3). The render lists those conditions with their places.
+- P8 What the documentation settles is built, with its address in the test. Where it leaves a part open, that part stays unknown.
+- P9 Data is checked against the object list when it's read, and a mistake names the data file and line, never the theme.
+- P10 `loading` is unknown in a snippet that's rendered alone.
+
 ## Open decisions
 None.
 
@@ -77,27 +86,32 @@ Steps 1 and 2 are built. Step 3 goes on `feature/more-filters`.
 - `gate check` prints the same as before on Horizon and Dawn, in the same time.
 
 Where Shopify's documentation is silent, the value is unknown:
-- `money`: formats other than `{{amount}}`, prices from 1000.00 up (no separator is shown), below 0, and anything but a whole number.
-- `image_tag`: the default `srcset` above a width of 400, `loading` inside a section when the theme doesn't set it, a size that isn't whole and would round up, an address that isn't from `image_url`.
-- `image_url`: a size above the picture's own, the `src` text alone, a country's flag. Without a size the page calls it an error, but Shopify's own two themes do it 22 times, so it's unknown and not a mistake.
+- `money`: formats other than `{{amount}}`, prices below 0, and anything but a whole number.
+- `image_tag`: the default `srcset` for exactly 832 or 1200 and above 1500, `loading` in the first three sections (it's `eager`, but no example prints it), a size that would round up, the `alt` of an image that has none and may belong to a product, an address that isn't from `image_url`.
+- `image_url`: no size (P4), a size above the picture's own, the `src` text alone, other options than a width for a country's flag.
 - `handleize`: special characters at the end, accents, apostrophes, underscores.
-- `json`: `<`, `>`, `&`, letters outside ASCII, and every object but a product with a single variant.
+- `json`: `<`, `>`, letters outside ASCII, and every object but a product with a single variant.
 - `t`: whether a value with HTML characters is escaped in an `_html` text, a count of 0 when the theme has a `zero` form that the language doesn't use, Shopify's own texts in other languages than English.
-- `inline_asset_content`: a file between 15,000 and 15,360 bytes. `placeholder_svg_tag`: the drawing, which is Shopify's work. `date` with a format by name.
-- What an object prints, except image, country, color scheme, focal point and url.
+- `date`: Shopify's own formats by name, and the names of months and days in other languages than English.
+- `inline_asset_content`: a file between 15,000 and 15,360 bytes. `placeholder_svg_tag`: the drawing, which is Shopify's work.
+- What an object prints, except image, country, color scheme, focal point, url, option value and an opaque color. A money object prints its cents, but Shopify's list has no property for them, so data can't hold them.
 
 Calls made by the implementer:
 - An unbuilt tag that Shopify has, such as `form`, is an unknown value and its content renders. Only a name that isn't in Shopify's list of tags is a mistake.
 - Text and data keep their places: `store/` reads the data, `theme_files.rs` and `translations.rs` the theme's folder, and Ruby gets finished values (AR8).
 - `link.active` and `link.current` come from the page's path, because fixed data would be wrong on every other page.
-- `t` escapes the whole text, the values included, as the page's sentence says. Its example shows an apostrophe that isn't escaped.
 - Attributes of `image_tag` stand in the order of the page's examples. Where the examples don't show an order, it's the theme's.
 - The version and the theme's number in addresses are always 1.
 - Shopify's texts are read from `shopify_system_translations.json` beside the object list when a render starts. The list has the MIT licence; nothing of it is in the program.
 - The rules for plurals are written from Unicode's CLDR, which the documentation names. They cover the languages that Shopify translates its own messages into; in any other a text with `count` is unknown.
 
+- Three types in Shopify's list are corrected, since the pages' own examples show others: `shop.money_format` and `money_with_currency_format` are texts, `variant.options` is a list.
+- An option value in the data is an object, as the corrected list says, also in `selected_value`.
+- A part of a tag that can't be known shows the marker in its place, as in `srcset="[unknown: ...]"`, and the rest of the tag still prints.
+
 Known limits, for [page-rendering](page-rendering.md) and [snippet-tests](snippet-tests.md):
-- What a condition with an unknown value decides isn't marked: a name assigned inside it looks known. The cause is listed.
+- Conditions decided by an unknown value are listed once per line, so two on one line count as one.
+- A collection or page that the data doesn't have counts as there, so `{% if collections.x == empty %}` takes the branch for one that exists. The condition is listed.
 - `{% paginate %}` isn't built, so a list inside it has all its items.
 - `LiquidError` doesn't say which kind of finding it is, and nothing counts the known output tags yet (RN4).
 - Several sets of data can't be put on top of each other yet, and nothing can stand beside `$handle`.
