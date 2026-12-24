@@ -272,3 +272,95 @@ fn metafields() {
         ),
     ]);
 }
+
+/// <https://shopify.dev/docs/api/liquid/filters/external_video_tag>
+#[test]
+fn external_videos() {
+    let frame = |class: &str, color: &str| {
+        format!(
+            "<iframe frameborder=\"0\" allow=\"accelerometer; autoplay; encrypted-media; gyroscope; \
+             picture-in-picture\" allowfullscreen=\"allowfullscreen\"{class} \
+             src=\"https://www.youtube.com/embed/abc_1?{color}controls=1&amp;enablejsapi=1&amp;\
+             modestbranding=1&amp;origin=https%3A%2F%2Fshop.example&amp;playsinline=1&amp;rel=0\" \
+             title=\"Mug beats\"></iframe>"
+        )
+    };
+    assert_prints(&[
+        // https://shopify.dev/docs/api/liquid/filters/external_video_url
+        (
+            "{{ videos.youtube | external_video_url: color: 'white' | external_video_tag }}",
+            frame("", "color=white&amp;"),
+        ),
+        (
+            "{{ videos.youtube | external_video_url: color: 'white' | external_video_tag: class:'youtube-video' }}",
+            frame(" class=\"youtube-video\"", "color=white&amp;"),
+        ),
+        // https://shopify.dev/docs/api/liquid/objects/external_video#external_video-media_type
+        ("{{ videos.youtube | external_video_tag }}", frame("", "")),
+    ]);
+    assert_errors(&[
+        (
+            "{{ 'https://www.youtube.com/embed/abc' | external_video_tag }}",
+            "external_video_tag needs a video, or the address from external_video_url, not string",
+        ),
+        (
+            "{{ 5 | external_video_tag }}",
+            "external_video_tag needs a video, or the address from external_video_url, not integer",
+        ),
+    ]);
+    let alone = "how external_video_url is printed without external_video_tag";
+    let options = "external_video_url with these options";
+    let order = "the order of the options of external_video_url";
+    assert_unknown(&[
+        (
+            "{{ nil | external_video_tag }}",
+            "external_video_tag with nothing",
+        ),
+        (
+            "{{ header | external_video_tag }}",
+            "external_video_url with image",
+        ),
+        (
+            "{{ 'a' | external_video_url }}",
+            "external_video_url with string",
+        ),
+        ("{{ videos.youtube | external_video_url }}", alone),
+        (
+            "{{ videos.youtube | external_video_url | append: '&a=1' }}",
+            alone,
+        ),
+        (
+            "{{ videos.youtube | external_video_url: autoplay: true | external_video_tag }}",
+            options,
+        ),
+        (
+            "{{ videos.youtube | external_video_url: 'white' | external_video_tag }}",
+            options,
+        ),
+        // Sorted it would be behind `controls`, and before it if the theme's come first.
+        (
+            "{{ videos.youtube | external_video_url: loop: 1 | external_video_tag }}",
+            order,
+        ),
+        (
+            "{{ videos.vimeo | external_video_tag }}",
+            "external_video_url with a video from vimeo",
+        ),
+        (
+            "{{ videos.youtube | external_video_tag: class: 'a', loading: 'lazy' }}",
+            "external_video_tag with these attributes",
+        ),
+        (
+            "{{ videos.youtube | external_video_tag: title: 'a' }}",
+            "external_video_tag with these attributes",
+        ),
+        (
+            "{{ videos.youtube | external_video_tag: class: nil }}",
+            "the attribute class with nothing",
+        ),
+        (
+            "{{ videos.without-alt | external_video_tag }}",
+            "the title of a video without an alt text",
+        ),
+    ]);
+}
