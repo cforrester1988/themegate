@@ -484,6 +484,7 @@ fn texts_in_two_languages() {
         "{{ 'hello' | t }}",
         "{{ 'items' | t }}",
         "{{ 'shopify.checkout.pay' | t: name: 'x' }}",
+        "{{ 'link_html' | t: to: '/a' }} {{ 'link_html' | t: to: '/a?b&c' }}",
     ];
     let render_in = |language: &str| {
         render_each(&texts, |shared| {
@@ -500,6 +501,7 @@ fn texts_in_two_languages() {
                 ("bar", "It's <b>free</b>"),
                 ("bar_html", "It's <b>free</b>"),
                 ("only_english", "Yes"),
+                ("link_html", "<a href=\"{{ to }}\">Go</a>"),
             ];
             let french = [
                 ("hello", "Bonjour {{ name }} !"),
@@ -537,6 +539,7 @@ fn texts_in_two_languages() {
         "[unknown: a translation without its value name]",
         "[unknown: a translation for one or many without a count]",
         "Pay x",
+        "<a href=\"/a\">Go</a> [unknown: whether t escapes a value in the text of link_html]",
     ];
     assert_eq!(printed(&english), expected);
     assert!(english.iter().all(|one| one.errors.is_empty()));

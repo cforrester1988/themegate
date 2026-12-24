@@ -10,6 +10,7 @@ module TranslationFilters
   # https://shopify.dev/docs/api/liquid/filters/translate
   def translate(key, values = {})
     return unknown("t with #{describe(key)}") unless key.is_a?(String)
+    return unknown("t with the option #{describe(values)}") unless values.is_a?(Hash)
 
     language = global("request")["locale"]
     language = language && language["iso_code"]
@@ -73,6 +74,12 @@ module TranslationFilters
     missing = text.scan(pattern).flatten.compact.reject { |name| !values[name].nil? }
     return unknown("a translation without its value #{missing.first}") unless missing.empty?
 
-    text.gsub(pattern) { Liquid::Utils.to_s(values[$1 || $2]) }
+    texts = values.transform_values { |value| Liquid::Utils.to_s(value) }
+    # The page only says that the text itself stays HTML.
+    if key.end_with?("_html") && texts.values.any?(/[<>&"']/)
+      return unknown("whether t escapes a value in the text of #{key}")
+    end
+
+    text.gsub(pattern) { texts[$1 || $2] }
   end
 end

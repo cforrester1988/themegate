@@ -11,10 +11,13 @@ module LinksInMenus
     return false if path.nil?
     return any_child?(link, property.delete_prefix("child_")) if property.start_with?("child_")
 
-    is_current = without_collection(link["url"]) == without_collection(path)
+    address = link["url"]
+    return address if address.is_a?(Unknown)
+
+    is_current = without_collection(address) == without_collection(path)
     return is_current if property == "current" || is_current
 
-    active?(link["url"], path)
+    active?(address, path)
   end
 
   # "Matches, or contains": `/blogs/news` for the page `/blogs/news/first-post`.

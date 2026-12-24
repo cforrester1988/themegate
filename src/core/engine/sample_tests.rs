@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::store::Store;
 use super::store::sample::sample_store;
-use super::tests::{engine, temporary_folder};
+use super::tests::{engine, files, strict, temporary_folder};
 use super::theme_files::read_theme;
 use super::unknown_tests::reference_list;
 use super::{Render, Rendered, Shared};
@@ -63,6 +63,35 @@ fn a_themes_folder_gives_its_texts_and_assets() {
 fn the_sample_store_fits_shopifys_list() {
     let store = sample_store(&reference_list()).map_err(|error| error.to_string());
     assert_eq!(store.err(), None);
+}
+
+/// <https://shopify.dev/docs/api/liquid/objects/link#link-active>
+#[test]
+fn links_in_menus_know_the_page() {
+    let text = "{% for link in linklists.main-menu.links %}{{ link.title }}: {{ link.current }} \
+                {{ link.active }} {{ link.child_current }} {{ link.child_active }}\n{% endfor %}";
+    let mut shared = files(&[("sections/a.liquid", text)]);
+    shared.data = sample_store(&reference_list()).unwrap();
+    let at = |path: &str| {
+        let mut question = strict("sections/a", json!({}));
+        let request = json!({ "path": path });
+        question.globals.insert("request".to_string(), request);
+        question
+    };
+    let questions = [at("/collections/summer?page=2"), at("/pages/contact/x")];
+    let results = engine().render_all(&shared, &questions).unwrap();
+    let texts: Vec<&str> = results
+        .iter()
+        .map(|result| result.as_ref().unwrap().text.as_str())
+        .collect();
+    // Every address contains that of the home page, `/`. The page doesn't say what
+    // happens then.
+    let home = "Home: false [unknown: whether a link to / is active] false false\n";
+    let expected = [
+        format!("{home}Catalog: false false true true\nContact: false false false false\n"),
+        format!("{home}Catalog: false false false false\nContact: false true false false\n"),
+    ];
+    assert_eq!(texts, expected);
 }
 
 /// The share of snippets without an unknown value from a filter or tag. A theme gives its

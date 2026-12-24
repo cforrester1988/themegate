@@ -17,9 +17,11 @@ module MoneyFilters
     return unknown("#{filter} with a price below 0 or from 1000.00 up") unless cents.between?(0, 99_999)
 
     # The other formats, such as `{{amount_with_comma_separator}}`, aren't described there.
-    amount = /\{\{\s*amount\s*\}\}/
-    return unknown("the money format #{format.tr("{}", "")}") unless format.match?(amount)
+    placeholder = /\{\{\s*(\w+)\s*\}\}/
+    if format.scan(placeholder).flatten != ["amount"]
+      return unknown("the money format #{format.tr("{}", "")}")
+    end
 
-    format.sub(amount, "#{cents / 100}.#{(cents % 100).to_s.rjust(2, "0")}")
+    format.sub(placeholder, "#{cents / 100}.#{(cents % 100).to_s.rjust(2, "0")}")
   end
 end
