@@ -1,6 +1,6 @@
 # Gate's own checks
 
-`gate check` runs Shopify's rules and three checks of its own. `UnknownProperty` and `UnknownObjectProperty` are off until you turn them on.
+`gate check` runs Shopify's rules and four checks of its own. All but `UndefinedSetting` are off until you turn them on.
 
 ## UndefinedSetting
 
@@ -9,6 +9,23 @@ Reports a read of a setting that no schema defines, such as `{{ settings.button_
 - `settings.x` is compared with `config/settings_schema.json`, `section.settings.x` with the section's own schema, and `block.settings.x` with the block's own schema or the blocks that the section defines. Other names are followed: after `assign s = block.settings`, so is `s.x`.
 - When it can't tell which schema counts, it reports nothing. That's so for `section.settings.x` in a snippet, for `settings[name]`, for `settings.x` in a snippet that is given its own `settings`, and for settings that a snippet gets under any other name, such as `block_settings`. The end of the output says how many reads weren't checked. When a tag that Shopify's parser can't read may be the cause, and no finding mentions it, the line after that names the tag.
 - When a schema can't be read, the run ends with code 2 and says which one.
+
+## UndefinedMetafield
+
+Reports a metafield that has no definition, such as `{{ product.metafields.custom.lead_tme }}`. Liquid gives no error for it and prints nothing. It's a warning and **off by default**:
+
+```yaml
+UndefinedMetafield:
+  enabled: true
+  ignoreNamespaces: [reviews]
+```
+
+- It compares the code with [definitions files](definitions.md) in the project, or with `.shopify/metafields.json`, and never contacts a store. A file holds what one store had on one day, so a report can also mean that the file is old. The message names the file and the store.
+- It knows what the metafield is read from: one that's defined for variants is reported when it's read from a product. When the code can read it from either, one definition is enough.
+- Settings that the theme editor connected to a metafield, in JSON templates and section groups, are checked too.
+- **A metafield can have a value without a definition,** for example one that an app or an old import wrote. Such a report is true but of no use, so list the namespace under `ignoreNamespaces`. Shopify's own themes read `reviews`, which only stores with a review app have.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a kind of object that no file covers, such as customers in Shopify's file, a namespace that starts with `app--` or `$app`, `metafields.custom[key]`, a loop over a whole namespace, and an object that isn't known. `size`, `first` and `last` without a definition aren't reported either, because `product.metafields.custom.size` then gives the number of metafields.
+- It doesn't see, or count, metafields in a tag that Shopify's parser can't read, or in a text such as `where: 'metafields.custom.lead_tme'`.
 
 ## UnknownProperty and UnknownObjectProperty
 
@@ -25,9 +42,10 @@ UnknownObjectProperty:
 ```
 
 - They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
-- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, for `product[name]`, and for metafields and metaobjects.
+- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, for `product[name]`, and for metaobjects.
 - The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 37% on those 100 themes, so no report doesn't mean no mistake.
-- Settings are left to `UndefinedSetting`, and names that don't exist to Shopify's `UndefinedObject`.
+- With definitions files they also know what a metafield's `value` holds: `{{ product.metafields.custom.lead_time.value.width }}` is reported when it's a number. Lists of products, files and the like aren't followed.
+- Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, and names that don't exist to Shopify's `UndefinedObject`.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
 
 ## Settings

@@ -442,3 +442,201 @@ fn how_much_was_checked_is_shown_only_when_the_check_is_on() {
         assert_eq!(coverage["count"].as_u64(), expected, "{json}");
     }
 }
+
+const METAFIELD_CHECKS: &str = "UndefinedMetafield:\n  enabled: true\nUnknownProperty:\n  \
+                                enabled: true\nUnknownObjectProperty:\n  enabled: true\n";
+/// What `shopify theme metafields pull` writes, with one text and one kind without any.
+const SHOPIFYS_METAFIELDS: &str = r#"{ "collection": [], "product": [{
+    "key": "lead_time", "namespace": "custom", "name": "Lead time", "description": null,
+    "type": { "name": "single_line_text_field", "category": "TEXT" }
+}] }"#;
+
+#[test]
+fn a_metafield_without_a_definition_is_reported_once() {
+    let page = "\
+{{ product.metafields.custom.lead_tme.value.width }}
+{{ product.metafields.custom.lead_time.value.width }}
+{{ collection.metafields.custom.x }}
+";
+    let files = [
+        (".theme-check.yml", METAFIELD_CHECKS),
+        (".shopify/metafields.json", SHOPIFYS_METAFIELDS),
+        ("templates/page.liquid", page),
+    ];
+    let run = gate_check("own-metafield", &theme("own-metafield", &files), &[]);
+    let finding = "\
+templates/page.liquid:1:30: warning[UndefinedMetafield]: The metafield `product.metafields.custom.lead_tme` isn't defined in .shopify/metafields.json.
+  |
+1 | {{ product.metafields.custom.lead_tme.value.width }}
+  |                              ^^^^^^^^
+  |
+  = help: Did you mean `lead_time`? If the store has it, run `shopify theme metafields pull` again.
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    assert_eq!(places(&run.stdout, "UndefinedMetafield").len(), 1);
+    let widths = places(&run.stdout, "UnknownProperty");
+    assert_eq!(widths, ["templates/page.liquid:2"]);
+    // An empty list can also mean that Shopify's CLI couldn't read them.
+    let summary = "\nUndefinedMetafield, metafield reads: 2 checked, 1 not checked (66% checked)\n";
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}
+
+#[test]
+fn definitions_that_cannot_be_used_end_with_2_only_when_a_check_needs_them() {
+    let other_type = |file_type: &str| {
+        format!(
+            r#"{{ "version": 1, "source": null, "reduced": false,
+                "read": {{ "metafields": ["product"], "metaobjects": false }},
+                "metafields": {{ "product": {{ "custom": {{ "x": {{ "type": "{file_type}" }} }} }} }},
+                "metaobjects": {{}} }}"#
+        )
+    };
+    let (number, text) = (other_type("number_integer"), other_type("date"));
+    let named = "Definitions:\n  files: [a.json, defs/b.json]\n";
+    for (config, files, problem) in [
+        ("", vec![], None),
+        (
+            "",
+            vec![(".shopify/metafields.json", r#"{ "product": [] }"#)],
+            None,
+        ),
+        (
+            "",
+            vec![(".shopify/metafields.json", r#"{ "product": ["#)],
+            Some(".shopify/metafields.json can't be used"),
+        ),
+        (
+            named,
+            vec![("a.json", number.as_str())],
+            Some(
+                "defs/b.json can't be used, so what depends on them wasn't checked: the file is missing",
+            ),
+        ),
+        (
+            named,
+            vec![("a.json", &number), ("defs/b.json", &text)],
+            Some(
+                "`product.metafields.custom.x` is `number_integer` in a.json but `date` in defs/b.json",
+            ),
+        ),
+        // Shopify's own file doesn't count when others are named.
+        (
+            named,
+            vec![
+                (".shopify/metafields.json", "{"),
+                ("a.json", &number),
+                ("defs/b.json", &number),
+            ],
+            None,
+        ),
+    ] {
+        for (checks, is_on) in [("", false), (METAFIELD_CHECKS, true)] {
+            let config = format!("{config}{checks}");
+            let page = "{{ product.metafields.custom.x }}";
+            let files = [
+                &[
+                    (".theme-check.yml", config.as_str()),
+                    ("templates/page.liquid", page),
+                ],
+                &files[..],
+            ]
+            .concat();
+            let run = gate_check("own-definitions", &theme("own-definitions", &files), &[]);
+
+            let expected = problem.filter(|_| is_on);
+            let problems = run.stderr.matches("Not finished: ").count();
+            assert_eq!(problems, usize::from(expected.is_some()), "{}", run.stderr);
+            assert!(
+                run.stderr.contains(expected.unwrap_or_default()),
+                "{}",
+                run.stderr
+            );
+            let code = if expected.is_some() { 2 } else { 0 };
+            assert_eq!(run.code, Some(code), "{config}{}", run.stderr);
+        }
+    }
+}
+
+#[test]
+fn a_wrong_definitions_block_ends_with_2() {
+    for (config, name) in [
+        ("Definitions:\n  files: a.json\n", "`files` of Definitions"),
+        ("Definitions:\n  files: [1]\n", "`files` of Definitions"),
+        ("Definitions:\n  file: [a.json]\n", "`files` of Definitions"),
+        (
+            "UndefinedMetafield:\n  ignoreNamespaces: reviews\n",
+            "`ignoreNamespaces` of UndefinedMetafield",
+        ),
+    ] {
+        let files = [(".theme-check.yml", config)];
+        let run = gate_check("own-block", &theme("own-block", &files), &[]);
+        assert!(run.stderr.contains(name), "{config}{}", run.stderr);
+        assert_eq!(run.code, Some(2));
+    }
+}
+
+/// The definitions are beside the config, and the theme itself is in another folder.
+#[test]
+fn a_metafield_in_a_json_template_below_root() {
+    let template = r#"{ "sections": { "main": { "type": "main", "settings": {
+        "size": "{{ product.metafields.custom.lead_tme.value }}" } } }, "order": ["main"] }"#;
+    let definitions = r#"{
+        "version": 1, "source": null, "reduced": false,
+        "read": { "metafields": ["product"], "metaobjects": false },
+        "metafields": { "product": { "custom": { "lead_time": { "type": "number_integer" } } } },
+        "metaobjects": {}
+    }"#;
+    let config = "root: ./dist\nDefinitions:\n  files: [defs.json]\n\
+                  UndefinedMetafield:\n  enabled: true\n";
+    let files = [
+        (".theme-check.yml", config),
+        ("defs.json", definitions),
+        ("dist/config/settings_schema.json", "[]"),
+        ("dist/layout/theme.liquid", "{{ content_for_layout }}"),
+        ("dist/templates/product.json", template),
+    ];
+    let run = gate_check("own-json", &folder("own-json", &files), &[]);
+    assert_eq!(
+        places(&run.stdout, "UndefinedMetafield"),
+        ["templates/product.json:2"],
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+}
+
+#[test]
+fn a_json_file_that_cannot_be_opened_does_not_stop_the_checks() {
+    let files = [
+        (".theme-check.yml", METAFIELD_CHECKS),
+        // So `old.json` is a folder.
+        ("templates/old.json/a.txt", ""),
+        ("templates/page.liquid", "{{ settings.missing }}"),
+    ];
+    let run = gate_check("own-unopened", &theme("own-unopened", &files), &[]);
+    assert_eq!(places(&run.stdout, "UndefinedSetting").len(), 1);
+    let summary = "\nUndefinedMetafield, metafield reads: 0 checked, 1 not checked";
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+}
+
+/// No check reads metaobjects yet.
+#[test]
+fn files_that_disagree_on_a_metaobject_can_still_be_used() {
+    let definitions = |field_type: &str| {
+        format!(
+            r#"{{ "version": 1, "source": null, "reduced": false,
+                "read": {{ "metafields": [], "metaobjects": true }}, "metafields": {{}},
+                "metaobjects": {{ "author": {{ "born": {{ "type": "{field_type}" }} }} }} }}"#
+        )
+    };
+    let config = format!("Definitions:\n  files: [a.json, b.json]\n{METAFIELD_CHECKS}");
+    let files = [
+        (".theme-check.yml", config.as_str()),
+        ("a.json", &definitions("date")),
+        ("b.json", &definitions("number_integer")),
+    ];
+    let run = gate_check("own-metaobjects", &theme("own-metaobjects", &files), &[]);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}

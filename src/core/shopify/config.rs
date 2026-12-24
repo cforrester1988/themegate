@@ -48,6 +48,9 @@ pub fn loads_javascript(config: &Value) -> bool {
 
 /// The parts of the config that our own checks follow.
 pub struct ThemeConfig {
+    /// The folder with the config, which the paths in `Definitions` start from. With `root`
+    /// in the config, the theme's own files are in another one.
+    pub folder: PathBuf,
     /// The file in the theme's folder, or `null` without one. Not the files it extends.
     pub file: Value,
     /// The `ignore` list, with those of the files it extends.
@@ -61,6 +64,8 @@ pub struct CheckSettings {
     /// Nothing when the check's own severity counts.
     pub severity: Option<Severity>,
     pub ignored: IgnoredFiles,
+    /// Metafields in these are left alone. Only the check on metafields uses it.
+    pub ignored_namespaces: Vec<String>,
 }
 
 impl ThemeConfig {
@@ -84,11 +89,26 @@ impl ThemeConfig {
             Some(Value::Array(patterns)) => texts(patterns),
             Some(_) => return Err(wrong_value(check, "ignore", "a list of files")),
         };
+        let ignored_namespaces = match block.get("ignoreNamespaces") {
+            None => Vec::new(),
+            Some(names) => only_texts(names)
+                .ok_or_else(|| wrong_value(check, "ignoreNamespaces", "a list of names"))?,
+        };
         Ok(CheckSettings {
             enabled,
             severity: block.get("severity").and_then(to_severity),
             ignored: IgnoredFiles::new(&self.theme_root, &self.ignore, &ignore),
+            ignored_namespaces,
         })
+    }
+
+    /// The files in `Definitions: { files: [...] }`, or none without that block.
+    pub fn definition_files(&self) -> Result<Vec<String>, Error> {
+        match self.file.get("Definitions") {
+            None => Ok(Vec::new()),
+            Some(block) => only_texts(&block["files"])
+                .ok_or_else(|| wrong_value("Definitions", "files", "a list of files")),
+        }
     }
 }
 
@@ -112,6 +132,13 @@ fn to_severity(value: &Value) -> Option<Severity> {
 pub fn texts(values: &[Value]) -> Vec<String> {
     let texts = values.iter().filter_map(Value::as_str);
     texts.map(str::to_string).collect()
+}
+
+/// Nothing when it isn't a list, or holds something else than texts.
+fn only_texts(value: &Value) -> Option<Vec<String>> {
+    let values = value.as_array()?;
+    let texts = texts(values);
+    (texts.len() == values.len()).then_some(texts)
 }
 
 /// The error for a folder that Shopify's library refuses to check. If there's a

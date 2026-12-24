@@ -8,14 +8,17 @@ use std::path::Path;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
+use crate::check::undefined_metafield;
 use crate::check::undefined_setting;
 use crate::check::unknown_object_property;
 use crate::check::unknown_property;
 use crate::core::crash::catch_crash;
 use crate::core::error::Error;
+use crate::core::model::definitions::Definitions;
 use crate::core::model::theme::BrokenSchema;
 use crate::core::model::theme::ThemeModel;
 use crate::core::model::theme::read_theme;
+use crate::core::model::typing::theme_types::TypeSources;
 use crate::core::objects::list::ObjectList;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
@@ -27,8 +30,9 @@ use crate::core::shopify::config::CheckSettings;
 use crate::core::shopify::config::ThemeConfig;
 
 /// Every check of our own. A new one also goes in the list in `scripts/parity.py`.
-const OWN_CHECKS: [OwnCheck; 3] = [
+const OWN_CHECKS: [OwnCheck; 4] = [
     undefined_setting::CHECK,
+    undefined_metafield::CHECK,
     unknown_property::CHECK,
     unknown_object_property::CHECK,
 ];
@@ -52,23 +56,31 @@ pub fn run(
     object_list: Option<&Path>,
 ) -> Result<OwnResults, Error> {
     let mut checks = enabled_checks(&OWN_CHECKS, config)?;
+    let definition_files = config.definition_files()?;
     let mut problems = Vec::new();
-    let mut objects = None;
+    let mut sources = None;
     if checks.iter().any(|(check, _)| check.uses_types) {
         match object_list.map(|folder| read_objects(folder, &checks)) {
-            Some(Ok(list)) => objects = Some(list),
+            Some(Ok(objects)) => {
+                let definitions =
+                    read_definitions(&config.folder, &definition_files, &mut problems);
+                sources = Some(TypeSources {
+                    objects,
+                    definitions,
+                });
+            }
             Some(Err(problem)) => problems.push(problem),
             // The part that runs Shopify's rules has reported that there's no list.
             None => {}
         }
-        if objects.is_none() {
+        if sources.is_none() {
             checks.retain(|(check, _)| !check.uses_types);
         }
     }
 
     let mut results = OwnResults::default();
     if !checks.is_empty() {
-        match catch_crash(|| read_theme(theme_root, reported_files, objects)) {
+        match catch_crash(|| read_theme(theme_root, reported_files, sources)) {
             Ok(Ok(theme)) => results = run_on(&theme, &checks),
             Ok(Err(problem)) => problems.push(problem),
             Err(message) => problems.push(Problem::new(
@@ -98,6 +110,19 @@ fn read_objects(
     })
 }
 
+/// Without definitions the checks still run, and leave metafields unchecked.
+fn read_definitions(folder: &Path, files: &[String], problems: &mut Vec<Problem>) -> Definitions {
+    let definitions = Definitions::load(folder, files).unwrap_or_else(|problem| {
+        problems.push(problem);
+        Definitions::default()
+    });
+    for conflict in definitions.conflicts() {
+        let message = format!("The definitions files disagree, so this wasn't checked: {conflict}");
+        problems.push(Problem::new(ProblemCode::BadDefinitions, message));
+    }
+    definitions
+}
+
 fn enabled_checks(
     checks: &[OwnCheck],
     config: &ThemeConfig,
@@ -115,7 +140,7 @@ fn enabled_checks(
 fn run_on(theme: &ThemeModel, checks: &[(OwnCheck, CheckSettings)]) -> OwnResults {
     let mut results = OwnResults::default();
     for (check, settings) in checks {
-        match catch_crash(|| (check.run)(theme)) {
+        match catch_crash(|| (check.run)(theme, settings)) {
             Ok(looked) => results.add(check, settings, looked, theme),
             Err(message) => results.problems.push(Problem::new(
                 ProblemCode::Crashed,
@@ -216,7 +241,7 @@ mod tests {
     fn a_check_that_crashes_is_named_and_the_others_go_on() {
         let crashing = OwnCheck {
             name: "Crashing",
-            run: |_| panic!("forced"),
+            run: |_, _| panic!("forced"),
             ..undefined_setting::CHECK
         };
         let theme = theme_of(&[
@@ -224,6 +249,7 @@ mod tests {
             ("layout/theme.liquid", "{{ settings.missing }}"),
         ]);
         let config = ThemeConfig {
+            folder: PathBuf::from("/theme"),
             file: Value::Null,
             ignore: Vec::new(),
             theme_root: PathBuf::from("/theme"),

@@ -2,11 +2,8 @@
 
 mod calls;
 pub mod definition_file;
-#[allow(
-    dead_code,
-    reason = "the checks on metafields and metaobjects will be the first to use it"
-)]
 pub mod definitions;
+mod json_reads;
 mod meanings;
 pub mod setting_reads;
 pub mod settings;

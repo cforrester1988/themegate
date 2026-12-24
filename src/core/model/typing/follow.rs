@@ -30,6 +30,8 @@ pub struct PropertyRead {
     /// What it's read from.
     pub owner: Type,
     pub property: Property,
+    /// Whether nothing is read from it, as with `width` above.
+    pub is_last: bool,
 }
 
 /// Every property that the file reads, in the order in which the code runs.
@@ -207,7 +209,7 @@ impl Follower<'_> {
 fn read_keys(keys: &[Key], variable: Type, context: &Context) -> (Vec<PropertyRead>, Type) {
     let mut reads = Vec::new();
     let mut owner = variable;
-    for key in keys {
+    for (index, key) in keys.iter().enumerate() {
         let property = property_of(&owner, key.name.as_deref(), context);
         let its_type = match &property {
             Property::Exists(its_type) => its_type.clone(),
@@ -218,6 +220,7 @@ fn read_keys(keys: &[Key], variable: Type, context: &Context) -> (Vec<PropertyRe
             key: key.clone(),
             owner: mem::replace(&mut owner, its_type),
             property,
+            is_last: index + 1 == keys.len(),
         });
     }
     (reads, owner)

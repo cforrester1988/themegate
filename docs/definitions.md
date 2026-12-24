@@ -2,7 +2,7 @@
 
 Checks on metafields and metaobjects compare a theme's code with the definitions in a store. Gate reads those from files in the project and never contacts a store, so a check gives the same result on every machine and in CI.
 
-**Importing hasn't been tried on a real saved result yet.** It was built from Shopify's documentation and tested with examples written by hand. The permissions, the page size and the exact form of the saved file may turn out different. No check uses the definitions yet either.
+Importing has been tried on the definitions of one real store, saved as two pages with Shopify's CLI 5.2.9. It isn't known yet which scopes a login needs at the least.
 
 ## From a store
 
@@ -35,7 +35,7 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 **Delete the saved results before you refresh.** A page left over from last time can look like the next page of a new result, and gate can't always tell. It refuses the import when it can.
 
 - **More pages.** The query reads 25 definitions of each kind at a time. If the store has more, the import writes nothing and prints the command for the next page. Import all the pages together, in any order: `gate definitions import definitions-1.json definitions-2.json`.
-- **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250. Use the same `pageSize` for every page: pages of different sizes don't fit together, and the import refuses them.
+- **Page size.** Add `--variables '{"pageSize": 100}'` in step 3 for fewer pages, or a lower number if Shopify says the query costs too much. The largest is 250. At 25, Shopify counted a page as 267 points before it ran, of the 2,000 that this store allowed at once. Use the same `pageSize` for every page: pages of different sizes don't fit together, and the import refuses them.
 - **No permission for a kind.** Remove its line and its variable from the query. The file then says that the kind wasn't read, and checks leave it alone.
 - **When something fails,** the old definitions file stays as it was and the exit code is 2.
 
@@ -43,9 +43,26 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 
 `gate definitions import .shopify/metafields.json --output shopify-definitions.json` imports what `shopify theme metafields pull` wrote. Without `--output` it would replace what you imported from a store. That file has no metaobjects, choices or reference targets. An empty kind in it counts as not read, because Shopify's CLI also writes an empty list when it couldn't fetch one.
 
+## Which files the checks read
+
+Name them in the theme's `.theme-check.yml`. The paths start from the folder that this file is in:
+
+```yaml
+Definitions:
+  files:
+    - .themegate-definitions.json
+    - example-app-definitions.json
+```
+
+Several files are read as one. When two of them give a metafield different types, that one isn't checked, and the run ends with code 2 and names both files.
+
+Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
+
+The files are only read when a check needs them: `UndefinedMetafield`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
+
 ## Definitions that apps own
 
-An app can keep its definitions from being read by other logins, and Shopify then answers as if they don't exist. So a missing metafield in a namespace that starts with `app--`, or a missing metaobject type that starts with it, is unknown and not a mistake. There are two exceptions: a namespace that a file lists under `read.namespaces`, and a field of a metaobject type that is in a file.
+An app can keep its definitions from being read by other logins, and Shopify then answers as if they don't exist. In the store's admin, the overview of custom data can count them although the list behind it doesn't show them. So a missing metafield in a namespace that starts with `app--`, or a missing metaobject type that starts with it, is unknown and not a mistake. There are two exceptions: a namespace that a file lists under `read.namespaces`, and a field of a metaobject type that is in a file.
 
 ## From an app
 

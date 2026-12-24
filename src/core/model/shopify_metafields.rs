@@ -45,11 +45,5 @@ pub fn from_shopify_metafields(text: &str) -> Result<DefinitionFile, Error> {
                 .insert(metafield.key, definition);
         }
     }
-    if file.read.metafields.is_empty() {
-        return Err(Error::new(
-            "it holds no definitions. Shopify's CLI writes an empty file when it couldn't fetch \
-             them, so run `shopify theme metafields pull` again",
-        ));
-    }
     Ok(file)
 }

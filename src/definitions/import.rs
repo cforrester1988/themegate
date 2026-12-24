@@ -55,6 +55,14 @@ pub fn import(paths: &[PathBuf], output: &Path) -> Result<String, Error> {
             }
             let file = shopify_metafields::from_shopify_metafields(&text)
                 .map_err(|error| in_file(path, &error))?;
+            if file.read.metafields.is_empty() {
+                // It would replace a good file by one that knows nothing.
+                return Err(Error::new(format!(
+                    "{}: it holds no definitions. Shopify's CLI writes an empty file when it \
+                     couldn't fetch them, so run `shopify theme metafields pull` again",
+                    path.display()
+                )));
+            }
             file.write(output)?;
             return Ok(summary(&file, output));
         }
