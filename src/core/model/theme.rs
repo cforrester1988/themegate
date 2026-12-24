@@ -7,6 +7,7 @@ use std::path::Path;
 #[cfg(test)]
 use crate::core::model::definitions::Definitions;
 use crate::core::model::json_reads::add_json_reads;
+use crate::core::model::json_reads::add_unread_json;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
@@ -78,9 +79,12 @@ pub fn read_theme(
     let mut model = build_model(files, theme_settings, reported_files, sources);
     if has_types {
         for path in list_json_files(theme_root)? {
-            let text = read_text(theme_root, &path)
-                .map_err(|reason| Problem::unreadable(&path, &reason))?;
-            add_json_reads(&mut model, &SourceText::new(&path, text));
+            match read_text(theme_root, &path) {
+                Ok(text) => add_json_reads(&mut model, &SourceText::new(&path, text)),
+                // Unlike a Liquid file it can't change what the others mean. The part that
+                // runs Shopify's rules has reported it, unless the config ignores it.
+                Err(_) => add_unread_json(&mut model, &SourceText::new(&path, String::new())),
+            }
         }
     }
     Ok(model)

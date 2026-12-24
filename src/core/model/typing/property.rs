@@ -38,26 +38,23 @@ pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Prope
 /// The property is missing only when none of the types has it.
 fn property_of_any(types: &[Type], name: Option<&str>, context: &Context) -> Property {
     let mut found = Vec::new();
-    let mut undefined = None;
+    let mut is_undefined = false;
     for one_type in types {
         match property_of(one_type, name, context) {
             Property::Exists(its_type) => found.push(its_type),
             Property::Missing => {}
             // A metafield that one kind of owner lacks can still be defined for another.
-            Property::Unknown(Reason::NoDefinition) => {
-                undefined = undefined.or(Some(Reason::NoDefinition));
-            }
-            Property::Unknown(Reason::NotInReducedFile) => {
-                undefined = Some(Reason::NotInReducedFile);
-            }
+            Property::Unknown(Reason::NoDefinition) => is_undefined = true,
             Property::Unknown(reason) => return Property::Unknown(reason),
         }
     }
-    match undefined {
-        _ if !found.is_empty() => Property::Exists(Type::one_of(found)),
-        Some(reason) => Property::Unknown(reason),
-        None => Property::Missing,
+    if !found.is_empty() {
+        return Property::Exists(Type::one_of(found));
     }
+    if is_undefined {
+        return Property::Unknown(Reason::NoDefinition);
+    }
+    Property::Missing
 }
 
 fn property_of_list(item: &Type, is_by_handle: bool, name: Option<&str>) -> Property {

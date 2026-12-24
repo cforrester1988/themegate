@@ -78,18 +78,13 @@ impl Definitions {
     }
 
     /// The files that a missing name should have been in, such as
-    /// `definitions.json (from example.myshopify.com)`.
+    /// `definitions.json (from example.myshopify.com)`, with a note when a file is reduced.
     pub fn files_covering(&self, kind: &str, namespace: &str) -> Vec<String> {
         let covering = self
             .files
             .iter()
             .filter(|file| file.covers(kind, namespace));
-        covering
-            .map(|file| match &file.contents.source {
-                Some(source) => format!("{} (from {source})", file.name),
-                None => file.name.clone(),
-            })
-            .collect()
+        covering.map(LoadedFile::description).collect()
     }
 
     /// Every metafield as its kind of owner, namespace and key.
@@ -126,12 +121,13 @@ impl Definitions {
         combine(answers)
     }
 
-    /// One message for each name that has different types in two files.
+    /// One message for each metafield that has different types in two files. No check reads
+    /// metaobjects yet, so those don't count.
     pub fn conflicts(&self) -> Vec<String> {
         let mut first_seen: BTreeMap<String, (&LoadedFile, &str)> = BTreeMap::new();
         let mut messages = Vec::new();
         for file in &self.files {
-            for (name, definition) in file.contents.named_definitions() {
+            for (name, definition) in file.contents.named_metafields() {
                 let (first_file, first_type) = first_seen
                     .entry(name.clone())
                     .or_insert((file, &definition.type_name));
@@ -173,6 +169,21 @@ impl LoadedFile {
         keys.cloned().unwrap_or_default()
     }
 
+    fn description(&self) -> String {
+        let mut notes = Vec::new();
+        if let Some(source) = &self.contents.source {
+            notes.push(format!("from {source}"));
+        }
+        if self.contents.reduced {
+            let note = "it holds only the names that some code used when it was made";
+            notes.push(note.to_string());
+        }
+        if notes.is_empty() {
+            return self.name.clone();
+        }
+        format!("{} ({})", self.name, notes.join("; "))
+    }
+
     fn answer_for_missing(&self, was_read: bool) -> Answer {
         if !was_read {
             Answer::NotRead
@@ -185,9 +196,10 @@ impl LoadedFile {
 }
 
 /// Shopify gives the names an app reserved this form. The app can hide those definitions from
-/// other logins, and Shopify then answers as if they don't exist.
+/// other logins, and Shopify then answers as if they don't exist. In its own code the app can
+/// write `$app` for the start of the name, which no file has.
 pub fn belongs_to_an_app(name: &str) -> bool {
-    name.starts_with("app--")
+    name.starts_with("app--") || name == "$app" || name.starts_with("$app:")
 }
 
 /// Makes one answer from what each file says about the same name. The strongest one wins:

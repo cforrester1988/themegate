@@ -24,7 +24,8 @@ UndefinedMetafield:
 - It knows what the metafield is read from: one that's defined for variants is reported when it's read from a product. When the code can read it from either, one definition is enough.
 - Settings that the theme editor connected to a metafield, in JSON templates and section groups, are checked too.
 - **A metafield can have a value without a definition,** for example one that an app or an old import wrote. Such a report is true but of no use, so list the namespace under `ignoreNamespaces`. Shopify's own themes read `reviews`, which only stores with a review app have.
-- What it can't decide isn't reported, and the end of the output counts it with the reason: a kind of object that no file covers, such as customers in Shopify's file, a namespace that starts with `app--`, `metafields.custom[key]`, and an object that isn't known. `size`, `first` and `last` without a definition aren't reported either, because `product.metafields.custom.size` then gives the number of metafields.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a kind of object that no file covers, such as customers in Shopify's file, a namespace that starts with `app--` or `$app`, `metafields.custom[key]`, a loop over a whole namespace, and an object that isn't known. `size`, `first` and `last` without a definition aren't reported either, because `product.metafields.custom.size` then gives the number of metafields.
+- It doesn't see, or count, metafields in a tag that Shopify's parser can't read, or in a text such as `where: 'metafields.custom.lead_tme'`.
 
 ## UnknownProperty and UnknownObjectProperty
 

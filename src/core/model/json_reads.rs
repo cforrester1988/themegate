@@ -10,12 +10,19 @@ use crate::core::model::typing::theme_types::PlacedRead;
 use crate::core::shopify::connected_settings::find_connected_settings;
 use crate::core::shopify::source_text::SourceText;
 
+/// For a file that can't be read, so nobody knows what its settings hold.
+pub fn add_unread_json(theme: &mut ThemeModel, json: &SourceText) {
+    if let Some(types) = &mut theme.types {
+        types.unread_json.push(json.place(0, 0));
+    }
+}
+
 pub fn add_json_reads(theme: &mut ThemeModel, json: &SourceText) {
-    let Some(types) = &mut theme.types else {
+    let Some(connected) = find_connected_settings(json, "metafields") else {
+        add_unread_json(theme, json);
         return;
     };
-    let Some(connected) = find_connected_settings(json, "metafields") else {
-        types.unread_json.push(json.place(0, 0));
+    let Some(types) = &mut theme.types else {
         return;
     };
     for setting in connected {

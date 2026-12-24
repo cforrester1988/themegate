@@ -23,8 +23,7 @@ pub fn metafield(kind: &str, namespace: &str, key: &str, context: &Context) -> P
         {
             Reason::BuiltInName
         }
-        Answer::NotDefined => Reason::NoDefinition,
-        Answer::NotInReducedFile => Reason::NotInReducedFile,
+        Answer::NotDefined | Answer::NotInReducedFile => Reason::NoDefinition,
         Answer::NotRead if belongs_to_an_app(namespace) => Reason::AppDefinition,
         Answer::NotRead => Reason::DefinitionNotRead,
         Answer::Conflict => Reason::ConflictingDefinitions,

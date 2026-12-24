@@ -143,18 +143,23 @@ impl DefinitionFile {
     }
 
     /// Every definition with the name it has in Liquid, or close to it.
-    pub fn named_definitions(&self) -> Vec<(String, &Definition)> {
+    fn named_definitions(&self) -> Vec<(String, &Definition)> {
+        let mut named = self.named_metafields();
+        for (metaobject, fields) in &self.metaobjects {
+            for (field, definition) in fields {
+                named.push((format!("metaobjects.{metaobject}: {field}"), definition));
+            }
+        }
+        named
+    }
+
+    pub fn named_metafields(&self) -> Vec<(String, &Definition)> {
         let mut named = Vec::new();
         for (kind, namespaces) in &self.metafields {
             for (namespace, keys) in namespaces {
                 for (key, definition) in keys {
                     named.push((format!("{kind}.metafields.{namespace}.{key}"), definition));
                 }
-            }
-        }
-        for (metaobject, fields) in &self.metaobjects {
-            for (field, definition) in fields {
-                named.push((format!("metaobjects.{metaobject}: {field}"), definition));
             }
         }
         named

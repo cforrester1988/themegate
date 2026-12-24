@@ -21,7 +21,7 @@ pub struct ThemeTypes {
     /// Those in the settings of JSON templates and section groups, where the theme editor
     /// connects a setting to a metafield.
     pub reads_in_json: Vec<PlacedRead>,
-    /// JSON files that mention metafields and can't be read.
+    /// JSON files that can't be opened, or that mention metafields and have broken JSON.
     pub unread_json: Vec<Place>,
 }
 

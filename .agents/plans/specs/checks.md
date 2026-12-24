@@ -61,7 +61,7 @@ A property that the thing it's read from doesn't have. Both are off by default a
 A metafield that has no definition for the kind of object it's read from. Off by default (CK4). It's compared with the files in the `Definitions` block, or with Shopify's own `.shopify/metafields.json` when none is named.
 
 - **CK11h Reported** when a file covers the name and doesn't have it (DF3, DF4). When the code can read it from several kinds of object, only if none of them has it. For the other checks a metafield without a definition is unknown.
-- **CK11i Unchecked**, each with its reason: a kind of object or an `app--` namespace that no file covers, two files that disagree, a namespace or key that isn't written out, a read of `metafields` from something that isn't known, a namespace in `ignoreNamespaces`, and `size`, `first` and `last`, which also work on the namespace itself.
+- **CK11i Unchecked**, each with its reason: a kind of object or an `app--` or `$app` namespace that no file covers, a namespace that is read as a whole, two files that disagree, a namespace or key that isn't written out, a read of `metafields` from something that isn't known, a namespace in `ignoreNamespaces`, and `size`, `first` and `last`, which also work on the namespace itself.
 - **CK11j Message.** It names the metafield, the file and where that came from, not the folder, so the baseline works on every machine. The hint names a key or namespace that is one typing mistake away, or another kind of object that has it, and says how to refresh the file.
 - **CK11k JSON templates and section groups.** Every text below a `settings` is read as Liquid, because the theme editor connects a setting by writing `{{ product.metafields.custom.x.value }}` there. Only this check looks at them. In a file with broken JSON they're unchecked.
 - **CK11l Values.** The type of `value` follows from the definition, by Shopify's own mapping. A list of references isn't a plain list, so it's unknown, and so is what a metaobject holds.
@@ -80,8 +80,8 @@ Added by [type-tracking](../type-tracking.done.md), and used by every check belo
 Added by [definition-sources](../definition-sources.done.md), and used by every check on metafields and metaobjects.
 
 - **DF1 Files only.** Gate reads definitions from files Shopify's CLI saved or an app wrote. It never contacts a store.
-- **DF2 Several files** are read as one. When two disagree on a type, that name is unknown and the run isn't finished.
-- **DF3 Read or not read.** Each file says what it covers. What wasn't read is unknown; what was read and is empty is really empty. Shopify can hide what another app owns, so a missing `app--` name is unknown unless a file covers it.
+- **DF2 Several files** are read as one. When two disagree on a type, that name is unknown and the run isn't finished. For metaobjects that waits until a check reads them.
+- **DF3 Read or not read.** Each file says what it covers. What wasn't read is unknown; what was read and is empty is really empty. Shopify can hide what another app owns, so a missing `app--` name is unknown unless a file covers it. So is `$app`, which an app's own code can write for the start of such a name.
 - **DF4 A reduced file** holds only the names the code used when it was made, and says so. A name missing from it is reported as missing from the file, not from the store.
 - **DF5 A failed import** leaves the old file as it was and ends with exit code 2.
 - **DF6 No values.** Only definitions are stored, never what a store's records contain.

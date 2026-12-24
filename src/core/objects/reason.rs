@@ -39,8 +39,6 @@ pub enum Reason {
     AppDefinition,
     /// The metafield isn't in a file that should have it. Its check reports that.
     NoDefinition,
-    /// The same, but that file holds only the names that some code used.
-    NotInReducedFile,
     /// Two definitions files give the metafield different types.
     ConflictingDefinitions,
     /// `product.metafields.custom.size` is a metafield, or else the number of metafields.
@@ -80,7 +78,7 @@ impl Reason {
             Reason::StoreDefinition => "metafields and metaobjects are defined in each store",
             Reason::DefinitionNotRead => "no definitions file covers these metafields",
             Reason::AppDefinition => "an app can hide its definitions, and no file covers them",
-            Reason::NoDefinition | Reason::NotInReducedFile => "the metafield isn't defined",
+            Reason::NoDefinition => "the metafield isn't defined",
             Reason::ConflictingDefinitions => "definitions files give the metafield two types",
             Reason::BuiltInName => {
                 "`size`, `first` and `last` also work without a metafield of that name"

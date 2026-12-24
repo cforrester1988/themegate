@@ -575,3 +575,68 @@ fn a_wrong_definitions_block_ends_with_2() {
         assert_eq!(run.code, Some(2));
     }
 }
+
+/// The definitions are beside the config, and the theme itself is in another folder.
+#[test]
+fn a_metafield_in_a_json_template_below_root() {
+    let template = r#"{ "sections": { "main": { "type": "main", "settings": {
+        "size": "{{ product.metafields.custom.lead_tme.value }}" } } }, "order": ["main"] }"#;
+    let definitions = r#"{
+        "version": 1, "source": null, "reduced": false,
+        "read": { "metafields": ["product"], "metaobjects": false },
+        "metafields": { "product": { "custom": { "lead_time": { "type": "number_integer" } } } },
+        "metaobjects": {}
+    }"#;
+    let config = "root: ./dist\nDefinitions:\n  files: [defs.json]\n\
+                  UndefinedMetafield:\n  enabled: true\n";
+    let files = [
+        (".theme-check.yml", config),
+        ("defs.json", definitions),
+        ("dist/config/settings_schema.json", "[]"),
+        ("dist/layout/theme.liquid", "{{ content_for_layout }}"),
+        ("dist/templates/product.json", template),
+    ];
+    let run = gate_check("own-json", &folder("own-json", &files), &[]);
+    assert_eq!(
+        places(&run.stdout, "UndefinedMetafield"),
+        ["templates/product.json:2"],
+        "{}{}",
+        run.stdout,
+        run.stderr
+    );
+}
+
+#[test]
+fn a_json_file_that_cannot_be_opened_does_not_stop_the_checks() {
+    let files = [
+        (".theme-check.yml", METAFIELD_CHECKS),
+        // So `old.json` is a folder.
+        ("templates/old.json/a.txt", ""),
+        ("templates/page.liquid", "{{ settings.missing }}"),
+    ];
+    let run = gate_check("own-unopened", &theme("own-unopened", &files), &[]);
+    assert_eq!(places(&run.stdout, "UndefinedSetting").len(), 1);
+    let summary = "\nUndefinedMetafield, metafield reads: 0 checked, 1 not checked";
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+}
+
+/// No check reads metaobjects yet.
+#[test]
+fn files_that_disagree_on_a_metaobject_can_still_be_used() {
+    let definitions = |field_type: &str| {
+        format!(
+            r#"{{ "version": 1, "source": null, "reduced": false,
+                "read": {{ "metafields": [], "metaobjects": true }}, "metafields": {{}},
+                "metaobjects": {{ "author": {{ "born": {{ "type": "{field_type}" }} }} }} }}"#
+        )
+    };
+    let config = format!("Definitions:\n  files: [a.json, b.json]\n{METAFIELD_CHECKS}");
+    let files = [
+        (".theme-check.yml", config.as_str()),
+        ("a.json", &definitions("date")),
+        ("b.json", &definitions("number_integer")),
+    ];
+    let run = gate_check("own-metaobjects", &theme("own-metaobjects", &files), &[]);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}

@@ -54,39 +54,16 @@ fn run(theme: &ThemeModel, ignored_namespaces: &[String]) -> Vec<Looked> {
     looked
 }
 
-/// Nothing when the read doesn't choose a metafield. Of `product.metafields.custom.size.value`
-/// only `size` does.
+/// Nothing when the read says nothing about which metafield it is. Of
+/// `product.metafields.custom.size.value` only `size` does.
 fn verdict_on(
     read: &PropertyRead,
     ignored_namespaces: &[String],
     definitions: &Definitions,
 ) -> Option<Verdict> {
-    let mut is_all_metafields = false;
-    let mut metafields = Vec::new();
-    for owner in possible_types(&read.owner) {
-        match owner {
-            Type::Metafields(_) => is_all_metafields = true,
-            Type::MetafieldNamespace { kind, namespace } => metafields.push(Metafield {
-                kind,
-                namespace,
-                key: read.key.name.clone().unwrap_or_default(),
-            }),
-            _ => {}
-        }
-    }
-
+    let metafields = metafields_of(read);
     if metafields.is_empty() {
-        return match (&read.property, read.key.name.as_deref()) {
-            // `product.metafields[name]`
-            (Property::Unknown(reason), None) if is_all_metafields => {
-                Some(Verdict::Unchecked(reason.text()))
-            }
-            // Of something that isn't known, so neither is the kind of owner.
-            (Property::Unknown(reason), Some("metafields")) => {
-                Some(Verdict::Unchecked(reason.text()))
-            }
-            _ => None,
-        };
+        return why_unclear(read).map(Verdict::Unchecked);
     }
     if metafields
         .iter()
@@ -95,19 +72,55 @@ fn verdict_on(
         return Some(Verdict::Unchecked("`ignoreNamespaces` has the namespace"));
     }
     Some(match read.property {
-        Property::Unknown(reason @ (Reason::NoDefinition | Reason::NotInReducedFile)) => {
-            let is_reduced = reason == Reason::NotInReducedFile;
-            Verdict::Mistake {
-                message: message(&metafields, is_reduced, definitions),
-                hint: Some(hint(&metafields, definitions)),
-            }
-        }
+        Property::Unknown(Reason::NoDefinition) => Verdict::Mistake {
+            message: message(&metafields, definitions),
+            hint: Some(hint(&metafields, definitions)),
+        },
         Property::Unknown(reason) => Verdict::Unchecked(reason.text()),
         Property::Exists(_) | Property::Missing => Verdict::Fine,
     })
 }
 
-fn message(metafields: &[Metafield], is_reduced: bool, definitions: &Definitions) -> String {
+/// The metafield that is read, once for each kind of object it can be read from.
+fn metafields_of(read: &PropertyRead) -> Vec<Metafield> {
+    let mut metafields = Vec::new();
+    for owner in possible_types(&read.owner) {
+        if let Type::MetafieldNamespace { kind, namespace } = owner {
+            metafields.push(Metafield {
+                kind,
+                namespace,
+                key: read.key.name.clone().unwrap_or_default(),
+            });
+        }
+    }
+    metafields
+}
+
+/// Why nobody can tell which metafield the code reads, when it seems to read one.
+fn why_unclear(read: &PropertyRead) -> Option<&'static str> {
+    let reason = match &read.property {
+        Property::Exists(found) if read.is_last && is_or_can_be_namespace(found) => {
+            return Some("the code reads a whole namespace, not one metafield");
+        }
+        Property::Unknown(reason) => reason.text(),
+        _ => return None,
+    };
+    // `card.metafields`, when it isn't known what a card is.
+    let is_from_unknown_object = read.key.name.as_deref() == Some("metafields");
+    // `product.metafields[name]`
+    let has_computed_namespace = possible_types(&read.owner)
+        .iter()
+        .any(|owner| matches!(owner, Type::Metafields(_)));
+    (is_from_unknown_object || has_computed_namespace).then_some(reason)
+}
+
+fn is_or_can_be_namespace(found: &Type) -> bool {
+    possible_types(found)
+        .iter()
+        .any(|one| matches!(one, Type::MetafieldNamespace { .. }))
+}
+
+fn message(metafields: &[Metafield], definitions: &Definitions) -> String {
     let mut names = Vec::new();
     let mut files = Vec::new();
     for Metafield {
@@ -123,13 +136,8 @@ fn message(metafields: &[Metafield], is_reduced: bool, definitions: &Definitions
             }
         }
     }
-    let why = if is_reduced {
-        ", which holds only the names that some code used when it was made"
-    } else {
-        ""
-    };
     format!(
-        "The metafield {} isn't defined in {}{why}.",
+        "The metafield {} isn't defined in {}.",
         names.join(" or "),
         files.join(" or ")
     )
@@ -256,8 +264,8 @@ mod tests {
                 "Did you mean `badge`? ",
             ),
             (
-                "{% for line in cart.items %}{% assign m = line.variant.metafields.custom %}\
-                 {{ m.zzz | default: 1 }}{% endfor %}",
+                "{% for line in cart.items %}{{ line.variant.metafields.custom.zzz | default: 1 }}\
+                 {% endfor %}",
                 "`variant.metafields.custom.zzz`",
                 "",
             ),
@@ -303,6 +311,14 @@ mod tests {
                 "an app can hide its definitions, and no file covers them",
             ),
             (
+                "{{ product.metafields['$app:shoes'].chart.value }}",
+                "an app can hide its definitions, and no file covers them",
+            ),
+            (
+                "{% for field in product.metafields.custm %}{{ field | last }}{% endfor %}",
+                "the code reads a whole namespace, not one metafield",
+            ),
+            (
                 "{{ product.metafields.reviews.rating.value.rating }}",
                 "`ignoreNamespaces` has the namespace",
             ),
@@ -340,11 +356,11 @@ mod tests {
         let found = verdicts(
             "sections/a.liquid",
             "{{ product.metafields.custom.zzz }}",
-            definitions_of(&[("used.json", &reduced)]),
+            definitions_of(&[("used.json", &reduced), ("store.json", STORE)]),
         );
         let message = "The metafield `product.metafields.custom.zzz` isn't defined in used.json \
-                       (from example.myshopify.com), which holds only the names that some code \
-                       used when it was made.";
+                       (from example.myshopify.com; it holds only the names that some code used \
+                       when it was made) or store.json (from example.myshopify.com).";
         assert_eq!(found, [format!("{message} {REFRESH}")]);
     }
 

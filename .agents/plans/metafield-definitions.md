@@ -88,12 +88,19 @@ With definition files written by hand for the names they read, for `reviews`, `s
 - Lists of references are unknown, as in Shopify's code, so `{% for p in product.metafields.custom.related.value %}` isn't followed.
 - In JSON a finding marks the whole value when that has escaped characters, such as `<\/p>`.
 - Problems with definitions have a code of their own in the JSON output, `bad-definitions`.
+- A lookup that ends at a namespace is counted as unchecked, also in `assign fields = product.metafields.custom`. What is then read from `fields` is checked and counted by itself.
+- Files that disagree on a metaobject's field are no problem yet, because no check reads those.
+
+Settled in the review:
+- Shopify's answer did include `shopify--discovery--…` definitions for a login of another app, so those aren't hidden like `app--`. Seen on one store. No change.
+- Shopify's CLI 5.2.9 reads all pages of 250 in `theme metafields pull`, so there's no special case for exactly 250. Read in its code.
 
 ### Known limits
 - A metafield can have a value without a definition, so a true report can be useless. Shopify keeps the title for search engines in one, `global.title_tag`.
 - `{{ section.settings.product.metafields.custom.x }}` in a JSON template is unchecked: the section isn't looked up.
 - `default` values and presets in a schema aren't looked at, nor are the sections in `settings_data.json`.
 - A namespace that a file passes to a snippet isn't followed, and those reads aren't counted either.
+- Metafields in a tag that Shopify's parser leaves as text, and in filter arguments such as `where: 'metafields.custom.lead_tme'`, are neither checked nor counted.
 
 ## Review
 Not reviewed.

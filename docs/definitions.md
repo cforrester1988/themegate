@@ -54,7 +54,7 @@ Definitions:
     - example-app-definitions.json
 ```
 
-Several files are read as one. When two of them give a name different types, that name isn't checked, and the run ends with code 2 and names both files.
+Several files are read as one. When two of them give a metafield different types, that one isn't checked, and the run ends with code 2 and names both files.
 
 Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
 
