@@ -109,4 +109,9 @@ Trials on a copy of the private theme:
 - When two files give different choices, or only one gives any, every comparison with that metafield is unchecked, also in a theme that lists `.shopify/metafields.json` beside a full file.
 
 ## Review
-Not reviewed.
+A reviewer read c7146e0, and a verifier tried about 9,200 small cases. Fixed at 04b010c:
+- One wrong report: a layout can see what a Liquid template assigned, so a name that isn't surely assigned in the layout is unknown there.
+- Comparisons counted as checked although the definitions files disagree, and values that vanished from the count after `capture`, `include` and some filters.
+- Messages that said more than the sources do, and a report that could name the wrong metafield.
+
+A second look at the fixes and the verifier's cases found nothing that has to change before the merge. Left for the start of [following-values](following-values.md), all rare: a layout that reads one of Shopify's own names, such as `product`, after a Liquid template gave it another value; a value that is a later argument of a filter, as in `replace`, isn't counted; and `gate definitions import` doesn't read a file with a byte order mark.

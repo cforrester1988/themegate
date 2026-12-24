@@ -56,7 +56,7 @@ Definitions:
 
 Several files are read as one. When two of them give a metafield or a field of a metaobject different types, that one isn't checked, and the run ends with code 2 and names both files. When only the choices differ, or only one of them has choices, comparisons with that metafield aren't checked against any, and the end of the output counts them as unchecked. So don't list `.shopify/metafields.json`, which never has choices, beside a file from the same store.
 
-Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
+Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. `.shopify/metafields.json` itself can be listed too, beside files from other stores.
 
 The files are only read when a check needs them: `UndefinedMetafield`, `UndefinedMetaobject`, `MetafieldValue`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
 
