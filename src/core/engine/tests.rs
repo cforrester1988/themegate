@@ -330,6 +330,19 @@ fn a_snippet_that_renders_itself_stops_at_liquids_limit() {
     assert_eq!(rendered.errors, expected);
 }
 
+/// Liquid counts to 100 snippets, but not the blocks between them.
+#[test]
+fn too_many_blocks_in_a_snippet_that_renders_itself_are_an_error() {
+    let text = "{% if true %}".repeat(30) + "{% render 'loop' %}" + &"{% endif %}".repeat(30);
+    let theme = [("snippets/loop.liquid", text.as_str())];
+    let results = render_all(&theme, &[strict("snippets/loop", json!({}))]);
+    assert_eq!(
+        results[0].as_ref().unwrap_err().to_string(),
+        "snippets/loop couldn't be rendered: too many snippets and blocks are inside each other. \
+         Does a snippet render itself?"
+    );
+}
+
 #[test]
 fn a_schema_is_neither_read_as_liquid_nor_printed() {
     let schema = r#"{ "visible_if": "{{ block.settings.width == 'custom' }}" }"#;
