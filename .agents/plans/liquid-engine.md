@@ -20,7 +20,7 @@ Integrate: automatically, once the checks and review pass
 - R8 A whole theme can be loaded: the engine takes all of a theme's Liquid at once, or only the files a render uses, whichever the measurement in A2 favours.
 
 ## Acceptance criteria
-- [x] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI. Evidence: 2,548 of 2,571 (99.1%) at `fad0f4d`. The 23 misses are in `src/core/engine/shopify_specs/known-misses.txt`, each with its reason and with the text and errors that `gate` gives, and any change in them fails the test. It's part of the check command, so CI prints it from the first push on.
+- [x] A1 The right engine (R1): the scoring script gives about the 98.9% the research measured on the 2,571 specs, and every miss is on a committed list with a one-line reason. Shown by: the score in CI. Evidence: 2,548 of 2,571 (99.1%) at `28e13eb`. The 23 misses are in `src/core/engine/shopify_specs/known-misses.txt`, each with its reason and with the text and errors that `gate` gives, and any change in them fails the test. It's part of the check command, so CI prints it from the first push on.
 - [x] A2 Speed and size (R2, R8): start time, memory, time for 100 small renders, time to parse all of Horizon's Liquid (0.9 MB without schemas, CSS and JavaScript) and to render its largest snippet, download size and build time for both ways, in a table in Progress. Rough targets: ready in 1 second, 300 MB, and Horizon parsed in 3 seconds, because rendering a whole theme should take under 10. Shown by: timed runs. Evidence: the table below.
 - [x] A3 Closed off (R3): Liquid and Ruby code that try to open a file outside the given ones, or a connection, fail. Shown by: a test. Evidence: `ruby_reaches_no_files_programs_or_connections`, `liquid_reaches_only_the_files_it_was_given`.
 - [x] A4 Strict names (R4): `level.titel` inside a snippet rendered by a snippet gives an error with a line number. A `{% doc %}` parameter that wasn't given doesn't. Shown by: tests. Evidence: `a_misspelled_name_in_a_nested_snippet_is_an_error`, `strict_names_accept_what_a_theme_can_rely_on`, `a_misspelled_name_is_an_error_on_every_kind_of_value`.
@@ -55,7 +55,7 @@ None.
 4. The scoring job and the record (A1, A7).
 
 ## Progress
-All steps are done, and the findings of the first review are fixed. The check command passes at `fad0f4d` on Linux x64. Not run: macOS, and CI itself, which start with the push.
+All steps are done, and the findings of the first review are fixed. The check command passes at `28e13eb` on Linux x64. Not run: macOS, and CI itself, which start with the push.
 
 **No renderer from Shopify (P1).** On 2026-12-23 its repositories hold the gem, the spec suite and the Rust parser crates, and nothing that renders.
 
@@ -91,7 +91,7 @@ What that costs:
 
 **Memory that this Ruby loses.** Each time a block is left early inside a method written in C, 24 KB are gone for good, and the gem did that on every read of a missing property. Each rescued error also takes a part of the stack until the C method around it ends, and about 40,000 of them crash Ruby. `early_exits.rb` has the methods that the gem leaves early, in Ruby, and a frame for each render and each tag. They were found by running the verifier's 1,124 templates 500 times each and watching the memory. 100,000 reads of a missing property, or 10,000 renders of a loop over 10 products, now stay at 55 MB, and Horizon ten times over at 70 MB. If the memory passes half of its limit of 1 GB anyway, the next render gets a fresh start.
 
-**Compared with the unchanged gem** in the same Ruby, each render on its own: the text is the same for all files of Horizon and Dawn, with and without data, and for the 1,124 templates except 15. Those are the size of numbers and the order of equal items from the list above, and with only these two evened out for the gem too, none differs. The text is also the same with strict names and in reverse order.
+**Compared with the unchanged gem** in the same Ruby, each render on its own: the text is the same for all files of Horizon and Dawn, with and without data, and for the 1,124 templates except 15. Those are the size of numbers and the order of equal items from the list above, and with only these two evened out for the gem too, none differs. The text is also the same with strict names and in reverse order. So it is for 130 of 135 files with 50 to 120 levels of `if`, `for`, `case`, `render` and others, mixed. The other five nest more than about 1,400 blocks through snippets. There `gate` gives an error of its own, and the gem itself stops too in four of them.
 
 Decided while building (implementer):
 - The engine's files lie beside the program in `liquid-engine/`, not inside it. `gate check` then stays small, builds without the engine and never touches it. An npm package can hold both.
@@ -112,13 +112,14 @@ Known limits, for the plans that build on this:
 - The strictest parser is used (`strict2`), as in the scored tests. The gem also has older, more lenient ones. Which one Shopify uses for a given theme wasn't checked.
 - An unknown tag with an `{% else %}` of its own still stops the file, with a syntax error. The unknown tag is reported beside it.
 - More than about 40,000 errors of `{% render %}`, `{% for %}` or another tag that holds others, in one render, end that render with "Its memory or its stack was full". They can't get a frame each, because only 65 fit inside each other. A name, a filter or `assign` can fail as often as it likes, until the limit of steps.
+- More than about 1,400 blocks inside each other, counted through all snippets, end the render with "too many snippets and blocks are inside each other". Liquid only limits blocks to 100 in a file and snippets to 100.
 - A changed byte in `ruby.cwasm` or `library` isn't noticed by `gate`, only by the script.
 - Numbers of more than 64 bits in the data are read as decimals.
 - The Ruby file also holds other projects' code, such as OpenSSL and zlib. `NOTICE` in the npm package `@ruby/3.3-wasm-wasi` 2.10.1 lists their licences, and a release has to ship it.
 - Ruby 3.3 gets no more fixes from about March 2027. Newer builds lack `bigdecimal`, so moving on needs a build of our own.
 
 ## Review
-The first review and the verification at `6469cbb` found text that depended on earlier renders, silent misspellings and unknown tags, the lost memory, and damaged engine files that weren't noticed. All are fixed and wait for a second review.
+The first review and the verification at `6469cbb` found text that depended on earlier renders, silent misspellings and unknown tags, the lost memory, and damaged engine files that weren't noticed. All were fixed. The second review, by reading only, found six more points, and all of them proved right: a property after the first letter of a text, `cycle` without a line, names inside deep blocks, one more way to lose memory in `sort`, and two places that were hard to read. Checking them showed that an error of Ruby itself in a filter lost the whole render. All are fixed and tested.
 
 ## References
 - `research/corpus/engine.md`, and `rb.mjs`, `kit.rb`, `fair.mjs` and `proof.mjs` in `research/prototype/`. Measured there under Node: 0.7 to 1.2 s to start, a 36 MB file and an 11 MB download.
