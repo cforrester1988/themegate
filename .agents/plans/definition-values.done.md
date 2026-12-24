@@ -1,6 +1,6 @@
 # Definition values (roadmap 20)
 
-Status: ready
+Status: done, merged in 854685f, off by default
 Repository: themegate · Branch: `feature/definition-values` from `main`
 Verified against: the same prototype, 2026-12-23
 Specs: checks.md (CK1, CK2, CK4, CK13)

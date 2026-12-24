@@ -16,7 +16,7 @@ What each check reports, what it leaves alone, and how it treats what it can't k
 | `UnknownObjectProperty` | warning | no | object-properties |
 | `UndefinedMetafield` | warning | no | [metafield-definitions](../metafield-definitions.done.md) |
 | `UndefinedMetaobject` | warning | no | [metaobject-definitions](../metaobject-definitions.done.md) |
-| `MetafieldValue` | warning | no | [definition-values](../definition-values.md) |
+| `MetafieldValue` | warning | no | [definition-values](../definition-values.done.md) |
 | `SnippetArgumentType` | warning | no, until it passes its precision test | [snippet-arguments](../snippet-arguments.md) |
 
 ## UndefinedSetting
@@ -82,7 +82,7 @@ A type of metaobject that has no definition, and a field that its type doesn't h
 
 A metafield, or the field of a metaobject, used in a way that its definition rules out. Off by default (CK4). It's compared with the same files as `UndefinedMetafield`.
 
-- **CK11r Without `.value`**, reported: `==` and `!=` with a boolean, a loop over a `list.` type, and a property that the value surely has. That's `product.metafields.custom.maker.name`, but not `.vlaue` or a property of JSON, which stay with `UnknownObjectProperty`. Unchecked, because no source settles it: a comparison with a text or a number, and a loop over any other type. Left alone and not counted: a test for truth, printing it, and passing it to a filter. The sources are in [definition-values](../definition-values.md).
+- **CK11r Without `.value`**, reported: `==` and `!=` with a boolean, a loop over a `list.` type, and a property that the value surely has. That's `product.metafields.custom.maker.name`, but not `.vlaue` or a property of JSON, which stay with `UnknownObjectProperty`. Unchecked, because no source settles it: a comparison with a text or a number, and a loop over any other type. Left alone and not counted: a test for truth, printing it, and passing it to a filter. The sources are in [definition-values](../definition-values.done.md).
 - **CK11s Wrong kind.** A text, number, boolean or list compared with something written out of another kind, by `==`, `!=`, `<`, `<=`, `>`, `>=`, `case`, or `contains` on a list. What those do with plain values is settled by Shopify's public `liquid` gem. An object, such as a color or a product, is unchecked.
 - **CK11t Not a choice.** By `==`, `!=`, `case` and `contains`, on a text or the items of a list. A part of a choice is enough for `contains` on a text. Capitals count. It's reported without `.value` too: the metafield gives either an object or its text there, and neither equals it. When the files that have the metafield give different choices, or only some of them give any, it's unchecked. A reduced file is no exception: DF4 is about names that are missing, not about rules.
 - **CK11u Always fine:** `blank`, `empty` and `nil`. A comparison with `''` is unchecked, because Shopify doesn't say what an empty metafield holds.
