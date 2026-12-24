@@ -21,8 +21,6 @@ module PlaceholderFilters
     fail_with("placeholder_svg_tag has no drawing with this name: #{name}") unless NAMES.include?(name)
 
     attributes = html_attributes({ "class" => css_class, "xmlns" => "http://www.w3.org/2000/svg" }.compact)
-    return attributes if attributes.is_a?(Unknown)
-
-    Unknown.new("<svg#{attributes}>#{unknown("the drawing of placeholder_svg_tag")}</svg>")
+    "<svg#{attributes}>#{unknown("the drawing of placeholder_svg_tag")}</svg>"
   end
 end

@@ -79,14 +79,6 @@ fn an_unknown_value_leaves_the_rest_and_is_counted_once() {
             "yes",
         ),
         (
-            "{% assign x = 1 | payment_terms %}{% case x %}{% when 1 %}yes{% endcase %}",
-            "yes",
-        ),
-        (
-            "{% assign x = 1 | payment_terms %}{% for i in x %}{{ i }}!{% endfor %}",
-            "MARK!",
-        ),
-        (
             "{% assign x = 1 | payment_terms %}{% for i in (1..x) %}{{ i }}!{% endfor %}",
             "MARK!",
         ),
@@ -95,8 +87,8 @@ fn an_unknown_value_leaves_the_rest_and_is_counted_once() {
             "MARK",
         ),
         (
-            "{% assign x = 1 | payment_terms %}{% cycle x, 'b' %}",
-            "MARK",
+            "{% assign x = 1 | payment_terms %}{% cycle x, 'b' %}{% cycle x: 'a', 'b' %}",
+            "MARKMARK",
         ),
         (
             "{% assign x = 1 | payment_terms %}{{ 1 | plus: x }}{{ x | times: 2 }}",
@@ -118,7 +110,10 @@ fn an_unknown_value_leaves_the_rest_and_is_counted_once() {
             "{% capture x %}a{{ 1 | payment_terms }}{% endcapture %}{% if x == 'a' %}yes{% endif %}",
             "yes",
         ),
-        ("{% assign x = 1 | payment_terms %}{{ product[x] }}", "MARK"),
+        (
+            "{% assign x = 1 | payment_terms %}{{ product[x] }}{{ collections[x].title }}",
+            "MARKMARK",
+        ),
         (
             "{% assign x = 1 | payment_terms %}{% render 'b', y: x %}",
             "MARKyes",
@@ -146,12 +141,124 @@ fn an_unknown_value_leaves_the_rest_and_is_counted_once() {
     }
 }
 
+/// For `case`, at most one of the branches that may match would run on Shopify.
+#[test]
+fn a_case_with_an_unknown_value_runs_one_branch() {
+    let text = "{% assign x = 1 | payment_terms %}\
+                {% case x %}{% when 'a', 'b' %}T{% when 'c' %}U{% else %}V{% endcase %}\
+                {% case 'a' %}{% when 'b' %}T{% when x %}U{% when 'a' %}V{% endcase %}\
+                {% case 'a' %}{% when 'a' %}T{% when x %}U{% endcase %}";
+    let rendered = render(&[("sections/a.liquid", text)], SHIRT);
+    assert_eq!(rendered.text, "TUT");
+}
+
+#[test]
+fn loops_over_an_unknown_value_run_once() {
+    let loops = "{% assign x = 1 | payment_terms %}\
+                 {% for i in x offset: 1 %}{{ forloop.last }}{% break %}{% else %}no{% endfor %}\n\
+                 {% tablerow i in x offset: 1 %}{{ tablerowloop.length }}{% endtablerow %}\
+                 {% render 'b' for x as y %}\n\
+                 {% for i in x %}{% for j in (1..1) %}{{ forloop.parentloop.last }}{% endfor %}{% endfor %}";
+    let theme = [
+        ("sections/a.liquid", loops),
+        ("snippets/b.liquid", "{{ forloop.last }}"),
+    ];
+    let rendered = render(&theme, SHIRT);
+    let mark = "[unknown: the filter payment_terms]";
+    let row = format!("<tr class=\"row1\">\n<td class=\"col1\">{mark}</td></tr>\n");
+    assert_eq!(rendered.text, format!("{mark}\n{row}{mark}\n{mark}"));
+}
+
+/// A caller can't take a page for complete when one of these is in it.
+#[test]
+fn conditions_that_an_unknown_value_decides_are_listed() {
+    let text = "{% assign x = 1 | payment_terms %}\n\
+                {% if x %}{% endif %}\n\
+                {% unless x == blank %}{% endunless %}\n\
+                {% if x and product %}{% endif %}\n\
+                {% if x == nil or false %}{% endif %}\n\
+                {% case x %}{% when 'a' %}{% endcase %}\n\
+                {% if x and false %}{% endif %}\n\
+                {% if product or x %}{% endif %}\n\
+                {% if x == nil or product %}{% endif %}";
+    let rendered = render(&[("sections/a.liquid", text)], SHIRT);
+    let lines: Vec<Option<usize>> = rendered
+        .unknown_conditions
+        .iter()
+        .map(|one| one.line)
+        .collect();
+    // The last three have the same answer, whatever `x` is.
+    assert_eq!(lines, [2, 3, 4, 5, 6].map(Some));
+}
+
+/// The gem's filters would make a text or a number of an object, or take an unknown item
+/// for one that's there.
+#[test]
+fn filters_do_not_hide_what_is_unknown() {
+    let cases = [
+        (
+            "{% assign x = product | split: ',' %}{{ x.size }}",
+            "what product prints",
+        ),
+        ("{{ product | truncate: 5 }}", "what product prints"),
+        ("{{ product | slice: 0, 3 }}", "what product prints"),
+        ("{{ 'a' | replace: 'a', product }}", "what product prints"),
+        ("{{ product | plus: 1 }}", "plus with product"),
+        (
+            "{{ collections | map: 'title' | compact | size }}",
+            "collection.title isn't in the data",
+        ),
+    ];
+    let data = r#"{ "product": { "shirt": {} }, "collection": { "a": {} } }"#;
+    for (text, cause) in cases {
+        let rendered = render(&[("sections/a.liquid", text)], data);
+        assert_eq!(rendered.text, format!("[unknown: {cause}]"), "{text}");
+        assert_eq!(rendered.unknown_values, [unknown("sections/a", 1, cause)]);
+    }
+}
+
+/// <https://shopify.dev/docs/api/liquid/objects/cart#cart-empty>
+#[test]
+fn a_cart_can_be_empty() {
+    let text = "{% if cart == empty %}yes{% else %}no{% endif %}\
+                {% if cart != empty %}yes{% else %}no{% endif %}";
+    for (cart, printed, conditions) in [
+        (r#"{ "empty?": true }"#, "yesno", 0),
+        (r#"{ "empty?": false }"#, "noyes", 0),
+        ("{}", "yesyes", 1),
+    ] {
+        let data =
+            format!(r#"{{ "product": {{ "shirt": {{}} }}, "globals": {{ "cart": {cart} }} }}"#);
+        let rendered = render(&[("sections/a.liquid", text)], &data);
+        assert_eq!(rendered.text, printed, "{cart}");
+        assert_eq!(rendered.unknown_conditions.len(), conditions, "{cart}");
+    }
+}
+
+#[test]
+fn snippets_know_the_same_filters() {
+    let theme = [
+        ("sections/a.liquid", "{% render 'b' %}"),
+        (
+            "snippets/b.liquid",
+            "{{ 1 | shout }}{{ section.id }}{{ block.id }}",
+        ),
+    ];
+    let rendered = render(&theme, SHIRT);
+    let expected = error("snippets/b", 1, "undefined filter shout");
+    assert_eq!(rendered.errors, [expected]);
+    // A snippet has these two when a section or block renders it.
+    let expected = ["section", "block"]
+        .map(|name| unknown("snippets/b", 1, &format!("{name} isn't in the data")));
+    assert_eq!(rendered.unknown_values, expected);
+}
+
 /// An unknown value nearby doesn't hide them.
 #[test]
 fn mistakes_beside_an_unknown_value_are_reported() {
     let text = "{% assign x = 1 | payment_terms %}{% if x and levle %}{% endif %}\n\
                 {{ x | shout }}\n\
-                {% if x %}{{ 1 | divided_by: 0 }}{% endif %}";
+                {% if x %}{{ x }}{{ 1 | divided_by: 0 }}{% endif %}";
     let rendered = render(&[("sections/a.liquid", text)], SHIRT);
     let expected = [
         error("sections/a", 1, "undefined variable levle"),
@@ -299,6 +406,38 @@ fn a_mistake_in_the_data_has_its_line() {
     let mistakes: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
     assert_eq!(mistakes, expected);
 
+    let data = r#"{
+        "product": {
+            "shirt": {
+                "featured_image": { "$type": "cart" },
+                "vendor": { "$type": 5 },
+                "price": "10.00",
+                "media": [{ "$type": "image" }, { "$type": "product" }],
+                "selected_variant": "small",
+                "tags": ["blue"],
+                "collections": [{
+                    "$handle": "sale"
+                }]
+            },
+            "hat": "a hat"
+        }
+    }"#;
+    let mistakes = store(data).err().unwrap();
+    let expected = [
+        "4: this has to be an object of the type `image`, not `cart`",
+        "5: this has to be a text, not an object",
+        "6: this has to be a number, not a text",
+        "7: this has to be an object of the type `media`, not `product`",
+        "8: this has to be an object of the type `variant`, not a text",
+        "11: the data has no `collection/sale`",
+        "14: this has to be an object of the type `product`, not a text",
+    ];
+    let expected = expected.map(|text| format!("tests/store/data.json:{text}"));
+    let mistakes: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
+    assert_eq!(mistakes, expected);
+
+    // Some editors put this mark at the start of a file.
+    assert!(store(&format!("\u{feff}{SHIRT}")).is_ok());
     let broken = store("{\n  \"product\": {\n").err().unwrap();
     assert_eq!(broken[0].line, 3, "{broken:?}");
 }

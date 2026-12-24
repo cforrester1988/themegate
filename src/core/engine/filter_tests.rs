@@ -42,9 +42,14 @@ const DATA: &str = r##"{
             "presentation": { "focal_point": { "x": 50, "y": 50 } }
         },
         "header": {
-            "src": "files/header.png", "width": 3000, "height": 1500, "alt": "",
+            "src": "files/header.png", "width": 3000, "height": 1500, "alt": "Header",
             "presentation": { "focal_point": { "x": 1.9231, "y": 9.7917 } }
         }
+    },
+    "country": { "canada": { "name": "Canada", "iso_code": "CA" } },
+    "color": {
+        "blue": { "red": 51, "green": 79, "blue": 180, "alpha": 1.0 },
+        "glass": { "red": 51, "green": 79, "blue": 180, "alpha": 0.5 }
     },
     "globals": {
         "shop": { "money_format": "${{amount}}" },
@@ -95,6 +100,11 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
                 ("plain".to_string(), object("product", "plain")),
                 ("mug".to_string(), object("product", "mug")),
                 ("header".to_string(), object("image", "header")),
+                ("canada".to_string(), object("country", "canada")),
+                ("third".to_string(), json!({ "index0": 2 })),
+                ("fourth".to_string(), json!({ "index0": 3 })),
+                ("blue".to_string(), object("color", "blue")),
+                ("glass".to_string(), object("color", "glass")),
             ]);
             question
         })
@@ -147,7 +157,13 @@ fn prices_handles_and_styles() {
     assert_prints(&[
         // https://shopify.dev/docs/api/liquid/filters/money
         ("{{ product.price | money }}", text("$10.00")),
-        ("{{ 1905 | money }}", text("$19.05")),
+        // https://shopify.dev/docs/api/ajax/reference/cart has a comma from 1000 on.
+        (
+            "{{ 1905 | money }} {{ 100100 | money }} {{ 123456789 | money }}",
+            text("$19.05 $1,001.00 $1,234,567.89"),
+        ),
+        // https://shopify.dev/docs/api/liquid/objects/color#color-referencing-color-settings-directly
+        ("{{ blue }}", text("#334fb4")),
         // https://shopify.dev/docs/api/liquid/filters/handleize
         (
             "{{ 'Health potion' | handleize }} {{ 'Health potion' | handle }}",
@@ -162,10 +178,8 @@ fn prices_handles_and_styles() {
         ),
     ]);
     assert_unknown(&[
-        (
-            "{{ 100000 | money }}",
-            "money with a price below 0 or from 1000.00 up",
-        ),
+        ("{{ -100 | money }}", "money with a price below 0"),
+        ("{{ glass }}", "what a transparent color prints"),
         ("{{ nil | money }}", "money with nothing"),
         ("{{ '10' | money }}", "money with string"),
         (
@@ -180,7 +194,7 @@ fn prices_handles_and_styles() {
         // https://shopify.dev/docs/api/liquid/filters/date#date-format
         (
             "{{ '2024-04-14' | date: format: 'abbreviated_date' }}",
-            "date with a format by name",
+            "date with the format abbreviated_date",
         ),
     ]);
 }
@@ -337,40 +351,43 @@ fn tags_for_images() {
         format!("<img src=\"{source}\" alt=\"Shirt\" srcset=\"{srcset}{first} 352w\"{rest}>")
     };
     let header = "//shop.example/cdn/shop/files/header.png?v=1&amp;width=300";
+    let flag = "//cdn.shopify.com/static/images/flags/ca.svg?width=32";
+    // The examples have no `loading`. The page doesn't say where they are, so `preload`
+    // takes its place here. It isn't printed.
     assert_prints(&[
         (
-            "{{ product | image_url: width: 200 | image_tag }}",
+            "{{ product | image_url: width: 200 | image_tag: preload: true }}",
             small("Shirt", ""),
         ),
         (
-            "{{ header | image_url: width: 300 | image_tag }}",
+            "{{ header | image_url: width: 300 | image_tag: preload: true }}",
             format!(
-                "<img src=\"{header}\" alt=\"\" srcset=\"{header} 300w\" width=\"300\" \
+                "<img src=\"{header}\" alt=\"Header\" srcset=\"{header} 300w\" width=\"300\" \
                  height=\"150\" style=\"object-position:1.9231% 9.7917%;\">"
             ),
         ),
         (
-            "{{ product | image_url: width: 400 | image_tag: width: 300 }}",
+            "{{ product | image_url: width: 400 | image_tag: preload: true, width: 300 }}",
             large(&format!("{} 300w, ", at(300)), " width=\"300\""),
         ),
         (
-            "{{ product | image_url: width: 400 | image_tag: width: nil }}",
+            "{{ product | image_url: width: 400 | image_tag: preload: true, width: nil }}",
             large("", ""),
         ),
         (
-            "{{ product | image_url: width: 400 | image_tag: height: 300 }}",
+            "{{ product | image_url: width: 400 | image_tag: preload: true, height: 300 }}",
             large("", " height=\"300\""),
         ),
         (
-            "{{ product | image_url: width: 400 | image_tag: height: nil }}",
+            "{{ product | image_url: width: 400 | image_tag: preload: true, height: nil }}",
             large("", ""),
         ),
         (
-            "{{ product | image_url: width: 200 | image_tag: sizes: '(min-width:1600px) 960px' }}",
+            "{{ product | image_url: width: 200 | image_tag: preload: true, sizes: '(min-width:1600px) 960px' }}",
             small("Shirt", " sizes=\"(min-width:1600px) 960px\""),
         ),
         (
-            "{{ product | image_url: width: 600 | image_tag: widths: '200, 300' }}",
+            "{{ product | image_url: width: 600 | image_tag: preload: true, widths: '200, 300' }}",
             format!(
                 "<img src=\"{}\" alt=\"Shirt\" srcset=\"{} 200w, {} 300w\" width=\"600\" \
                  height=\"400\">",
@@ -380,21 +397,50 @@ fn tags_for_images() {
             ),
         ),
         (
-            "{{ product | image_url: width: 200 | image_tag: srcset: nil, preload: true }}",
+            "{{ product | image_url: width: 200 | image_tag: preload: true, srcset: nil }}",
             format!(
                 "<img src=\"{}\" alt=\"Shirt\" width=\"200\" height=\"133\">",
                 at(200)
             ),
         ),
         (
-            "{{ product | image_url: width: 200 | image_tag: alt: \"My image's alt text\" }}",
+            "{{ product | image_url: width: 200 | image_tag: preload: true, alt: \"My image's alt text\" }}",
             small("My image&#39;s alt text", ""),
         ),
         (
             "{{ product | image_url: width: 200 | image_tag: class: 'custom', loading: 'lazy' }}",
             small("Shirt", " loading=\"lazy\" class=\"custom\""),
         ),
+        // https://shopify.dev/docs/storefronts/themes/architecture/settings/input-settings#image-focal-points
+        (
+            "{{ header | image_url: width: 1500 | image_tag: preload: true, \
+             style: 'object-position: inherit;' }}",
+            format!(
+                "<img src=\"{0}1500\" alt=\"Header\" srcset=\"{0}352 352w, {0}832 832w, \
+                 {0}1200 1200w\" width=\"1500\" height=\"750\" \
+                 style=\"object-position: inherit;\">",
+                header.trim_end_matches("300")
+            ),
+        ),
+        // https://shopify.dev/docs/api/liquid/objects/country#country-rendering-a-flag-image
+        (
+            "{{ canada | image_url: width: 32 | image_tag: preload: true }}",
+            format!(
+                "<img src=\"{flag}\" alt=\"Canada\" srcset=\"{flag} 32w\" width=\"32\" \
+                 height=\"24\">"
+            ),
+        ),
+        // Without `loading` or `preload` it depends on the section's place:
+        // https://shopify.dev/docs/storefronts/themes/best-practices/performance/never-lazy-load-lcp-image
+        (
+            "{% assign section = fourth %}{{ product | image_url: width: 200 | image_tag }}",
+            small("Shirt", " loading=\"lazy\""),
+        ),
     ]);
+}
+
+#[test]
+fn tags_for_images_that_stay_unknown() {
     assert_errors(&[(
         "{{ product | image_tag }}",
         "image_tag needs the address from image_url, not product",
@@ -405,21 +451,39 @@ fn tags_for_images() {
             "image_tag with an address that isn't from image_url",
         ),
         (
-            "{{ product | image_url: width: 1500 | image_tag }}",
+            "{{ product | image_url: width: 1800 | image_tag: preload: true }}",
             "the widths that Shopify chooses for a srcset",
         ),
         (
-            "{{ product | image_url: width: 200 | image_tag: class: nil }}",
+            "{{ product | image_url: width: 200 | image_tag: preload: true, class: nil }}",
             "the attribute class with nothing",
         ),
         (
-            "{{ product | image_url: width: 201, height: 201 | image_tag }}",
+            "{{ product | image_url: width: 201, height: 201 | image_tag: preload: true }}",
             "the srcset of a picture with a height",
         ),
         // 100 / 1.5 is 66.67, and the page doesn't say whether it's cut off or rounded.
         (
-            "{{ product | image_url: width: 100 | image_tag }}",
+            "{{ product | image_url: width: 100 | image_tag: preload: true }}",
             "how the size of a picture is rounded",
+        ),
+        // In the first three sections it's `eager`, and whether that's printed isn't said.
+        (
+            "{% assign section = third %}{{ product | image_url: width: 200 | image_tag }}",
+            "whether image_tag prints loading=eager",
+        ),
+        (
+            "{{ product | image_url: width: 200 | image_tag }}",
+            "the loading of image_tag without a section",
+        ),
+        // It could be the product's, and then its title is printed.
+        (
+            "{{ product.featured_image | image_url: width: 200 | image_tag: preload: true }}",
+            "the alt of an image without one",
+        ),
+        (
+            "{{ product | image_url: width: 200 | image_tag: 'x' }}",
+            "image_tag with the option string",
         ),
     ]);
 }
@@ -457,9 +521,15 @@ fn values_as_json() {
             "{{ 'a \"b\" /c' | json }}{{ nil | json }}{{ mug.tags | json }}",
             r#""a \"b\" \/c"null["blue"]"#.to_string(),
         ),
+        // The shop's name in https://shopify.dev/docs/api/liquid/tags/section
+        (
+            "{{ 'Mugs &#39;n more' | json }}",
+            r#""Mugs \u0026#39;n more""#.to_string(),
+        ),
     ]);
     assert_unknown(&[
-        ("{{ '<b>' | json }}", "json with characters like <, & or é"),
+        ("{{ '<b>' | json }}", "json with < or >"),
+        ("{{ 'é' | json }}", "json with letters like é"),
         ("{{ header | json }}", "image as JSON"),
         (
             "{{ product | json }}",
@@ -476,15 +546,18 @@ fn values_as_json() {
 fn texts_in_two_languages() {
     let texts = [
         "{{ 'hello' | t: name: 'Jane' }}",
-        "{{ 'items' | t: count: 0 }}|{{ 'items' | t: count: 1 }}|{{ 'items' | t: count: 12 }}",
-        // The page shows `You've` without the entity, although it says that any HTML
-        // character is converted. `image_tag`'s page shows that `'` is one of them.
+        "{{ 'items' | t: count: 0 }}|{{ 'items' | t: count: 1 }}|{{ 'items' | t: count: 12 }}|\
+         {{ 'items' | t: count: 1.5 }}",
+        // The page's example keeps the apostrophe of `You've`.
         "{{ 'bar' | t }}|{{ 'bar_html' | t }}|{{ 'hello' | t: name: '<b>' }}",
         "{{ 'only_english' | translate }}",
         "{{ 'hello' | t }}",
         "{{ 'items' | t }}",
         "{{ 'shopify.checkout.pay' | t: name: 'x' }}",
         "{{ 'link_html' | t: to: '/a' }} {{ 'link_html' | t: to: '/a?b&c' }}",
+        // https://shopify.dev/docs/api/liquid/filters/date#date-setting-format-options-in-locale-files
+        "{{ '2022-04-14 16:56:02 -0400' | date: format: 'month_day_year' }}",
+        "{{ '2022-04-14' | date: format: 'only_english' }}",
     ];
     let render_in = |language: &str| {
         render_each(&texts, |shared| {
@@ -501,10 +574,13 @@ fn texts_in_two_languages() {
                 ("bar", "It's <b>free</b>"),
                 ("bar_html", "It's <b>free</b>"),
                 ("only_english", "Yes"),
+                ("date_formats.month_day_year", "%B %d, %Y"),
+                ("date_formats.only_english", "%Y"),
                 ("link_html", "<a href=\"{{ to }}\">Go</a>"),
             ];
             let french = [
                 ("hello", "Bonjour {{ name }} !"),
+                ("date_formats.month_day_year", "%d %B %Y"),
                 ("items.one", "{{ count }} article"),
                 ("items.other", "{{ count }} articles"),
                 ("bar", "C'est <b>gratuit</b>"),
@@ -533,13 +609,15 @@ fn texts_in_two_languages() {
     let english = render_in("en");
     let expected = [
         "Hello Jane!",
-        "0 items|1 item|12 items",
-        "It&#39;s &lt;b&gt;free&lt;/b&gt;|It's <b>free</b>|Hello &lt;b&gt;!",
+        "0 items|1 item|12 items|1.5 items",
+        "It's &lt;b&gt;free&lt;/b&gt;|It's <b>free</b>|Hello &lt;b&gt;!",
         "Yes",
         "[unknown: a translation without its value name]",
-        "[unknown: a translation for one or many without a count]",
+        "[unknown: a translation for one or many, with nothing as its count]",
         "Pay x",
         "<a href=\"/a\">Go</a> [unknown: whether t escapes a value in the text of link_html]",
+        "April 14, 2022",
+        "2022",
     ];
     assert_eq!(printed(&english), expected);
     assert!(english.iter().all(|one| one.errors.is_empty()));
@@ -548,8 +626,8 @@ fn texts_in_two_languages() {
     let french = render_in("fr");
     let expected = [
         "Bonjour Jane !",
-        "0 article|1 article|12 articles",
-        "C&#39;est &lt;b&gt;gratuit&lt;/b&gt;|C'est <b>gratuit</b>|Bonjour &lt;b&gt; !",
+        "0 article|1 article|12 articles|1.5 article",
+        "C'est &lt;b&gt;gratuit&lt;/b&gt;|C'est <b>gratuit</b>|Bonjour &lt;b&gt; !",
         "[unknown: the missing translation only_english]",
     ];
     assert_eq!(printed(&french)[..4], expected);
@@ -561,4 +639,9 @@ fn texts_in_two_languages() {
         french[6].unknown_values[0].cause,
         "Shopify's own text shopify.checkout.pay in fr"
     );
+    // The page has the names of months only in English.
+    let cause = &french[8].unknown_values[0].cause;
+    assert_eq!(cause, "the words of a date in fr");
+    let message = &french[9].errors[0].message;
+    assert_eq!(message, "the date format only_english is missing in fr");
 }

@@ -52,13 +52,15 @@ def render(theme, question)
   text = text_of(theme.templates, question["name"], context)
   mistakes = context.registers[:mistakes]
   theme.templates.misspelled_tags(context.registers[:shopify_tags]).each { |error| mistakes << describe(error) }
-  { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a }
+  { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a,
+    unknown_conditions: context.registers[:unknown_conditions].to_a }
 end
 
 def context_for(theme, question)
   registers = {
     mistakes: Set.new,
     unknown_values: Set.new,
+    unknown_conditions: Set.new,
     names: (Names.new(theme.templates) if question["strict_names"]),
     global_names: theme.data.global_names,
     # The gem looks for snippets under these names.

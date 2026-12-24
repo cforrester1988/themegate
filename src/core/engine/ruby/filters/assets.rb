@@ -47,10 +47,7 @@ module AssetFilters
     # `preload` only changes a header of the response.
     given = given.reject { |name, _| ["href", "rel", "preload"].include?(name) }
     managed = { "href" => address, "rel" => "stylesheet", "type" => "text/css", "media" => media || "all" }
-    attributes = html_attributes(managed.merge(given))
-    return attributes if attributes.is_a?(Unknown)
-
-    "<link#{attributes} />"
+    "<link#{html_attributes(managed.merge(given))} />"
   end
 
   private

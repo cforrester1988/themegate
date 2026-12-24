@@ -1,22 +1,47 @@
-# What the gem needs to know while it renders one file, and what gate adds to it.
+# What the gem needs to know while it renders one file, and what gate adds to it: the line
+# that runs, the lists of mistakes and unknown values, and which errors count.
+#
+# The classes here stand in for some of the gem's methods. `super` calls the gem's own.
+# Each says which method it is, what goes wrong without it, and which test shows it. The
+# tests are in unknown_tests.rs and tests.rs.
 
+# Stands in for methods in context.rb. The gem makes one context for each file:
+# - `evaluate` gives the value of a name or a text. It notes who asked, so that errors and
+#   unknown values get the right file and line.
+#   Test: a_property_is_misspelled_or_only_left_out_of_the_data
+# - `find_variable` looks up a name. Without it, a variable that the data lacks would pass
+#   for nothing. Test: what_shopifys_list_may_lack_is_unknown
+# - `new_isolated_subcontext` makes the context of a snippet. Without it, a misspelled
+#   filter in a snippet would print its input. Test: snippets_know_the_same_filters
+# - `handle_error` gets each error. Without it, an error that only comes from an unknown
+#   value would be reported against the theme.
+#   Tests: an_unknown_value_leaves_the_rest_and_is_counted_once, and
+#   mistakes_beside_an_unknown_value_are_reported
 class RenderContext < Liquid::Context
   include FilterCalls
 
   class << self
-    # The one that evaluated something last. Objects use it to say where they were read.
+    # The one that evaluated something last. The objects of the store are shared by all
+    # files, so they ask here who is reading them.
     attr_accessor :running
   end
 
   # The line of what is evaluated now.
   attr_accessor :line_number
-  # The last unknown value that the tag which runs now has read, if any.
+  # The last unknown value that was read since the tag began which runs now, if any.
   attr_accessor :unknown_in_tag
+  # For the condition that is worked out now: the answers taken for its unknown parts.
+  attr_accessor :assumed_answers
 
   # Makes an unknown value and notes the place, for gate to count.
   def unknown(cause)
     registers[:unknown_values] << { name: template_name, line: line_number, cause: cause }
     Unknown.because(cause)
+  end
+
+  # Notes that an unknown value has decided the condition which was just worked out.
+  def note_unknown_condition
+    registers[:unknown_conditions] << { name: template_name, line: line_number }
   end
 
   def mistake(message)
@@ -44,7 +69,7 @@ class RenderContext < Liquid::Context
     missing_global?(name) ? unknown("#{name} isn't in the data") : super
   end
 
-  # The gem calls this for each `{% render %}`, and leaves the setting out.
+  # The gem leaves this setting out.
   def new_isolated_subcontext
     super.tap { |inner| inner.strict_filters = strict_filters }
   end
@@ -53,7 +78,7 @@ class RenderContext < Liquid::Context
   # may come from that value.
   NAME_ERRORS = [Liquid::UndefinedVariable, Liquid::UndefinedFilter].freeze
 
-  # The gem calls this for each error, and prints what it gives back.
+  # The gem prints what this gives back.
   def handle_error(error, line = nil)
     text = super
     raise OutputTooLong if error.is_a?(Liquid::MemoryError)
@@ -85,7 +110,10 @@ class OutputTooLong < Exception
   end
 end
 
-# Extends the gem's block_body.rb, which catches the errors of each tag.
+# Stands in for `render_node` in block_body.rb, which renders one tag or output, and
+# catches its error. Without the first line, an unknown value read by one tag would hide the
+# errors of all tags after it. Test: mistakes_beside_an_unknown_value_are_reported
+# For the frames see early_exits.rb.
 class ThemeBlockBody < Liquid::BlockBody
   # They can contain others, and only about 65 frames fit inside each other.
   NESTED = [Liquid::Block, Liquid::Render, Liquid::Include].freeze
@@ -93,18 +121,19 @@ class ThemeBlockBody < Liquid::BlockBody
   private
 
   def render_node(context, output, node)
-    unknown_in_outer_tag = context.unknown_in_tag
     context.unknown_in_tag = nil
     if NESTED.any? { |type| node.is_a?(type) }
       super
     else
       in_own_frame { super }
     end
-    context.unknown_in_tag = unknown_in_outer_tag
   end
 end
 
-# Extends the gem's variable.rb, which holds a value with its filters.
+# Stands in for methods in variable.rb, which holds a value with its filters. Without
+# `render`, an unknown value would have the line of an output before it.
+# Tests: an_unknown_value_leaves_the_rest_and_is_counted_once, and
+# a_byte_that_is_not_text_leaves_the_rest_of_the_file
 module VariableForContext
   def render(context)
     context.line_number = line_number
@@ -122,7 +151,9 @@ module VariableForContext
 end
 Liquid::Variable.prepend(VariableForContext)
 
-# Extends the gem's variable_lookup.rb, which reads names such as `product.title`.
+# Stands in for `evaluate` in variable_lookup.rb, which reads names such as `product.title`.
+# It sets the line for all that goes wrong while the name is read.
+# Test: conditions_that_an_unknown_value_decides_are_listed
 module PathForContext
   def evaluate(context)
     context.line_number = context.registers[:file_system].line_of(self) || context.line_number
@@ -132,7 +163,7 @@ module PathForContext
 
   private
 
-  # `product[key]` gives nil when the key is unknown.
+  # `list[key]` gives nil when the key is unknown.
   def unknown_key(context)
     Unknown.in([name, *lookups].map { |part| context.evaluate(part) })
   end

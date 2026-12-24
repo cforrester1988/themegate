@@ -74,19 +74,18 @@ class ThemeObject < Liquid::Drop
   end
 
   def [](name)
-    if @properties.key?(name)
-      @read[name] = @data.read(@properties[name]) unless @read.key?(name)
-      @read[name]
-    elsif type_name == "link" && LinksInMenus::PROPERTIES.include?(name)
-      LinksInMenus.read(name, self, RenderContext.running.path_of_page)
-    elsif @type.documented.include?(name)
-      RenderContext.running.unknown("#{type_name}.#{name} isn't in the data")
-    elsif property?(name)
-      RenderContext.running.unknown("Shopify's list doesn't say whether #{type_name}.#{name} exists")
-    # With strict names it's a mistake, and names.rb reports it.
-    elsif !RenderContext.running.registers[:names]
-      RenderContext.running.unknown("Shopify's list doesn't have #{type_name}.#{name}")
-    end
+    return name if name.is_a?(Unknown)
+    return value_in_data(name) if @properties.key?(name)
+    return LinksInMenus.read(name, self, RenderContext.running.path_of_page) if in_menu?(name)
+
+    cause = cause_without_value(name)
+    RenderContext.running.unknown(cause) if cause
+  end
+
+  # `cart == empty`: https://shopify.dev/docs/api/liquid/objects/cart#cart-empty?
+  # No other object has it in Shopify's list, and one that's there isn't empty.
+  def empty?
+    @type.documented.include?("empty?") && self["empty?"]
   end
 
   # Whether it exists, or may exist.
@@ -118,10 +117,46 @@ class ThemeObject < Liquid::Drop
     when "color_scheme" then self["id"].to_s
     when "url" then self["url"].to_s
     when "focal_point" then "#{self["x"]}% #{self["y"]}%"
+    when "color" then hex_code
+    # Shown by `{{ option.value }}` at objects/line_item#line_item-options_with_values
+    when "product_option_value" then self["name"].to_s
     else RenderContext.running.unknown("what #{type_name} prints").to_s
     end
   end
   alias_method :inspect, :to_s
+
+  private
+
+  def value_in_data(name)
+    @read[name] = @data.read(@properties[name]) unless @read.key?(name)
+    @read[name]
+  end
+
+  def in_menu?(name)
+    type_name == "link" && LinksInMenus::PROPERTIES.include?(name)
+  end
+
+  # Why a property without a value in the data is unknown. nil for a misspelled name with
+  # strict names: it's a mistake then, and names.rb reports it.
+  def cause_without_value(name)
+    if @type.documented.include?(name)
+      "#{type_name}.#{name} isn't in the data"
+    elsif property?(name)
+      "Shopify's list doesn't say whether #{type_name}.#{name} exists"
+    elsif !RenderContext.running.registers[:names]
+      "Shopify's list doesn't have #{type_name}.#{name}"
+    end
+  end
+
+  # The documentation has no color that is transparent.
+  def hex_code
+    parts = ["red", "green", "blue", "alpha"].map { |name| self[name] }
+    found = Unknown.in(parts)
+    return found.to_s if found
+    return RenderContext.running.unknown("what a transparent color prints").to_s unless parts.pop == 1
+
+    "##{parts.map { |part| part.to_s(16).rjust(2, "0") }.join}"
+  end
 end
 
 # All objects of a kind, such as `collections`. A single one can be read by its handle.
@@ -135,12 +170,14 @@ class ObjectsByHandle < Liquid::Drop
   end
 
   def [](handle)
-    case handle
-    when "size", "first", "last" then public_send(handle)
-    else
-      # The real store can have it, so it isn't a mistake.
-      @data.object("#{@kind}/#{handle}") || RenderContext.running.unknown("the data has no #{@kind} #{handle}")
+    return handle if handle.is_a?(Unknown)
+    return public_send(handle) if ["size", "first", "last"].include?(handle)
+    unless handle.is_a?(String) && handle != ""
+      return RenderContext.running.unknown("a #{@kind} without a handle")
     end
+
+    # The real store can have it, so it isn't a mistake.
+    @data.object("#{@kind}/#{handle}") || RenderContext.running.unknown("the data has no #{@kind} #{handle}")
   end
 
   def each(&block)

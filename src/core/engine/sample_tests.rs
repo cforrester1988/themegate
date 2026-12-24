@@ -107,9 +107,10 @@ fn most_snippets_of_horizon_render_with_the_sample_store() {
         // Dawn's is only printed. Its snippets are fewer and larger.
         assert!(share >= 70 || theme == "dawn", "{theme}: {share}%");
 
-        // Nothing depends on the time or on chance.
-        let again = engine().render_all(&shared, &questions).unwrap();
-        for (first, second) in results.iter().zip(&again) {
+        // Nothing depends on the time, on chance or on what was rendered before.
+        let reversed: Vec<Render> = questions.into_iter().rev().collect();
+        let again = engine().render_all(&shared, &reversed).unwrap();
+        for (first, second) in results.iter().zip(again.iter().rev()) {
             assert_eq!(first.as_ref().ok(), second.as_ref().ok());
         }
     }
@@ -205,6 +206,7 @@ fn print_share(theme: &str, questions: &[Render], results: &[Result<Rendered, Er
     let mut causes: BTreeMap<&str, usize> = BTreeMap::new();
     let mut known = 0;
     let mut complete = 0;
+    let mut undecided = 0;
     for (question, result) in questions.iter().zip(results) {
         let Ok(rendered) = result else {
             println!("{}: {}", question.name, result.as_ref().err().unwrap());
@@ -221,6 +223,7 @@ fn print_share(theme: &str, questions: &[Render], results: &[Result<Rendered, Er
             .collect();
         known += usize::from(own.is_empty());
         complete += usize::from(rendered.unknown_values.is_empty() && rendered.errors.is_empty());
+        undecided += usize::from(!rendered.unknown_conditions.is_empty());
         for value in &rendered.unknown_values {
             *causes.entry(&value.cause).or_default() += 1;
         }
@@ -228,7 +231,7 @@ fn print_share(theme: &str, questions: &[Render], results: &[Result<Rendered, Er
     let count = questions.len();
     let share = known * 100 / count;
     println!("{theme}: {known} of {count} snippets ({share}%) without a gap in filters and tags,");
-    println!("{complete} without any unknown value or error");
+    println!("{complete} without any unknown value or error, {undecided} with unknown conditions");
     let mut causes: Vec<_> = causes.into_iter().collect();
     causes.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
     for (cause, times) in causes.iter().take(45) {

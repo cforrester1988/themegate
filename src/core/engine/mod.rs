@@ -131,6 +131,16 @@ pub struct Rendered {
     /// Where the text may differ from Shopify's, each place and cause once. Whatever
     /// depends on such a value isn't listed again.
     pub unknown_values: Vec<UnknownValue>,
+    /// Where an unknown value has decided a condition, each place once. Another branch may
+    /// run on Shopify, and what the branch here has set looks known.
+    pub unknown_conditions: Vec<Place>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct Place {
+    /// The file, named as in `Render`.
+    pub name: String,
+    pub line: Option<usize>,
 }
 
 /// A value that gate can't know. It counts as present in a condition, and a comparison

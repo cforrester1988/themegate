@@ -2,8 +2,7 @@
 # takes the rules from the Unicode Consortium:
 # https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html
 #
-# Only the rules for whole numbers are here, and the languages that Shopify translates its
-# own messages into.
+# Only the languages are here that Shopify translates its own messages into.
 
 module PluralForms
   NAMES = ["zero", "one", "two", "few", "many", "other"].freeze
@@ -26,7 +25,24 @@ module PluralForms
 
   # nil for a language without rules here, and for numbers below 0.
   def self.of(count, language)
-    RULE_OF_LANGUAGE[language]&.call(count) if count >= 0
+    return if count < 0 || !RULE_OF_LANGUAGE.key?(language)
+    return RULE_OF_LANGUAGE[language].call(count) if count.is_a?(Integer)
+
+    # The rules tell 1.0 from 1, but not the same way in all languages.
+    of_fraction(count, language) unless count % 1 == 0
+  end
+
+  # For numbers such as 1.5.
+  def self.of_fraction(count, language)
+    case language
+    when "hi", "vi" then count < 1 ? "one" : "other"
+    when "da", "fr", "pt", "pt-BR" then count < 2 ? "one" : "other"
+    when "ro", "sl" then "few"
+    when "cs", "sk", "lt" then "many"
+    # It depends on the digits after the point.
+    when "hr" then nil
+    else "other"
+    end
   end
 
   def self.many_millions(number)

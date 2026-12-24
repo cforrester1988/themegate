@@ -1,24 +1,34 @@
-# Decides for each call of a filter whether its result can be known. Extends the gem's
-# context.rb, which calls every filter through `invoke`.
+# Decides for each call of a filter whether its result can be known.
+#
+# `invoke` stands in for the gem's method of that name in context.rb, through which every
+# filter is called. `super` runs the filter. The checks come first, because the gem's
+# filters turn whatever they get into a text or a number: without them, an object would be
+# split like the text of its marker, or count as 0, and the page would look right.
+# Tests: an_unknown_value_leaves_the_rest_and_is_counted_once, and
+# filters_do_not_hide_what_is_unknown, in unknown_tests.rs.
 
 module FilterCalls
-  # These don't look at the items of a list, or make a text that shows what is unknown.
-  WORK_WITH_UNKNOWN_ITEMS = [
-    "compact", "concat", "default", "first", "join", "last", "map", "reverse", "size", "slice",
+  # These work with a list. The gem's other filters make a text or a number of it.
+  WITH_LISTS = [
+    "compact", "concat", "default", "find", "find_index", "first", "has", "join", "last", "map",
+    "reject", "reverse", "size", "sort", "sort_natural", "sum", "uniq", "where",
   ].freeze
+  # Of these, the ones that treat all items alike. An unknown item stays one in the result.
+  WITH_ANY_ITEMS = ["concat", "first", "join", "last", "map", "reverse", "size"].freeze
   # Their result is the text they get with something added or taken off at its ends.
   KEEP_THE_TEXT = ["append", "lstrip", "prepend", "rstrip", "strip"].freeze
+  WITH_NUMBERS = [
+    "abs", "at_least", "at_most", "ceil", "divided_by", "floor", "minus", "modulo", "plus", "round", "times",
+  ].freeze
 
   def invoke(filter, *arguments)
-    unless strainer.class.invokable?(filter)
-      # The gem reports a filter that Shopify doesn't have either.
-      return super unless registers[:shopify_filters].include?(filter)
+    is_built = strainer.class.invokable?(filter)
+    # The gem reports a filter that Shopify doesn't have either.
+    return super unless is_built || registers[:shopify_filters].include?(filter)
 
-      return Unknown.in(arguments) || unknown("the filter #{filter}")
-    end
-
-    found = unknown_result(filter, *arguments)
+    found = unknown_input(filter, *arguments)
     return found if found
+    return unknown("the filter #{filter}") unless is_built
 
     result = Unknown.if_marked(super)
     registers[:names]&.check_filter(filter, arguments[0], arguments[1], self)
@@ -27,23 +37,41 @@ module FilterCalls
 
   private
 
-  # The unknown value that makes the result unknown, or nil when there is none.
-  def unknown_result(filter, input, *arguments)
+  # What makes the result unknown among the values that the filter gets, or nil.
+  def unknown_input(filter, input, *options)
     return if KEEP_THE_TEXT.include?(filter)
     return input if input.is_a?(Unknown)
-    # The other value takes the place of nothing, so a value that is there is known.
+    # The option takes the place of nothing, so an input that is there is known.
     return if filter == "default"
 
-    in_arguments = Unknown.in(arguments)
-    return in_arguments if in_arguments
-    return if WORK_WITH_UNKNOWN_ITEMS.include?(filter)
+    found = Unknown.in(options)
+    return found if found
+    return unknown_object(filter, [input, *options]) unless WITH_LISTS.include?(filter)
+    return if WITH_ANY_ITEMS.include?(filter)
 
-    Unknown.in(input) || unknown_property(filter, input, arguments)
+    Unknown.in(input) || unknown_property(filter, input, options)
+  end
+
+  # For the gem's filters that make a text or a number of an object, or of a list with one.
+  def unknown_object(filter, values)
+    return unless Liquid::StandardFilters.method_defined?(filter)
+
+    values.each do |value|
+      if value.is_a?(ThemeObject) && WITH_NUMBERS.include?(filter)
+        return unknown("#{filter} with #{value.type_name}")
+      end
+      # A part of a list is a list.
+      next if value.is_a?(Array) && filter == "slice"
+
+      text = Unknown.if_marked(Liquid::Utils.to_s(value))
+      return text if text.is_a?(Unknown)
+    end
+    nil
   end
 
   # For filters that read a property of each item, as in `products | where: "available"`.
-  def unknown_property(filter, input, arguments)
-    property, expected = arguments
+  def unknown_property(filter, input, options)
+    property, expected = options
     return unless Names::FILTERS.include?(filter) && property.is_a?(String)
 
     items = Liquid::StandardFilters::InputIterator.new(input, self).to_a

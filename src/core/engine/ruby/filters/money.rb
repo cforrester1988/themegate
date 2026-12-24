@@ -5,7 +5,7 @@ module MoneyFilters
 
   # https://shopify.dev/docs/api/liquid/filters/money
   def money(cents)
-    formatted(cents, global("shop")["money_format"], "money")
+    formatted(cents, global("shop", "money_format"), "money")
   end
 
   private
@@ -13,8 +13,8 @@ module MoneyFilters
   def formatted(cents, format, filter)
     return format if format.is_a?(Unknown)
     return unknown("#{filter} with #{describe(cents)}") unless cents.is_a?(Integer)
-    # The documentation has no price with a sign, or one that needs a thousands separator.
-    return unknown("#{filter} with a price below 0 or from 1000.00 up") unless cents.between?(0, 99_999)
+    # The documentation has no price with a sign.
+    return unknown("#{filter} with a price below 0") if cents < 0
 
     # The other formats, such as `{{amount_with_comma_separator}}`, aren't described there.
     placeholder = /\{\{\s*(\w+)\s*\}\}/
@@ -22,6 +22,8 @@ module MoneyFilters
       return unknown("the money format #{format.tr("{}", "")}")
     end
 
-    format.sub(placeholder, "#{cents / 100}.#{(cents % 100).to_s.rjust(2, "0")}")
+    # 100100 is $1,001.00: https://shopify.dev/docs/api/ajax/reference/cart
+    whole = (cents / 100).to_s.gsub(/(?<=\d)(?=(\d{3})+\z)/, ",")
+    format.sub(placeholder, "#{whole}.#{(cents % 100).to_s.rjust(2, "0")}")
   end
 end

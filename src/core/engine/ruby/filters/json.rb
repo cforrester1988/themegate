@@ -7,8 +7,11 @@ module JsonFilters
   def json(value)
     plain = plain_value(value)
     found = Unknown.in(plain)
-    # Shopify writes `/` as `\/`, as in this mode of Ruby's own library.
-    found || JSON.generate(plain, script_safe: true)
+    return found if found
+
+    # Shopify writes `/` as `\/`, as in this mode of Ruby's own library, and `&` as in the
+    # shop's name here: https://shopify.dev/docs/api/liquid/tags/section
+    JSON.generate(plain, script_safe: true).gsub("&") { "\\u0026" }
   end
 
   private
@@ -29,8 +32,10 @@ module JsonFilters
     end
   end
 
-  # The examples have no `<`, `&` or letters like `é`, which JSON can write in two ways.
+  # JSON can write `<` and letters like `é` in two ways, and the examples have none.
   def plain_text(text)
-    text.match?(/\A[\n\t -~&&[^<>&]]*\z/) ? text.to_s : unknown("json with characters like <, & or é")
+    return unknown("json with < or >") if text.match?(/[<>]/)
+
+    text.ascii_only? ? text.to_s : unknown("json with letters like é")
   end
 end

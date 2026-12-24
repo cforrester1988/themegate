@@ -2,21 +2,21 @@
 
 # What `image_url` gives. It's a text, and remembers what `image_tag` has to know.
 class ImageAddress < String
-  # The size of the picture behind the address, and its description. `query` has the
-  # parameters of the address.
-  attr_reader :image, :alt, :query
+  # `query` has the parameters of the address, `image` the size of the whole picture, and
+  # `resource` is what the theme gave to `image_url`, such as a product.
+  attr_reader :query, :image, :resource
 
-  def initialize(path, query, image, alt)
+  def initialize(path, query, image, resource)
     @path = path
     @query = query
     @image = image
-    @alt = alt
+    @resource = resource
     super("#{path}?#{query.sort.map { |name, value| "#{name}=#{value}" }.join("&")}")
   end
 
   # The same picture in another width, for `srcset`.
   def in_width(width)
-    ImageAddress.new(@path, @query.merge("width" => width), @image, @alt)
+    ImageAddress.new(@path, @query.merge("width" => width), @image, @resource)
   end
 end
 
@@ -31,69 +31,83 @@ module ImageFilters
   SIZES = ["width", "height", *REGION].freeze
 
   # The property with the picture, for each type of object that the documentation names.
-  # It names `country` too, but doesn't show the address of a flag.
   PICTURES = {
     "article" => "image", "collection" => "image", "line_item" => "image",
     "product" => "featured_image", "variant" => "image",
   }.freeze
 
+  # "All country's flags are SVGs, normalized to an aspect ratio of 4:3":
+  # https://shopify.dev/docs/api/liquid/objects/country#country-rendering-a-flag-image
+  FLAG = { "width" => 4, "height" => 3 }.freeze
+
   # https://shopify.dev/docs/api/liquid/filters/image_url
   def image_url(input, options = {})
-    image = picture_of(input)
-    return image if image.is_a?(Unknown)
+    return unknown("image_url with the option #{describe(options)}") unless options.is_a?(Hash)
 
     unless options["width"] || options["height"] || options["crop"] == "region"
       # The page says that this is an error, but Shopify's own themes do it on every page.
       return unknown("image_url without a width or a height")
     end
+    return flag_url(input, options) if input.is_a?(ThemeObject) && input.type_name == "country"
+
+    image = picture_of(input)
+    return image if image.is_a?(Unknown)
+
     problem = options.filter_map { |name, value| unknown_option(name, value, image) }.first
     return problem if problem
 
     address = cdn_address
     path = image["src"]
-    alt = alt_of(input, image)
-    found = Unknown.in([address, path, alt])
+    found = Unknown.in([address, path])
     return found if found
 
-    ImageAddress.new("#{address}/#{path}", options.merge("v" => IMAGE_VERSION), image, alt)
+    ImageAddress.new("#{address}/#{path}", options.merge("v" => IMAGE_VERSION), image, input)
   end
 
   # https://shopify.dev/docs/api/liquid/filters/image_tag
   def image_tag(address, options = {})
     fail_with("image_tag needs the address from image_url, not #{describe(address)}") unless address.is_a?(String)
     return unknown("image_tag with an address that isn't from image_url") unless address.is_a?(ImageAddress)
+    return unknown("image_tag with the option #{describe(options)}") unless options.is_a?(Hash)
 
-    # Each part gives an unknown value when it can't be known, and then the whole tag is one.
+    # In the order of the examples. `loading` is before `class`, also when the theme gives
+    # it after that.
     attributes = {
       "src" => address,
-      "alt" => options.fetch("alt", address.alt),
+      "alt" => options.key?("alt") ? options["alt"] : alt_of(address.resource, address.image),
       "srcset" => srcset(address, options),
       **dimensions(address, options),
       **focal_point(address.image, options),
       **options.slice("sizes"),
-      # Printed before `class`, also when the theme gives it after that.
       **loading(options),
       **options.except("alt", "srcset", "widths", "width", "height", "preload", "sizes", "loading"),
     }
-    found = Unknown.in(attributes)
-    return found if found
-
     # These can be set to nil, and are left out then.
     attributes = attributes.reject { |name, value| value.nil? && ["srcset", "width", "height"].include?(name) }
-    text = html_attributes(attributes)
-    text.is_a?(Unknown) ? text : "<img#{text}>"
+    "<img#{html_attributes(attributes)}>"
   end
 
   private
 
   def picture_of(input)
     return unknown("image_url with a text") if input.is_a?(String)
-    return unknown("the address of a country's flag") if input.is_a?(ThemeObject) && input.type_name == "country"
     return input if input.is_a?(ThemeObject) && input.type_name == "image"
 
     property = PICTURES[input.type_name] if input.is_a?(ThemeObject)
     fail_with("image_url needs an image, not #{describe(input)}") if property.nil?
     input[property] || unknown("image_url with #{input.type_name} without a picture")
+  end
+
+  def flag_url(country, options)
+    # The only option that's shown there. A crop needs a format, and then it's another file.
+    if options.keys != ["width"] || !options["width"].is_a?(Integer)
+      return unknown("a country's flag with other options than a width")
+    end
+
+    code = country["iso_code"]
+    return code if code.is_a?(Unknown)
+
+    ImageAddress.new("//cdn.shopify.com/static/images/flags/#{code.downcase}.svg", options, FLAG, country)
   end
 
   # An unknown value when the documentation doesn't say what the option does, else nil.
@@ -117,12 +131,17 @@ module ImageFilters
     unknown("image_url with a #{name} larger than the picture") if value > available
   end
 
-  # "The media alt text, or the resource title".
-  def alt_of(input, image)
+  # "The media alt text, or the resource title for article, collection, line item, product,
+  # and variant images".
+  def alt_of(resource, image)
+    return resource["name"] if resource.type_name == "country"
+
     alt = image["alt"]
     return alt unless alt.nil? || alt == ""
+    return resource["title"] unless resource.type_name == "image"
 
-    input.type_name == "image" ? "" : input["title"]
+    # The image doesn't say whether it was read from one of those.
+    unknown("the alt of an image without one")
   end
 
   # `width` and `height`. When the theme gives one of them, the other isn't added.
@@ -130,20 +149,23 @@ module ImageFilters
     return options.slice("width", "height") if options.key?("width") || options.key?("height")
 
     width, height = address.query.values_at("width", "height")
-    return { "size" => unknown("the size of a part of a picture") } if address.query["crop"] == "region"
-    return { "width" => width, "height" => height } if width && height
-
-    full_width, full_height = address.image["width"], address.image["height"]
-    found = Unknown.in([full_width, full_height])
-    return { "size" => found } if found
-
-    ratio = Rational(full_width, full_height)
-    { "width" => width || whole(height * ratio), "height" => height || whole(width / ratio) }
+    {
+      "width" => width || other_side(address, height, "width", "height"),
+      "height" => height || other_side(address, width, "height", "width"),
+    }
   end
 
-  # The examples have 133 for 133.33, which could be cut off or rounded.
-  def whole(number)
-    number.round == number.floor ? number.floor : unknown("how the size of a picture is rounded")
+  # One side of the picture from the other one, whose length is `length`.
+  def other_side(address, length, side, given_side)
+    return unknown("the size of a part of a picture") if address.query["crop"] == "region"
+
+    full, given_full = address.image[side], address.image[given_side]
+    found = Unknown.in([full, given_full])
+    return found if found
+
+    exact = Rational(length * full, given_full)
+    # The examples have 133 for 133.33, which could be cut off or rounded.
+    exact.round == exact.floor ? exact.floor : unknown("how the size of a picture is rounded")
   end
 
   def srcset(address, options)
@@ -167,33 +189,52 @@ module ImageFilters
     widths.max > most ? unknown("image_tag with widths above that of image_url") : widths
   end
 
-  # The documentation calls Shopify's own widths "a smart set". Its examples show only the
-  # first one, 352, and that a picture below it has its own width.
+  # Shopify's own widths, "up to the maximum defined in the image URL". The examples have
+  # one below 352, one with 400, and one with 1500, which shows these three:
+  # https://shopify.dev/docs/storefronts/themes/architecture/settings/input-settings#image-focal-points
+  DEFAULT_WIDTHS = [352, 832, 1200].freeze
+
   def default_widths(width, attribute)
-    return unknown("the widths that Shopify chooses for a srcset") if width > 400
-    return width < 352 ? [width] : [352] if attribute.nil?
-    return [attribute, 352] if width >= 352 && attribute.is_a?(Integer) && attribute < 352
+    # Above 1500 there may be more. For exactly 832 or 1200 it isn't said whether that one
+    # is among them.
+    if width > 1500 || [832, 1200].include?(width)
+      return unknown("the widths that Shopify chooses for a srcset")
+    end
+
+    widths = width < 352 ? [width] : DEFAULT_WIDTHS.select { |one| one <= width }
+    return widths if attribute.nil?
+    # The example adds 300 in front of 352.
+    return [attribute, *widths] if width >= 352 && attribute.is_a?(Integer) && attribute < 352
 
     unknown("the widths that Shopify chooses for a srcset")
   end
 
   # Shopify gives 50% for both when nobody has set a focal point, and adds no style then.
+  # A style from the theme takes its place: see the page at `DEFAULT_WIDTHS`.
   def focal_point(image, options)
-    presentation = image["presentation"]
+    presentation = image["presentation"] unless options.key?("style")
     point = presentation && presentation["focal_point"]
     return { "style" => point } if point.is_a?(Unknown)
     return {} if point.nil? || [point["x"], point["y"]] == [50, 50]
-    return { "style" => unknown("image_tag with a style and a focal point") } if options.key?("style")
 
     { "style" => "object-position:#{point["x"]}% #{point["y"]}%;" }
   end
 
-  # Without either option Shopify adds `loading="lazy"` "for images in sections further
-  # down the page", and doesn't say how far down.
+  # Without either option it's `lazy` from the fourth section on, and `eager` before that
+  # and where `section.index0` is nil:
+  # https://shopify.dev/docs/storefronts/themes/best-practices/performance/never-lazy-load-lcp-image#use-sectionindex-for-conditional-loading
   def loading(options)
     return options.slice("loading") if options.key?("loading") || options.key?("preload")
-    return {} if @context.find_variable("section").nil?
 
-    { "loading" => unknown("whether image_tag adds loading=lazy") }
+    # In a snippet that is rendered on its own.
+    return { "loading" => unknown("the loading of image_tag without a section") } if @context.missing_global?("section")
+
+    section = @context.find_variable("section")
+    place = section && section["index0"]
+    return { "loading" => place } if place.is_a?(Unknown)
+    return { "loading" => "lazy" } if place && place >= 3
+
+    # The examples of `image_tag` don't show the attribute.
+    { "loading" => unknown("whether image_tag prints loading=eager") }
   end
 end

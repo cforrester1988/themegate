@@ -61,6 +61,6 @@ class Unknown
   end
 
   def count
-    1
+    self
   end
 end
