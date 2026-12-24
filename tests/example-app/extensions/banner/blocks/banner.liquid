@@ -1,0 +1,13 @@
+<p>{{ block.settings.text }}{{ block.settings.colour }}</p>
+{% form 'contact' %}{% endform %}
+
+{% schema %}
+{
+  "name": "Banner",
+  "target": "body",
+  "settings": [
+    { "type": "text", "id": "text", "label": "Text" },
+    { "type": "color", "id": "color", "label": "Color" }
+  ]
+}
+{% endschema %}

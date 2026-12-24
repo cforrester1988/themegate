@@ -7,6 +7,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use theme_check::node::config::load_config;
+use theme_check::path::fs_path;
 use theme_check::yaml;
 
 use crate::core::error::Error;
@@ -44,6 +46,16 @@ pub fn loads_javascript(config: &Value) -> bool {
         Some(require) => require.is_string() || require.as_array().is_some_and(|a| !a.is_empty()),
         None => false,
     }
+}
+
+/// Where the folder's config says that the files are, also through `extends`. Nothing
+/// when the library refuses the config.
+pub fn root_of(folder: &Path) -> Option<PathBuf> {
+    let folder = folder.to_string_lossy();
+    let config = catch_library_crash(|| load_config(None, &folder))
+        .ok()?
+        .ok()?;
+    Some(PathBuf::from(fs_path(&config.root_uri)))
 }
 
 /// The parts of the config that our own checks follow.

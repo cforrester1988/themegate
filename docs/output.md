@@ -32,6 +32,7 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `customChecksSkipped` | Whether `.theme-check.yml` loads custom checks with `require`. They're JavaScript, which gate doesn't run. It's also `false` when the run stopped before it read the config, as with `wrong-options` and `no-theme`. |
 | `findings` | See below |
 | `unchecked` | For each check of gate's own: how many places it could decide (`checked`), how many it couldn't (`count`), how many of those for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). `UnknownObjectProperty` counts only reads from known objects. Reads from something that isn't known count under `UnknownProperty`, so look at both to see how much was checked. A check that's turned off or couldn't run isn't in here. |
+| `extensions` | Only for an app: the theme app extensions that were checked, as a list of `{path, filesChecked}`. The path starts from the app's folder, or is `.` when you gave the extension's own folder. With `finished: true`, an empty list means that the app has none and there was nothing to check. |
 | `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when that isn't known, because the run isn't finished or a file can't be parsed and hides them. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
@@ -43,14 +44,16 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | Code | Meaning |
 | --- | --- |
 | `wrong-options` | The command line has a mistake |
-| `no-theme` | The folder isn't there, or isn't a theme |
+| `no-theme` | The folder isn't there, or holds no theme, no app and no theme app extension |
 | `bad-config` | `.theme-check.yml` can't be used |
 | `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
 | `bad-definitions` | A file with definitions of metafields and metaobjects is missing or can't be used, or two of them give one metafield or one field of a metaobject different types. Its `path` starts from the folder with `.theme-check.yml`, also when `root` in there names another one. |
 | `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. When only gate can't use the list, because it has a new form, those findings are kept and the message names the checks of gate's own that didn't run. |
-| `unreadable-file` | A theme file or folder can't be read. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
+| `unreadable-file` | A file or folder can't be read. That can also be one of an app's TOML files, a path or pattern in `extension_directories` that no folder fits, or a link that leaves the app: an extension can be missing from the report then. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
 | `crashed` | A check, or all of Shopify's, crashed |
+
+For an app, every `path` starts from the app's folder instead of the theme's root.
 
 In these examples `UndefinedSetting` is the only check of gate's own that's on.
 
@@ -214,6 +217,17 @@ A section with a mistake in its schema.
   }
 }
 ```
+
+## An app
+
+In a folder with `shopify.app.toml` or a variant such as `shopify.app.staging.toml`, `gate check` looks for the app's theme app extensions and checks each of them. It gives one report for all, with paths from the app's folder, and one exit code. The text output names every extension it checked.
+
+- It looks in `extensions`, or in the folders that `extension_directories` names in any of the app's TOML files, and in all folders inside them. `node_modules` and hidden folders are left out. Links inside the app are followed, except to a folder above, and an extension that's reached in two ways is checked once, under its real path. A link out of the app isn't followed. Where an extension could be behind it, the run ends with code 2.
+- Only extensions of type `theme` are checked. An app without one ends with code 0 and says that there was nothing to check.
+- When a TOML file can't be read or doesn't say what kind of extension it describes, the run ends with code 2 and names the file. The other extensions are still checked.
+- `gate check extensions/my-extension` checks one extension. Its paths start from its own folder.
+- Each extension follows the `.theme-check.yml` in its own folder, as with Shopify's CLI. Without one, Shopify's rules use their settings for theme app extensions. One in the app's folder counts only for an extension in that same folder.
+- A folder that holds a theme as well as an app is checked as a theme, and so is an app's folder whose `.theme-check.yml` has a `root`. When there's an extension in that same folder, the `root` is for that one, and only it is checked. A warning on standard error says that the extensions weren't checked. The JSON doesn't, and says `finished`: the theme was asked for, and its check did finish.
 
 ## In a script
 
