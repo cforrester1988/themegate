@@ -67,6 +67,8 @@ class Names
     case object
     when Hash then object.key?(name)
     when Array then name.is_a?(Integer)
+    when Unknown, ObjectsByHandle then true
+    when ThemeObject then object.property?(name)
     # `self.title` is another way to write the variable `title`.
     when Liquid::SelfDrop then variable?(name, context)
     # An object of the gem, such as `forloop`.

@@ -13,8 +13,9 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::run::Ending;
+use super::store::Store;
 use super::tests::engine;
-use super::{Engine, RUBY_FILES, Render};
+use super::{Engine, RUBY_FILES, Render, Shared};
 
 /// Which tests the engine doesn't pass, why, and what it gives instead.
 const KNOWN_MISSES: &str = include_str!("shopify_specs/known-misses.txt");
@@ -149,7 +150,12 @@ fn misses_in(engine: &Engine, group: &Group) -> Vec<String> {
             strict_names: false,
         });
     }
-    let results = engine.render_all(&files, &renders).unwrap();
+    let shared = Shared {
+        files,
+        data: Store::empty(),
+        shopify_filters: Vec::new(),
+    };
+    let results = engine.render_all(&shared, &renders).unwrap();
 
     let mut misses = Vec::new();
     for (index, (spec, result)) in group.specs.iter().zip(results).enumerate() {

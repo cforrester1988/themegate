@@ -1,0 +1,198 @@
+//! The data of a store that pages are rendered with. It's written in JSON files, each of
+//! which holds objects by kind and handle:
+//!
+//! ```json
+//! {
+//!   "product": {
+//!     "linen-shirt": { "title": "Linen shirt", "collections": [{ "$handle": "summer" }] }
+//!   },
+//!   "collection": { "summer": { "title": "Summer" } },
+//!   "globals": { "shop": { "name": "Sample shop" } }
+//! }
+//! ```
+//!
+//! An object has the properties of Shopify's list, and a property's own type comes from
+//! there too. `$handle` refers to another object. `$type` says what an object is where the
+//! list doesn't. `globals` are the variables that every file can read.
+
+mod typed_values;
+
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde::Serialize;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+
+use crate::core::objects::list::ObjectList;
+use crate::core::objects::list::PropertyNames;
+use crate::core::objects::types::Type;
+use crate::core::shopify::json_text::JsonContent;
+use crate::core::shopify::json_text::JsonProperty;
+use crate::core::shopify::json_text::read_json;
+use crate::core::shopify::source_text::SourceText;
+use typed_values::TypedValues;
+
+/// The name under which a file has the variables for every file.
+const GLOBALS: &str = "globals";
+
+/// The data in the form that theme_data.rb reads.
+#[derive(Serialize)]
+pub struct Store {
+    /// Which properties each type of object has.
+    types: BTreeMap<String, PropertyNames>,
+    /// By kind and handle, such as `product/linen-shirt`.
+    objects: BTreeMap<String, Value>,
+    globals: Map<String, Value>,
+    /// The variables that Shopify gives to every file, also those without a value here.
+    global_names: Vec<String>,
+}
+
+/// Something in a data file that can't be right.
+#[derive(Debug, PartialEq)]
+pub struct DataMistake {
+    pub path: String,
+    pub line: usize,
+    pub message: String,
+}
+
+impl fmt::Display for DataMistake {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "{}:{}: {}", self.path, self.line, self.message)
+    }
+}
+
+/// One object or variable, as a file has it.
+struct Entry {
+    path: String,
+    /// `GLOBALS` for a variable.
+    kind: String,
+    property: JsonProperty,
+}
+
+impl Store {
+    /// A store without data and without Shopify's list, for Liquid on its own.
+    pub fn empty() -> Store {
+        Store {
+            types: BTreeMap::new(),
+            objects: BTreeMap::new(),
+            globals: Map::new(),
+            global_names: Vec::new(),
+        }
+    }
+
+    pub fn read(files: &[SourceText], list: &ObjectList) -> Result<Store, Vec<DataMistake>> {
+        let mut mistakes = Vec::new();
+        let mut entries = Vec::new();
+        for file in files {
+            match entries_in(file) {
+                Ok(found) => entries.extend(found),
+                Err(mistake) => mistakes.push(mistake),
+            }
+        }
+
+        let known = entries.iter().filter(|entry| entry.kind != GLOBALS);
+        let known: BTreeSet<String> = known.map(Entry::id).collect();
+        let mut store = Store {
+            types: list.all_property_names(),
+            objects: BTreeMap::new(),
+            globals: lists_of_everything(list),
+            global_names: list
+                .variables_in_every_file()
+                .keys()
+                .map(ToString::to_string)
+                .collect(),
+        };
+        for entry in &entries {
+            let mut values = TypedValues::new(&entry.path, list, &known, &mut mistakes);
+            store.add(entry, list, &mut values);
+        }
+        if mistakes.is_empty() {
+            Ok(store)
+        } else {
+            Err(mistakes)
+        }
+    }
+
+    fn add(&mut self, entry: &Entry, list: &ObjectList, values: &mut TypedValues) {
+        let JsonProperty { name, line, value } = &entry.property;
+        if entry.kind == GLOBALS {
+            let Some(expected) = list.variable_in_some_files(name) else {
+                values.report(*line, format!("Shopify has no variable `{name}`"));
+                return;
+            };
+            let value = values.read(value, &expected);
+            self.globals.insert(name.clone(), value);
+            return;
+        }
+
+        let mut object = values.read(value, &Type::object(&entry.kind));
+        let has_handle = list.property_names(&entry.kind).contains(&"handle");
+        if let Value::Object(properties) = &mut object
+            && has_handle
+            && !properties.contains_key("handle")
+        {
+            properties.insert("handle".to_string(), json!(name));
+        }
+        if self.objects.insert(entry.id(), object).is_some() {
+            values.report(*line, format!("there is another {} `{name}`", entry.kind));
+        }
+    }
+
+    /// The value to pass to a render for one of the store's objects. Nothing when the
+    /// store doesn't have it.
+    pub fn object(&self, kind: &str, handle: &str) -> Option<Value> {
+        let id = format!("{kind}/{handle}");
+        self.objects.contains_key(&id).then(|| reference(&id))
+    }
+}
+
+impl Entry {
+    fn id(&self) -> String {
+        format!("{}/{}", self.kind, self.property.name)
+    }
+}
+
+fn reference(id: &str) -> Value {
+    json!({ "$object": id })
+}
+
+/// Variables such as `collections`, which have every object of their kind.
+fn lists_of_everything(list: &ObjectList) -> Map<String, Value> {
+    let mut variables = Map::new();
+    for (name, holds) in list.variables_in_every_file() {
+        if let Type::ListByHandle(item) = holds
+            && let Type::Object(kind) = &**item
+        {
+            variables.insert(name.to_string(), json!({ "$all": kind }));
+        }
+    }
+    variables
+}
+
+fn entries_in(file: &SourceText) -> Result<Vec<Entry>, DataMistake> {
+    let mistake = |line, message: &str| DataMistake {
+        path: file.path.clone(),
+        line,
+        message: message.to_string(),
+    };
+    let root = read_json(file).map_err(|(line, message)| mistake(line, &message))?;
+    let JsonContent::Object(kinds) = root.content else {
+        return Err(mistake(root.line, "the file has to be an object of kinds"));
+    };
+    let mut entries = Vec::new();
+    for kind in kinds {
+        let JsonContent::Object(objects) = kind.value.content else {
+            let message = format!("`{}` has to hold objects by handle", kind.name);
+            return Err(mistake(kind.line, &message));
+        };
+        entries.extend(objects.into_iter().map(|property| Entry {
+            path: file.path.clone(),
+            kind: kind.name.clone(),
+            property,
+        }));
+    }
+    Ok(entries)
+}

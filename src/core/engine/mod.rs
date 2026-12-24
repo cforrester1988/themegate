@@ -7,12 +7,15 @@
 mod compiled_ruby;
 mod made_by;
 mod run;
+pub mod store;
 mod system_calls;
 
 #[cfg(test)]
 mod shopify_specs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unknown_tests;
 
 use std::collections::BTreeMap;
 use std::env;
@@ -25,17 +28,25 @@ use serde_json::{Map, Value};
 use crate::core::error::Error;
 use compiled_ruby::CompiledRuby;
 use run::Ending;
+use store::Store;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 9] = [
+const RUBY_FILES: [(&str, &str); 13] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     ("early_exits.rb", include_str!("ruby/early_exits.rb")),
+    ("filter_calls.rb", include_str!("ruby/filter_calls.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
     ("parse_context.rb", include_str!("ruby/parse_context.rb")),
     ("render_context.rb", include_str!("ruby/render_context.rb")),
     ("shopify_liquid.rb", include_str!("ruby/shopify_liquid.rb")),
     ("templates.rb", include_str!("ruby/templates.rb")),
+    ("theme_data.rb", include_str!("ruby/theme_data.rb")),
+    ("unknown.rb", include_str!("ruby/unknown.rb")),
+    (
+        "unknown_in_tags.rb",
+        include_str!("ruby/unknown_in_tags.rb"),
+    ),
     ("unknown_tags.rb", include_str!("ruby/unknown_tags.rb")),
 ];
 
@@ -45,12 +56,23 @@ pub struct Engine {
     library: Vec<u8>,
 }
 
+/// What all renders of a run have in common.
+#[derive(Serialize)]
+pub struct Shared {
+    /// The text of the theme's Liquid files by path.
+    pub files: BTreeMap<String, String>,
+    pub data: Store,
+    /// The names of all filters that Shopify has. One that isn't built here gives an
+    /// unknown value, and any other name is a mistake.
+    pub shopify_filters: Vec<String>,
+}
+
 /// One file to render, with its data.
 #[derive(Serialize)]
 pub struct Render {
     /// The file's path in the theme without `.liquid`, such as `sections/header`.
     pub name: String,
-    /// What every file can read, such as `product`.
+    /// What every file can read, such as `product`, beside the globals of the store.
     pub globals: Map<String, Value>,
     /// What only this file can read, and not the snippets it renders.
     pub variables: Map<String, Value>,
@@ -62,6 +84,20 @@ pub struct Render {
 pub struct Rendered {
     pub text: String,
     pub errors: Vec<LiquidError>,
+    /// Where the text may differ from Shopify's, each place and cause once. Whatever
+    /// depends on such a value isn't listed again.
+    pub unknown_values: Vec<UnknownValue>,
+}
+
+/// A value that gate can't know. It counts as present in a condition, and a comparison
+/// with it as true.
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct UnknownValue {
+    /// The file where it came up, named as in `Render`.
+    pub name: String,
+    pub line: Option<usize>,
+    /// Such as `the filter payment_button`. The same cause has the same text everywhere.
+    pub cause: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -95,19 +131,19 @@ impl Engine {
         Ok(Engine { ruby, library })
     }
 
-    /// Renders everything with one start of Ruby. `files` has the text of the theme's
-    /// Liquid files by path. The results come in the order of `renders`.
+    /// Renders everything with one start of Ruby. The results come in the order of
+    /// `renders`.
     ///
     /// The outer error means that nothing could be rendered. An inner one is about
     /// that render only, such as an endless loop.
     pub fn render_all(
         &self,
-        files: &BTreeMap<String, String>,
+        shared: &Shared,
         renders: &[Render],
     ) -> Result<Vec<Result<Rendered, Error>>, Error> {
         let mut results = Vec::new();
         while results.len() < renders.len() {
-            let (answers, ending) = self.answers(files, &renders[results.len()..])?;
+            let (answers, ending) = self.answers(shared, &renders[results.len()..])?;
             results.extend(answers);
             // Ruby ends with the render it was stopped in, and the rest gets a new start.
             let stopped = !matches!(ending, Ending::NeedsFreshStart);
@@ -123,10 +159,10 @@ impl Engine {
     /// Starts Ruby once. There are fewer answers than renders when it was stopped.
     fn answers(
         &self,
-        files: &BTreeMap<String, String>,
+        shared: &Shared,
         renders: &[Render],
     ) -> Result<(Vec<Result<Rendered, Error>>, Ending), Error> {
-        let mut input = json_line(files)?;
+        let mut input = json_line(shared)?;
         for render in renders {
             input.extend(json_line(render)?);
         }
