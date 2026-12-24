@@ -1,5 +1,12 @@
 # Values that only settings have.
 # https://shopify.dev/docs/storefronts/themes/architecture/settings/input-settings
+#
+# Three classes stand for something that isn't there, or isn't known:
+# - Unknown (unknown.rb): gate can't tell the value, and this place has been counted.
+# - UnknownInData: the same, but in the data, where no file has read it yet. Reading it gives
+#   an Unknown. So a value that no file uses isn't counted.
+# - NothingChosen: gate knows that a setting is empty, and what that prints. Only a few uses
+#   of it are unknown.
 
 # A setting that picks a product, a menu, a color or the like, when nothing is picked. The
 # page above says that it's `blank`, but not how it does as a condition of its own.
@@ -45,6 +52,12 @@ class NothingChosen
   def to_s
     ""
   end
+end
+
+# A text setting where nothing has been entered. Shopify gives "an `empty` object", which
+# prints nothing and is `blank`, `empty` and true, all like an empty text. Only whether it
+# equals `''` isn't said, see `answer_for_empty_text` in unknown_in_tags.rb.
+class EmptyText < String
 end
 
 # An object that a setting has picked. "Outputting the setting directly will return the

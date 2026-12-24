@@ -2,7 +2,7 @@
 # decided what is in each, and here they get their HTML element and find what's around them.
 
 class PagePart
-  # Those that a block was given in Liquid, such as `closest.product: product`.
+  # What the Liquid gives this block, such as `closest.product: product`.
   attr_reader :given
 
   # `values` comes from gate. `around` is the part that this one stands in, and nil for a
@@ -23,7 +23,7 @@ class PagePart
       "$type" => @around ? "block" : "section",
       "id" => id,
       "settings" => settings,
-      "blocks" => blocks.map(&:object),
+      "blocks" => readable_blocks,
     })
   end
 
@@ -95,8 +95,14 @@ class PagePart
     output << "</#{element["tag"]}>"
   end
 
-  # `closest.product` and the like. The order is that of
+  # `closest.product` and the like. `kind` is `product`. The order is documented:
+  # "1. The closest Liquid context setter of the specified type
+  #  2. The closest ancestor block setting of the specified type
+  #  3. The section resource settings of the specified type
+  #  4. The template resource if it's of the specified type"
   # https://shopify.dev/docs/storefronts/themes/architecture/blocks/theme-blocks/dynamic-sources#usage-in-theme-block-presets
+  #
+  # The same page says that a setting without a product still hides the ones further out.
   def closest(kind)
     giver = first_part { |part| part.given.key?(kind) }
     return giver.given[kind] if giver
@@ -110,7 +116,8 @@ class PagePart
     owner.settings[ids.first]
   end
 
-  # While a setting is read, `closest` in it means something further out than the setting.
+  # A block's own product setting can hold `{{ closest.product }}`. That can't mean the setting
+  # itself, so `settings_with` leaves a setting out for as long as it's being read here.
   def while_reading(id)
     @being_read.push(id)
     yield
@@ -124,7 +131,7 @@ class PagePart
     @settings ||= Settings.new(@values["settings"], @data, self)
   end
 
-  # The settings that pick an object of this kind, whether or not one is picked.
+  # The IDs of the settings that pick an object of this kind, whether or not one is picked.
   def settings_with(kind)
     @values["resources"].fetch(kind, []) - @being_read
   end
@@ -137,6 +144,13 @@ class PagePart
   end
 
   private
+
+  # `section.blocks`. No page says whether the blocks that the Liquid places are among them.
+  def readable_blocks
+    return blocks.map(&:object) if @values["static_blocks"].empty?
+
+    UnknownInData.new("section.blocks beside static blocks")
+  end
 
   def part_inside(values, given)
     PagePart.new(values, @page, @data, around: self, given: given)

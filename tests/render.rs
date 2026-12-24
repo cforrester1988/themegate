@@ -3,7 +3,9 @@
 
 mod common;
 
+use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -195,6 +197,7 @@ fn unknown_parts_are_named_and_the_rest_renders() {
 
 #[test]
 fn the_exit_code_says_how_the_run_ended() {
+    let silent = "{% assign a = 1 | divided_by: 0 %}";
     let endless =
         "{% for a in (1..99999999) %}{% for b in (1..99999999) %}{% endfor %}{% endfor %}";
     let good = template("{}");
@@ -203,6 +206,7 @@ fn the_exit_code_says_how_the_run_ended() {
     let cases = [
         ("clean", "{{ 'a' }}", good.as_str(), 0, None),
         ("error", "{{ 1 | divided_by: 0 }}", &good, 1, None),
+        ("silent-error", silent, &good, 0, None),
         ("unknown-filter", "{{ 1 | payment_terms }}", &good, 0, None),
         ("endless", endless, &good, 2, Some("render-stopped")),
         (
@@ -213,6 +217,21 @@ fn the_exit_code_says_how_the_run_ended() {
             Some("broken-template"),
         ),
         ("missing-section", "a", missing, 2, Some("broken-template")),
+        (
+            "order",
+            "a",
+            r#"{ "sections": {}, "order": "main" }"#,
+            2,
+            Some("broken-template"),
+        ),
+        // Bytes that aren't text beside a letter stop Ruby itself.
+        (
+            "fault",
+            "{{ '/w==' | base64_decode | append: 'é' }}",
+            &good,
+            2,
+            Some("crashed"),
+        ),
         (
             "broken-schema",
             "a{% schema %}{ 1 }{% endschema %}",
@@ -233,6 +252,12 @@ fn the_exit_code_says_how_the_run_ended() {
         assert_eq!(run.code, Some(code), "{name}: {}", run.stderr);
         let report = json_of(&run);
         let problems = report["problems"].as_array().unwrap();
+        // The section is on two templates, and a file is named only once.
+        assert_eq!(
+            problems.len(),
+            usize::from(problem.is_some()),
+            "{name}: {problems:?}"
+        );
         let code = problems
             .first()
             .map(|problem| problem["code"].as_str().unwrap());
@@ -273,4 +298,71 @@ fn a_theme_can_turn_checks_on_and_off() {
             "warning The property `widht` doesn't exist on the object `section`.",
         ]
     );
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_named() {
+    let good = template("{}");
+    let files = [
+        ("sections/a.liquid", "a"),
+        ("templates/index.json", good.as_str()),
+        ("locales/en.default.json", "{ 1 }"),
+    ];
+    let theme = theme("render-bad-locale", &files);
+    let run = gate_render("render-bad-locale", &theme, &["--format", "json"]);
+    assert_eq!(run.code, Some(2));
+    assert_eq!(
+        json_of(&run)["problems"][0]["path"],
+        "locales/en.default.json"
+    );
+}
+
+#[test]
+fn warnings_fail_a_run_only_when_asked_and_github_shows_the_page() {
+    let index = template("{}");
+    let files = [
+        ("sections/a.liquid", "{% assign a = 1 | divided_by: 0 %}"),
+        ("templates/index.json", index.as_str()),
+    ];
+    let theme = theme("render-fail-level", &files);
+    let run = gate_render(
+        "render-fail-level",
+        &theme,
+        &["--fail-level", "warning", "--format", "github"],
+    );
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+    let message = "Shopify shows no message here, so `a` stays what it was before.";
+    assert!(run.stdout.contains(message), "{}", run.stdout);
+    assert!(
+        run.stdout.contains("templates/index.json (main)"),
+        "{}",
+        run.stdout
+    );
+}
+
+/// gate looks for the engine beside itself, and here a folder without its files is there.
+#[test]
+fn a_missing_engine_is_said() {
+    let index = template("{}");
+    let files = [
+        ("sections/a.liquid", "a"),
+        ("templates/index.json", index.as_str()),
+    ];
+    let theme = theme("render-no-engine", &files);
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gate-without-engine");
+    fs::create_dir_all(folder.join("liquid-engine")).unwrap();
+    let program = folder.join("gate");
+    let _ = fs::remove_file(&program);
+    fs::copy(env!("CARGO_BIN_EXE_gate"), &program).unwrap();
+    let usual = command_for("render-no-engine", &["render"], &theme);
+    let environment = usual.get_envs().map(|(name, value)| (name, value.unwrap()));
+
+    let mut command = Command::new(&program);
+    command
+        .args(usual.get_args())
+        .args(["--format", "json"])
+        .envs(environment);
+    let run = run(&mut command);
+    assert_eq!(run.code, Some(2));
+    assert_eq!(json_of(&run)["problems"][0]["code"], "no-engine");
 }

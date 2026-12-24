@@ -9,6 +9,7 @@ use crate::core::page::markers::unknown;
 use crate::core::page::part_schemas::PartSchemas;
 use crate::core::page::setting_values::ReadSettings;
 use crate::core::page::setting_values::SettingValues;
+use crate::core::shopify::json_text::JsonContent;
 use crate::core::shopify::json_text::JsonValue;
 
 /// The sections that Shopify adds to a theme which doesn't have them.
@@ -44,10 +45,11 @@ impl TemplateReader<'_> {
     pub fn sections(&mut self, template: &JsonValue) -> Result<Vec<Content>, String> {
         let sections = template.get("sections").ok_or("it has no `sections`")?;
         let order = template.get("order").ok_or("it has no `order`")?;
+        let names = names_in(order).ok_or("its `order` isn't a list of names")?;
         let mut placed = Vec::new();
         let mut index0 = 0;
         let mut follows_hidden = false;
-        for name in order.items().iter().filter_map(JsonValue::as_text) {
+        for name in names {
             let Some(section) = sections.get(name) else {
                 return Err(format!(
                     "its `order` has the section {name}, which isn't in `sections`"
@@ -113,10 +115,17 @@ impl TemplateReader<'_> {
     fn add_blocks(&mut self, part: &mut Part, written: &JsonValue, section: &str) {
         let blocks = written.get("blocks").map_or(&[][..], JsonValue::properties);
         let order = written.get("block_order");
+        let order = order.filter(|order| !matches!(order.content, JsonContent::Null));
         let mut placed = Vec::new();
         for block in blocks {
+            let is_static = block.value.get("static").is_some_and(JsonValue::is_true);
+            // A hidden one isn't in `section.blocks` either. The Liquid can still ask for one
+            // that it places itself, and gets nothing.
+            if is_hidden(&block.value) && !is_static {
+                continue;
+            }
             let read = self.block(&block.name, &block.value, section);
-            if block.value.get("static").is_some_and(JsonValue::is_true) {
+            if is_static {
                 part.static_blocks.insert(block.name.clone(), read);
             } else {
                 placed.push(read);
@@ -124,11 +133,11 @@ impl TemplateReader<'_> {
         }
         // Without an order, they're in that of the file.
         if let Some(order) = order {
-            let names: Vec<&str> = order
-                .items()
-                .iter()
-                .filter_map(JsonValue::as_text)
-                .collect();
+            let Some(names) = names_in(order) else {
+                let reason = "blocks whose `block_order` isn't a list of names";
+                self.left_out.push(reason.to_string());
+                return;
+            };
             placed.retain(|block| names.contains(&block.name.as_str()));
             placed.sort_by_key(|block| names.iter().position(|name| *name == block.name));
         }
@@ -181,6 +190,14 @@ fn name_of_app_block(path: &str) -> String {
     match parts[..] {
         [app, "blocks", block, ..] => format!("{app}/{block}"),
         _ => path.to_string(),
+    }
+}
+
+/// Nothing when it's anything else than a list of texts.
+fn names_in(order: &JsonValue) -> Option<Vec<&str>> {
+    match &order.content {
+        JsonContent::List(items) => items.iter().map(JsonValue::as_text).collect(),
+        _ => None,
     }
 }
 

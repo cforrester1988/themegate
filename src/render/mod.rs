@@ -5,7 +5,10 @@ mod findings;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::core::crash::catch_crash;
 use crate::core::engine::Engine;
+use crate::core::engine::ErrorKind;
+use crate::core::engine::LiquidError;
 use crate::core::engine::Render;
 use crate::core::engine::Rendered;
 use crate::core::engine::installed_folder;
@@ -23,11 +26,13 @@ use crate::core::report::Report;
 use crate::core::report::Severity;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
+use crate::core::report::problem::add_problem;
 use crate::core::report::rendered;
 use crate::core::shopify::theme_setup::ThemeSetup;
 use crate::core::shopify::theme_setup::set_up;
 use crate::render::findings::Checks;
 use crate::render::findings::Findings;
+use crate::render::findings::path_of;
 
 /// Returns the text to print and the code to end with, or the problem that kept anything
 /// from being rendered.
@@ -39,7 +44,11 @@ pub fn run(path: &Path, fail_level: Severity, format: Format) -> Result<(String,
     };
     let setup = set_up(&folder)?;
     project::expect_theme(&setup.config.theme_root)?;
-    let report = render_theme(&setup)?;
+    // Reading a file can bring down Shopify's library (AR7).
+    let report = catch_crash(|| render_theme(&setup)).map_err(|message| {
+        let message = format!("gate crashed while rendering the theme. Its message: {message}");
+        Problem::new(ProblemCode::Crashed, message)
+    })??;
     for problem in &report.problems {
         print_message(&format!("Not finished: {}", problem.message));
     }
@@ -102,7 +111,7 @@ fn report_on(
         let rendered = match result {
             Ok(rendered) => rendered,
             Err(error) => {
-                problems.push(stopped(section, &error));
+                add_problem(&mut problems, stopped(section, &error));
                 continue;
             }
         };
@@ -113,7 +122,11 @@ fn report_on(
         files.insert(format!("{}.liquid", section.render.name));
         let seen_in = format!("{} ({})", section.template, section.name);
         for error in rendered.errors {
-            findings.add(error, &seen_in);
+            if error.kind == ErrorKind::Internal {
+                add_problem(&mut problems, fault_of_gate(&error, &seen_in));
+            } else {
+                findings.add(error, &seen_in);
+            }
         }
         for value in rendered.unknown_values {
             unknown_places.insert((value.cause, value.name, value.line));
@@ -141,6 +154,21 @@ fn report_on(
     };
     report.sort_findings();
     report
+}
+
+/// Ruby failed where it shouldn't, so what the tag prints isn't known.
+fn fault_of_gate(error: &LiquidError, seen_in: &str) -> Problem {
+    let path = path_of(&error.name);
+    let line = error.line.unwrap_or(1);
+    let message = format!(
+        "{path}:{line}: gate itself failed at this tag, in {seen_in}. That's a mistake in gate, \
+         not in the theme. Its message: {}",
+        error.message
+    );
+    Problem {
+        path: Some(path),
+        ..Problem::new(ProblemCode::Crashed, message)
+    }
 }
 
 fn stopped(section: &PlacedSection, error: &Error) -> Problem {

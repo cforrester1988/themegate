@@ -32,6 +32,7 @@ class Templates
     @parse_context = ThemeParseContext.new(environment: ENVIRONMENT, line_numbers: true)
     @parsed_files = {}
     @declared_names = {}
+    @names_set_in = {}.compare_by_identity
     start_render
   end
 
@@ -67,6 +68,11 @@ class Templates
   def declared_names(name)
     # Liquid in a setting is in a JSON file, which declares nothing.
     @declared_names[name] ||= @used_files.key?(name) ? names_in(@used_files[name].template) : []
+  end
+
+  # The variables that a tag sets, in any of its branches.
+  def names_set_in(tag)
+    @names_set_in[tag] ||= [].tap { |names| visitor_for_names(tag, names).visit }
   end
 
   def line_of(expression)
@@ -116,13 +122,18 @@ class Templates
 
   def names_in(template)
     names = []
-    visitor = Liquid::ParseTreeVisitor.for(template.root)
-    visitor.add_callback_for(Liquid::Assign, Liquid::Capture) { |tag| names << tag.to }
-    visitor.add_callback_for(Liquid::Increment, Liquid::Decrement) { |tag| names << tag.variable_name }
+    visitor = visitor_for_names(template.root, names)
     visitor.add_callback_for(Liquid::Doc) do |tag|
       names.concat(tag.nodelist.first.scan(/@param\s+(?:\{[^}]*\}\s*)?\[?([\w-]+)/).flatten)
     end
     visitor.visit
     names
+  end
+
+  def visitor_for_names(node, names)
+    visitor = Liquid::ParseTreeVisitor.for(node)
+    visitor.add_callback_for(Liquid::Assign, Liquid::Capture) { |tag| names << tag.to }
+    visitor.add_callback_for(Liquid::Increment, Liquid::Decrement) { |tag| names << tag.variable_name }
+    visitor
   end
 end

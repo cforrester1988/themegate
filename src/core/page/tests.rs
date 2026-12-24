@@ -92,7 +92,7 @@ fn causes(rendered: &Rendered) -> Vec<&str> {
 /// <https://shopify.dev/docs/storefronts/themes/architecture/blocks/theme-blocks>.
 #[test]
 fn a_section_prints_its_blocks_inside_their_elements() {
-    let section = r#"{{ section.index }}/{{ section.location }}/{{ section.blocks.size }}|
+    let section = r#"{{ section.index }}/{{ section.location }}|
 {%- content_for 'block', type: 'price', id: 'price', label: 'Now' -%}
 {%- content_for 'block', type: 'price', id: 'hidden' -%}
 {%- content_for 'block', type: 'price', id: 'changed' -%}
@@ -135,7 +135,7 @@ fn a_section_prints_its_blocks_inside_their_elements() {
     };
     let inner = block("first__inner", "Inner[]");
     let expected = format!(
-        "<aside id=\"shopify-section-{id}\" class=\"shopify-section wide\">1/template/2|Now57\
+        "<aside id=\"shopify-section-{id}\" class=\"shopify-section wide\">1/template|Now57\
          {}{}</aside>",
         block("first", &format!("Outer[{inner}]")),
         block("second", "Group[]")
@@ -143,6 +143,87 @@ fn a_section_prints_its_blocks_inside_their_elements() {
     assert_eq!(rendered.text, expected);
     assert_eq!(rendered.errors, []);
     assert_eq!(rendered.unknown_values, []);
+}
+
+/// Those that a merchant has hidden aren't there. Whether the ones that the Liquid places
+/// are, no page says.
+#[test]
+fn a_loop_over_blocks_has_only_those_that_show() {
+    let text =
+        "<{{ section.blocks.size }}{% for block in section.blocks %} {{ block.id }}{% endfor %}>";
+    let template = |more: &str| {
+        format!(
+            r#"{{ "sections": {{ "a": {{ "type": "a", "blocks": {{ "x": {{ "type": "x", "disabled": true }},
+            "y": {{ "type": "x" }}{more} }}, "block_order": ["x", "y"] }} }}, "order": ["a"] }}"#
+        )
+    };
+    let (without, with) = (
+        template(""),
+        template(r#", "z": { "type": "x", "static": true }"#),
+    );
+    let files = [
+        ("sections/a.liquid", text),
+        ("templates/cart.json", without.as_str()),
+        ("templates/index.json", with.as_str()),
+    ];
+    let rendered = render("hidden-blocks", &files);
+    let expected = "<1 template--1__a__y>";
+    assert!(rendered[0].text.contains(expected), "{}", rendered[0].text);
+    assert_eq!(causes(&rendered[0]), Vec::<&str>::new());
+    assert_eq!(
+        causes(&rendered[1]),
+        ["section.blocks beside static blocks"]
+    );
+}
+
+/// The blocks after it still print, and an app block before it hides nothing.
+#[test]
+fn a_block_that_cannot_be_parsed_has_the_mistake_itself() {
+    let template = r#"{ "sections": { "a": { "type": "a", "blocks": {
+        "app": { "type": "shopify://apps/reviews/blocks/stars/1" },
+        "bad": { "type": "bad" }, "good": { "type": "good" } } } }, "order": ["a"] }"#;
+    let files = [
+        ("sections/a.liquid", "\n{% content_for 'blocks' %}"),
+        ("blocks/bad.liquid", "\n\n{% if %}{% endif %}"),
+        ("blocks/good.liquid", "still here"),
+        ("templates/index.json", template),
+    ];
+    let rendered = render("bad-block", &files).remove(0);
+    let places: Vec<_> = rendered
+        .errors
+        .iter()
+        .map(|one| (one.name.as_str(), one.line))
+        .collect();
+    assert_eq!(places, [("blocks/bad", Some(3))]);
+    assert!(rendered.text.contains("still here"), "{}", rendered.text);
+}
+
+/// <https://shopify.dev/docs/storefronts/themes/architecture/locales/storefront-locale-files#the-default-locale-file>
+#[test]
+fn the_default_locale_file_sets_the_language() {
+    for (file, language) in [("fr.default.json", "fr"), ("en-GB.default.json", "en-GB")] {
+        let locale = format!("locales/{file}");
+        let files = [
+            (locale.as_str(), r#"{ "a": "Oui" }"#),
+            (
+                "sections/a.liquid",
+                "<{{ 'a' | t }} {{ request.locale.iso_code }}>{{ 'b' | t }}",
+            ),
+            (
+                "templates/index.json",
+                r#"{ "sections": { "a": { "type": "a" } }, "order": ["a"] }"#,
+            ),
+        ];
+        let rendered = render(language, &files).remove(0);
+        let expected = format!("<Oui {language}>");
+        assert!(rendered.text.contains(&expected), "{}", rendered.text);
+        let messages: Vec<_> = rendered
+            .errors
+            .iter()
+            .map(|one| one.message.clone())
+            .collect();
+        assert_eq!(messages, [format!("missing translation b in {language}")]);
+    }
 }
 
 /// The order in which `closest` looks is described at
@@ -217,12 +298,12 @@ fn settings_without_a_value_have_the_documented_one() {
     let cases = [
         ("checkbox", "false"),
         ("number", "nil"),
-        ("text", "''"),
-        ("textarea", "''"),
-        ("html", "''"),
-        ("richtext", "''"),
-        ("inline_richtext", "''"),
-        ("liquid", "''"),
+        ("text", "blank"),
+        ("textarea", "blank"),
+        ("html", "blank"),
+        ("richtext", "empty"),
+        ("inline_richtext", "blank"),
+        ("liquid", "blank"),
         ("color_background", "''"),
         ("text_alignment", "'left'"),
         ("select", "'first'"),
@@ -266,15 +347,17 @@ fn settings_without_a_value_have_the_documented_one() {
     assert_eq!(rendered.unknown_values, []);
 
     // A range and a font need a default, and nothing says what this is as a condition.
-    let settings =
-        r#"[{ "type": "range", "id": "range" }, { "type": "product", "id": "product" }]"#;
-    let text = "{{ section.settings.range }}{% if section.settings.product %}yes{% endif %}";
+    let settings = r#"[{ "type": "range", "id": "range" }, { "type": "product", "id": "product" },
+            { "type": "text", "id": "text" }]"#;
+    let text = "{{ section.settings.range }}{% if section.settings.product %}yes{% endif %}\
+                {% if section.settings.text and section.settings.text != '' %}yes{% endif %}";
     let rendered = render_settings("no-default", settings, "{}", text);
     assert_eq!(
         causes(&rendered),
         [
             "a range setting without a value",
-            "what a product setting without a value is, outside of a comparison with blank"
+            "what a product setting without a value is, outside of a comparison with blank",
+            "whether a text setting without a value equals ''",
         ]
     );
     assert_eq!(rendered.undecided_places.len(), 1);
@@ -318,10 +401,10 @@ fn a_value_that_does_not_fit_its_setting_is_unknown() {
         { "type": "select", "id": "c", "options": [{ "value": "x" }] },
         { "type": "text", "id": "d" }, { "type": "text", "id": "e", "default": "t:gone" },
         { "type": "metaobject", "id": "f" }, { "type": "new_type", "id": "g" },
-        { "type": "textarea", "id": "h" }]"#;
+        { "type": "textarea", "id": "h" }, { "type": "text", "id": "i", "default": "x" }]"#;
     let saved = r#"{ "a": "yes", "b": "red", "c": "y", "d": "{{ product.title | upcase }}",
-        "f": "author", "h": "{{ product.title }}", "old": 1 }"#;
-    let ids = ["a", "b", "c", "d", "e", "f", "g", "h", "old"];
+        "f": "author", "h": "{{ product.title }}", "i": null, "old": 1 }"#;
+    let ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "old"];
     let text = ids.map(|id| format!("{{{{ section.settings.{id} }}}}"));
     let rendered = render_settings("misfits", settings, saved, &text.concat());
     assert_eq!(
@@ -335,6 +418,7 @@ fn a_value_that_does_not_fit_its_setting_is_unknown() {
             "a chosen metaobject",
             "a new_type setting without a value",
             "Liquid in a textarea setting",
+            "a setting that is saved as null",
             "a saved setting that the schema doesn't have",
         ]
     );

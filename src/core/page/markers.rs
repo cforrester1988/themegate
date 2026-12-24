@@ -19,6 +19,11 @@ pub fn nothing_chosen(setting_type: &str) -> Value {
     setting("nothing", json!(setting_type))
 }
 
+/// A setting for a text when nothing has been entered.
+pub fn empty_text() -> Value {
+    setting("empty_text", Value::Null)
+}
+
 /// The object with this ID, such as `product/linen-shirt`.
 pub fn chosen(id: &str) -> Value {
     setting("chosen", json!(id))

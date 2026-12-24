@@ -50,9 +50,15 @@ class ContentForTag < Liquid::Tag
 
     inner = context.subcontext_of(block, block.file)
     values.each { |name, value| inner[name] = value }
-    block.print_in_element(output) do
-      context.registers[:file_system].parsed(block.file).render_to_output_buffer(inner, output)
-    end
+    block.print_in_element(output) { print_file(block.file, inner, output) }
+  end
+
+  # A mistake that keeps the file from being parsed belongs to that file, not to the one that
+  # asks for its blocks. The blocks after it still print.
+  def print_file(file, inner, output)
+    inner.registers[:file_system].parsed(file).render_to_output_buffer(inner, output)
+  rescue Liquid::Error => error
+    output << inner.handle_error(error)
   end
 
   # Like that of the gem's tags/render.rb, but a name can have dots.

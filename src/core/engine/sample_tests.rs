@@ -52,9 +52,9 @@ fn a_themes_folder_gives_its_texts_and_assets() {
         schema.replace("}\n{%", "\n{%"),
     )
     .unwrap();
-    let message = read().err().unwrap().to_string();
+    let message = read().err().unwrap().message;
     assert!(
-        message.starts_with("sections/slides.liquid:4: "),
+        message.starts_with("sections/slides.liquid can't be read") && message.contains("line 4: "),
         "{message}"
     );
 }

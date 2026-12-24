@@ -18,7 +18,8 @@ module PlaceholderFilters
   # The drawings are Shopify's, so they aren't copied. The tag is there, with a marker
   # inside instead of the drawing.
   def placeholder_svg_tag(name, css_class = nil)
-    fail_with("placeholder_svg_tag has no drawing with this name: #{name}") unless NAMES.include?(name)
+    # The page only lists names. Dawn's sections/page.liquid uses another one, `page`.
+    return unknown("placeholder_svg_tag with a name that isn't documented") unless NAMES.include?(name)
 
     attributes = html_attributes({ "class" => css_class, "xmlns" => "http://www.w3.org/2000/svg" }.compact)
     "<svg#{attributes}>#{unknown("the drawing of placeholder_svg_tag")}</svg>"

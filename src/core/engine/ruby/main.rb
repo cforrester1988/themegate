@@ -18,6 +18,7 @@ require "settings"
 require "setting_values"
 require "page_parts"
 require "unknown_in_tags"
+require "guessed_names"
 require "filter_calls"
 require "render_context"
 require "names"
@@ -74,6 +75,8 @@ def context_for(theme, question)
     unknown_values: Set.new,
     undecided_places: Set.new,
     outputs: { known: 0, unknown: 0 },
+    # Errors inside a `{% capture %}`, by the text that they put there.
+    captured_errors: {},
     names: (Names.new(theme.templates) if question["strict_names"]),
     global_names: theme.data.global_names,
     # The gem looks for snippets under these names.

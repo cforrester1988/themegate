@@ -29,6 +29,7 @@ end
 #   mistakes_beside_an_unknown_value_are_reported
 class RenderContext < Liquid::Context
   include FilterCalls
+  include GuessedNames
 
   class << self
     # The one that evaluated something last. The objects of the store are shared by all
@@ -44,6 +45,13 @@ class RenderContext < Liquid::Context
   attr_accessor :unknown_in_tag
   # For the condition that is worked out now: the answers taken for its unknown parts.
   attr_accessor :assumed_answers
+  # The tag or output that runs now. nil for a file as a whole.
+  attr_accessor :running_node
+  # Whether an unknown value has decided that the code here runs at all. Shopify may never
+  # come here with the values of this page, so an error here says nothing about the theme.
+  attr_accessor :behind_undecided
+  # The name in the `{% capture %}` around the code here, also around a snippet. nil without one.
+  attr_accessor :captured_in
 
   # Makes an unknown value and notes the place, for gate to count.
   def unknown(cause)
@@ -77,7 +85,9 @@ class RenderContext < Liquid::Context
   end
 
   # Notes that an unknown value has decided whether the code of a tag runs, or how often.
+  # `render_node` below ends `behind_undecided` with the tag.
   def note_undecided
+    self.behind_undecided = true
     registers[:undecided_places] << { name: template_name, line: line_number }
   end
 
@@ -117,6 +127,8 @@ class RenderContext < Liquid::Context
     super.tap do |inner|
       inner.strict_filters = strict_filters
       inner.part = part
+      inner.behind_undecided = behind_undecided
+      inner.captured_in = captured_in
     end
   end
 
@@ -133,11 +145,12 @@ class RenderContext < Liquid::Context
     @line_number = @only_line || line
   end
 
-  # Mistakes also in a tag that has read an unknown value. Any other error in such a tag
-  # may come from that value.
   NAME_ERRORS = [UndefinedName, Liquid::UndefinedFilter].freeze
+  # These don't depend on any value: a wrong name, a file that can't be parsed, and one that
+  # isn't there. So they're mistakes also where a value is unknown.
+  WITHOUT_VALUES = [*NAME_ERRORS, Liquid::SyntaxError, Liquid::FileSystemError].freeze
 
-  # The gem prints what this gives back.
+  # The gem prints what this gives back, unless the tag is one that prints nothing.
   def handle_error(error, line = nil)
     if @only_line && error.is_a?(Liquid::Error) && [nil, template_name].include?(error.template_name)
       error.line_number = @only_line
@@ -145,17 +158,58 @@ class RenderContext < Liquid::Context
     text = super(error, @only_line || line)
     raise OutputTooLong if error.is_a?(Liquid::MemoryError)
 
-    if unknown_in_tag && !NAME_ERRORS.include?(error.class)
-      errors.clear
-      # What the tag would have run or assigned is missing.
-      note_undecided
-      return unknown_in_tag.to_s
-    end
     # Not `error`: when Ruby code failed, the gem notes an error of its own instead.
-    registers[:mistakes] << describe(errors.last)
+    noted = errors.last
     # The gem's own list would keep every single error of a tag in a loop.
     errors.clear
+    unless WITHOUT_VALUES.include?(error.class)
+      if unknown_in_tag
+        # What the tag would have run or assigned is missing.
+        note_undecided
+        return unknown_in_tag.to_s
+      end
+      # `{% assign image = variant.image | image_url: width: 200 %}` is how a theme asks for a
+      # picture that may be missing: Shopify prints nothing, and the variable isn't set.
+      return "" if silent_node? && error.is_a?(NothingAsPicture)
+      if behind_undecided && !noted.is_a?(Liquid::InternalError)
+        return unknown("an error behind a condition or loop that an unknown value decided").to_s
+      end
+    end
+    note_error(noted, text)
     text
+  end
+
+  # Whether Shopify leaves out the message when the tag that runs now fails. The gem decides
+  # it in the same way, in `render_node` of block_body.rb: for `assign`, and for an `if` with
+  # nothing to print in it.
+  def silent_node?
+    !running_node.nil? && !running_node.instance_of?(Liquid::Variable) && running_node.blank?
+  end
+
+  # `text` is the message as it's printed.
+  def note_error(error, text)
+    mistake = describe(error)
+    if mistake[:kind] == "liquid" && !NAME_ERRORS.include?(error.class)
+      if silent_node?
+        mistake[:kind] = { silent: (running_node.to if running_node.respond_to?(:to)) }
+      elsif captured_in
+        mistake[:kind] = { captured: captured_in }
+        registers[:captured_errors][text] = mistake
+      end
+    end
+    registers[:mistakes] << mistake
+  end
+
+  # An error inside `{% capture %}` is only on the page when an output prints the variable.
+  def note_printed(text)
+    registers[:captured_errors].delete_if do |message, mistake|
+      is_printed = text.include?(message)
+      if is_printed
+        registers[:mistakes].delete(mistake)
+        registers[:mistakes] << { **mistake, kind: "liquid" }
+      end
+      is_printed
+    end
   end
 
   # For the share of output tags with a known value.
@@ -178,7 +232,13 @@ def describe(error)
   # The gem says only "internal" when Ruby code failed.
   cause = error.cause if error.is_a?(Liquid::InternalError)
   message = "#{message} (#{cause.class}: #{cause.message})" if cause
-  kind = error.is_a?(UndefinedName) ? error.kind : "liquid"
+  kind =
+    case error
+    when UndefinedName then error.kind
+    # A fault of gate, or of the gem. The theme isn't to blame for it.
+    when Liquid::InternalError then "internal"
+    else "liquid"
+    end
   { kind: kind, name: error.template_name, line: error.line_number, message: message }
 end
 
@@ -192,7 +252,9 @@ end
 # Stands in for `render_node` in block_body.rb, which renders one tag or output, and
 # catches its error. Without the first line, an unknown value read by one tag would hide the
 # errors of all tags after it. Test: mistakes_beside_an_unknown_value_are_reported
-# It also counts the outputs. Test: output_tags_are_counted
+# It also remembers which tag runs and ends what an undecided tag has begun.
+# Tests: errors_that_shopify_does_not_print, and errors_behind_an_undecided_condition.
+# And it counts the outputs. Test: output_tags_are_counted
 # For the frames see early_exits.rb.
 class ThemeBlockBody < Liquid::BlockBody
   # They can contain others, and only about 65 frames fit inside each other.
@@ -202,10 +264,13 @@ class ThemeBlockBody < Liquid::BlockBody
 
   def render_node(context, output, node)
     context.unknown_in_tag = nil
-    return super if NESTED.any? { |type| node.is_a?(type) }
-
+    outer_node = context.running_node
+    outer_is_undecided = context.behind_undecided
+    context.running_node = node
     start = output.bytesize
-    result = in_own_frame { super }
+    result = NESTED.any? { |type| node.is_a?(type) } ? super : in_own_frame { super }
+    context.running_node = outer_node
+    context.behind_undecided = outer_is_undecided
     # Not `any?`, which would leave its block early.
     case node
     when Liquid::Variable, Liquid::Echo
@@ -213,6 +278,7 @@ class ThemeBlockBody < Liquid::BlockBody
       # added makes a copy of the whole page.
       printed = output.unpack1("a*", offset: start)
       context.count_output(!printed.include?(Unknown::MARK))
+      context.note_printed(printed) unless context.captured_in || context.registers[:captured_errors].empty?
     end
     result
   end

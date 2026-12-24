@@ -79,6 +79,7 @@ class ThemeData
   def read_setting(kind, value)
     case kind
     when "nothing" then NothingChosen.new(value)
+    when "empty_text" then EmptyText.new
     when "chosen" then ChosenObject.of(object(value))
     when "list" then ChosenList.new(read(value))
     when "address" then AddressInSetting.new(value["text"], read(value["properties"]))

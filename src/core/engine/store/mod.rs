@@ -149,6 +149,38 @@ impl Store {
         self.globals.get(name)
     }
 
+    /// Makes this the only language of the shop, as when a merchant writes in it. What isn't
+    /// known about it, such as its name, is left out and so unknown.
+    pub fn set_language(&mut self, language: &str) {
+        let places = [
+            ("request", "locale"),
+            ("localization", "language"),
+            ("localization", "available_languages"),
+            ("shop", "published_locales"),
+        ];
+        for (object, property) in places {
+            let Some(written) = self
+                .globals
+                .get_mut(object)
+                .and_then(|one| one.get_mut(property))
+            else {
+                continue;
+            };
+            let first = written.get(0).unwrap_or(written);
+            if first["iso_code"] == language {
+                continue;
+            }
+            let locale = json!({
+                "$type": first["$type"], "iso_code": language, "primary": true, "root_url": "/",
+            });
+            *written = if written.is_array() {
+                json!([locale])
+            } else {
+                locale
+            };
+        }
+    }
+
     /// Adds an object that belongs to the theme and not to the store, such as a color scheme.
     pub fn add_object(&mut self, id: String, object: Value) {
         self.objects.insert(id, object);

@@ -20,6 +20,11 @@ class ImageAddress < String
   end
 end
 
+# Shopify prints "invalid url input". The class is there for `handle_error` in
+# render_context.rb: in an `assign`, a missing picture is no mistake.
+class NothingAsPicture < Liquid::ArgumentError
+end
+
 module ImageFilters
   include FilterHelpers
 
@@ -36,6 +41,11 @@ module ImageFilters
     "product" => "featured_image", "variant" => "image",
   }.freeze
 
+  # No page says what comes without a picture. Users have seen the error for these three:
+  # https://github.com/0xtlt/local-storefront/issues/124
+  # https://github.com/Shopify/liquid/issues/1697
+  KNOWN_TO_FAIL = ["line_item", "product", "variant"].freeze
+
   # "All country's flags are SVGs, normalized to an aspect ratio of 4:3":
   # https://shopify.dev/docs/api/liquid/objects/country#country-rendering-a-flag-image
   FLAG = { "width" => 4, "height" => 3 }.freeze
@@ -45,7 +55,8 @@ module ImageFilters
     return unknown("image_url with the option #{describe(options)}") unless options.is_a?(Hash)
 
     unless options["width"] || options["height"] || options["crop"] == "region"
-      # The page says that this is an error, but Shopify's own themes do it on every page.
+      # The page says that this is an error, but Dawn and Horizon do it on every page, for
+      # `og:image` in snippets/meta-tags.liquid. One of the two must be wrong.
       return unknown("image_url without a width or a height")
     end
     return flag_url(input, options) if input.is_a?(ThemeObject) && input.type_name == "country"
@@ -91,14 +102,18 @@ module ImageFilters
 
   def picture_of(input)
     return unknown("image_url with a text") if input.is_a?(String)
-    # No page says whether that's an error. Horizon does it for each variant without a picture
-    # (snippets/add-to-cart-button.liquid), so it can hardly print one.
-    return unknown("image_url with nothing") if input.nil?
+    no_picture("nothing") if input.nil?
     return input if input.is_a?(ThemeObject) && input.type_name == "image"
 
     property = PICTURES[input.type_name] if input.is_a?(ThemeObject)
     fail_with("image_url needs an image, not #{describe(input)}") if property.nil?
-    input[property] || unknown("image_url with #{input.type_name} without a picture")
+    picture = input[property]
+    no_picture("a #{input.type_name} without a picture") if picture.nil? && KNOWN_TO_FAIL.include?(input.type_name)
+    picture || unknown("image_url with #{input.type_name} without a picture")
+  end
+
+  def no_picture(input)
+    raise NothingAsPicture, "invalid url input (image_url got #{input})"
   end
 
   def flag_url(country, options)

@@ -41,6 +41,11 @@ module TranslationFilters
     return shopifys_text(key, language, count) if key.start_with?(*SHOPIFYS_KEYS)
     return unknown("texts in #{language}, which the theme doesn't have") if in_theme.empty?
 
+    # The key can come from a value that Shopify wouldn't have here.
+    if @context.behind_undecided
+      return unknown("a missing translation behind a condition or loop that an unknown value decided")
+    end
+
     @context.mistake("translation", "missing translation #{key} in #{language}")
     unknown("the missing translation #{key}")
   end

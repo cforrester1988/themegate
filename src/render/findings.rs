@@ -21,13 +21,16 @@ use crate::core::shopify::source_text::SourceText;
 
 /// Name, severity, and whether it's on when the config doesn't mention it. The last two are
 /// the ones that `gate check` has as well.
-const CHECKS: [(&str, Severity, bool); 4] = [
+const CHECKS: [(&str, Severity, bool); 5] = [
     (LIQUID_ERROR, Severity::Error, true),
+    (SILENT_LIQUID_ERROR, Severity::Warning, true),
     (MISSING_TRANSLATION, Severity::Error, true),
     (UNKNOWN_PROPERTY, Severity::Warning, false),
     (UNKNOWN_OBJECT_PROPERTY, Severity::Warning, false),
 ];
 const LIQUID_ERROR: &str = "LiquidError";
+/// An error that Shopify doesn't show on the page.
+const SILENT_LIQUID_ERROR: &str = "SilentLiquidError";
 const MISSING_TRANSLATION: &str = "MissingTranslation";
 const UNKNOWN_PROPERTY: &str = "UnknownProperty";
 const UNKNOWN_OBJECT_PROPERTY: &str = "UnknownObjectProperty";
@@ -79,13 +82,12 @@ impl Findings {
         let Some((check, message)) = check_and_message(&error) else {
             return;
         };
-        // Liquid in a setting has its mistakes in a JSON file.
-        let path = if error.name.ends_with(".json") {
-            error.name
-        } else {
-            format!("{}.liquid", error.name)
-        };
-        let key = (check, path, error.line.unwrap_or(1), message);
+        let key = (
+            check,
+            path_of(&error.name),
+            error.line.unwrap_or(1),
+            message,
+        );
         let seen = self.seen.entry(key).or_default();
         if seen.last().is_none_or(|last| last != seen_in) {
             seen.push(seen_in.to_string());
@@ -136,20 +138,45 @@ impl Findings {
     }
 }
 
-/// Nothing for a name that nothing sets. That's often an optional argument.
+/// The path of a file that the engine names. Liquid in a setting has its mistakes in a JSON
+/// file, which has its ending already.
+pub fn path_of(name: &str) -> String {
+    if name.ends_with(".json") {
+        name.to_string()
+    } else {
+        format!("{name}.liquid")
+    }
+}
+
+/// Nothing for a name that nothing sets. That's often an optional argument. A fault of
+/// gate's own isn't here either, because it's a problem of the run.
 fn check_and_message(error: &LiquidError) -> Option<(&'static str, String)> {
     let message = &error.message;
     match &error.kind {
         ErrorKind::Liquid => Some((LIQUID_ERROR, format!("Liquid error: {message}"))),
+        ErrorKind::Silent(name) => {
+            let effect = match name {
+                Some(name) => format!("so `{name}` stays what it was before"),
+                None => "and skips this tag".to_string(),
+            };
+            let message =
+                format!("Liquid error: {message}. Shopify shows no message here, {effect}.");
+            Some((SILENT_LIQUID_ERROR, message))
+        }
+        ErrorKind::Captured(name) => {
+            let message = format!(
+                "Liquid error: {message}. The message becomes a part of the text in `{name}`."
+            );
+            Some((SILENT_LIQUID_ERROR, message))
+        }
         ErrorKind::Translation => {
             let text = message.trim_start_matches("missing translation ");
-            let message = format!(
-                "The theme has no translation `{}`.",
-                text.replace(" in ", "` in `")
-            );
+            // The key can be a sentence with an `in` of its own.
+            let (key, language) = text.rsplit_once(" in ").unwrap_or((text, ""));
+            let message = format!("The theme has no translation `{key}` in `{language}`.");
             Some((MISSING_TRANSLATION, message))
         }
-        ErrorKind::Variable => None,
+        ErrorKind::Variable | ErrorKind::Internal => None,
         ErrorKind::Property(owner) => {
             let is_object = owner.starts_with("the object ");
             let is_other = is_object && !WELL_KNOWN_OBJECTS.contains(&owner.as_str());

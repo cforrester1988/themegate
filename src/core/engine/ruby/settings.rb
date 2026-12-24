@@ -23,6 +23,10 @@ class Settings
   def [](id)
     return id if id.is_a?(Unknown)
 
+    # Behind an undecided condition, an error in the setting isn't noted, so it's read again
+    # elsewhere.
+    return UnknownInData.known(read(id)) if RenderContext.running.behind_undecided && !@read.key?(id)
+
     @read[id] = read(id) unless @read.key?(id)
     UnknownInData.known(@read[id])
   end
@@ -91,6 +95,10 @@ class LiquidInSetting
     found = output.root.nodelist.first.render(context)
     # Such a setting prints the object's handle, wherever the object came from.
     found.is_a?(ThemeObject) ? ChosenObject.of(found) : found
+  rescue Liquid::Error => error
+    # What the setting is then, isn't documented.
+    context.handle_error(error)
+    context.unknown("a setting with a mistake in its Liquid")
   end
 
   # "A path from a dynamic source, such as `{{ page.url }}`, also returns `relative_link`."

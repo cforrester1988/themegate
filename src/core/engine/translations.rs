@@ -7,10 +7,11 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::core::error::Error;
 use crate::core::project::files::file_names;
 use crate::core::project::files::read_text;
 use crate::core::project::schema_text::schema_text;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::json_text::JsonContent;
 use crate::core::shopify::json_text::JsonProperty;
 use crate::core::shopify::json_text::JsonValue;
@@ -35,7 +36,7 @@ pub fn read_translations(
     theme_root: &Path,
     list_folder: &Path,
     files: &BTreeMap<String, String>,
-) -> Result<Translations, Error> {
+) -> Result<Translations, Problem> {
     let mut translations = Translations {
         by_language: BTreeMap::new(),
         shopifys: read_shopifys_texts(&list_folder.join("shopify_system_translations.json"))?,
@@ -46,47 +47,72 @@ pub fn read_translations(
         }
     }
     // After the sections, because a merchant's changes to their texts are saved here.
-    let locales = file_names(&theme_root.join("locales"))
-        .map_err(|error| Error::new(format!("The folder locales can't be read: {error}")))?;
-    for file_name in locales {
+    for file_name in locale_files(theme_root)? {
         // Those of the theme editor are named like `en.default.schema.json`.
         if !file_name.ends_with(".json") || file_name.ends_with(".schema.json") {
             continue;
         }
-        let path = format!("locales/{file_name}");
-        let text = read_text(theme_root, &path)
-            .map_err(|reason| Error::new(format!("{path} can't be read: {reason}")))?;
+        let locale = read_locale(theme_root, &file_name)?;
         let language = file_name.trim_end_matches(".json");
         let language = language.trim_end_matches(".default").to_string();
         let texts = translations.by_language.entry(language).or_default();
-        add_texts("", &read(&path, text)?, texts);
+        add_texts("", &locale, texts);
     }
     Ok(translations)
 }
 
-fn read_shopifys_texts(file: &Path) -> Result<Texts, Error> {
-    let cannot = |reason: String| Error::new(format!("{} can't be read: {reason}", file.display()));
+fn read_shopifys_texts(file: &Path) -> Result<Texts, Problem> {
+    let cannot = |reason: String| {
+        let message = format!("{} can't be read: {reason}", file.display());
+        Problem::new(ProblemCode::NoObjectList, message)
+    };
     let text = fs::read_to_string(file).map_err(|error| cannot(error.to_string()))?;
     serde_json::from_str(&text).map_err(|error| cannot(error.to_string()))
 }
 
-fn read(path: &str, text: String) -> Result<JsonValue, Error> {
+fn locale_files(theme_root: &Path) -> Result<Vec<String>, Problem> {
+    file_names(&theme_root.join("locales"))
+        .map_err(|error| unreadable("locales", &error.to_string()))
+}
+
+fn read_locale(theme_root: &Path, file_name: &str) -> Result<JsonValue, Problem> {
+    let path = format!("locales/{file_name}");
+    let text = read_text(theme_root, &path).map_err(|reason| unreadable(&path, &reason))?;
+    read(&path, text)
+}
+
+fn read(path: &str, text: String) -> Result<JsonValue, Problem> {
     read_json(&SourceText::new(path, text))
-        .map_err(|(line, message)| Error::new(format!("{path}:{line}: {message}")))
+        .map_err(|(line, message)| unreadable(path, &format!("line {line}: {message}")))
+}
+
+/// A file or folder without which nothing can be rendered. `path` is the one in the theme.
+pub fn unreadable(path: &str, reason: &str) -> Problem {
+    let message = format!("{path} can't be read, so nothing was rendered: {reason}");
+    Problem {
+        path: Some(path.to_string()),
+        ..Problem::new(ProblemCode::UnreadableFile, message)
+    }
+}
+
+/// The language that the theme is written in, from the name of its default file, such as
+/// `fr.default.json`. Nothing when the theme has none.
+/// <https://shopify.dev/docs/storefronts/themes/architecture/locales/storefront-locale-files#the-default-locale-file>
+pub fn default_language(theme_root: &Path) -> Result<Option<String>, Problem> {
+    let names = locale_files(theme_root)?;
+    let mut languages = names
+        .iter()
+        .filter_map(|name| name.strip_suffix(".default.json"));
+    Ok(languages.next().map(str::to_string))
 }
 
 /// The texts of the theme editor, which a schema names like `t:names.title`. They're in the
 /// language that the theme has as its default.
-pub fn read_editor_texts(theme_root: &Path) -> Result<Texts, Error> {
+pub fn read_editor_texts(theme_root: &Path) -> Result<Texts, Problem> {
     let mut texts = Texts::new();
-    let names = file_names(&theme_root.join("locales"))
-        .map_err(|error| Error::new(format!("The folder locales can't be read: {error}")))?;
-    for name in names {
+    for name in locale_files(theme_root)? {
         if name.ends_with(".default.schema.json") {
-            let path = format!("locales/{name}");
-            let text = read_text(theme_root, &path)
-                .map_err(|reason| Error::new(format!("{path} can't be read: {reason}")))?;
-            add_texts("", &read(&path, text)?, &mut texts);
+            add_texts("", &read_locale(theme_root, &name)?, &mut texts);
         }
     }
     Ok(texts)
@@ -118,7 +144,7 @@ fn add_texts_of_section(
     path: &str,
     section: &str,
     translations: &mut Translations,
-) -> Result<(), Error> {
+) -> Result<(), Problem> {
     let Some(schema) = schema_text(section) else {
         return Ok(());
     };

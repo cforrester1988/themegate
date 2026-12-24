@@ -26,8 +26,8 @@ use crate::core::engine::Render;
 use crate::core::engine::Shared;
 use crate::core::engine::store::Store;
 use crate::core::engine::theme_files::read_theme;
+use crate::core::engine::translations::default_language;
 use crate::core::engine::translations::read_editor_texts;
-use crate::core::error::Error;
 use crate::core::objects::list::ObjectList;
 use crate::core::page::json_template::Content;
 use crate::core::page::json_template::TemplateReader;
@@ -68,12 +68,14 @@ pub fn read_pages(
     theme_root: &Path,
     list_folder: &Path,
     list: &ObjectList,
-    store: Store,
+    mut store: Store,
     strict_names: bool,
 ) -> Result<ThemePages, Problem> {
-    let unreadable = |error: Error| Problem::new(ProblemCode::UnreadableFile, error);
-    let shared = read_theme(theme_root, list_folder, list, Store::empty()).map_err(unreadable)?;
-    let editor_texts = read_editor_texts(theme_root).map_err(unreadable)?;
+    let shared = read_theme(theme_root, list_folder, list, Store::empty())?;
+    let editor_texts = read_editor_texts(theme_root)?;
+    if let Some(language) = default_language(theme_root)? {
+        store.set_language(&language);
+    }
     let (settings, mut values) = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
 
@@ -136,6 +138,7 @@ impl ThemePages {
         };
 
         let globals = page_objects(path.trim_end_matches(".json"), &values.store);
+        let mut broken = Vec::new();
         for content in sections {
             match content {
                 Content::Section(name, part) => self.sections.push(PlacedSection {
@@ -152,10 +155,13 @@ impl ThemePages {
                 Content::LeftOut(reason) => self.left_out.push(reason),
                 // The problem with its schema says so already.
                 Content::Unreadable => {}
-                Content::Broken(reason) => {
-                    self.add_problem(path, &format!("{path} isn't rendered in full: {reason}"));
-                }
+                Content::Broken(reason) => broken.push(reason),
             }
+        }
+        // One problem for a file, however much is wrong in it.
+        if !broken.is_empty() {
+            let reasons = broken.join(", and ");
+            self.add_problem(path, &format!("{path} isn't rendered in full: {reasons}"));
         }
     }
 

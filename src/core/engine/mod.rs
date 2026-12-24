@@ -47,7 +47,7 @@ use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 38] = [
+const RUBY_FILES: [(&str, &str); 39] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     (
@@ -100,6 +100,7 @@ const RUBY_FILES: [(&str, &str); 38] = [
         "filters/translations.rb",
         include_str!("ruby/filters/translations.rb"),
     ),
+    ("guessed_names.rb", include_str!("ruby/guessed_names.rb")),
     ("links_in_menus.rb", include_str!("ruby/links_in_menus.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
     ("page_parts.rb", include_str!("ruby/page_parts.rb")),
@@ -217,6 +218,14 @@ pub struct LiquidError {
 pub enum ErrorKind {
     /// Shopify prints it into the page.
     Liquid,
+    /// Shopify prints nothing, because the tag never prints anything, such as `assign`. With
+    /// the name of the variable that isn't set then, if the tag sets one.
+    Silent(Option<String>),
+    /// Shopify prints it into the variable of this name, inside a `{% capture %}`, and no
+    /// output has printed that.
+    Captured(String),
+    /// Ruby itself failed. That's a fault of gate or of the gem, not of the theme.
+    Internal,
     /// A key that has no text in the theme's language files.
     Translation,
     /// A name that nothing sets. Only with strict names, like the next one.

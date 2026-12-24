@@ -92,8 +92,10 @@ impl SettingValues {
         defined_in: &str,
         saved: Option<Written>,
     ) -> Value {
-        let is_null = |written: &Written| matches!(written.value.content, JsonContent::Null);
-        let saved = saved.filter(|written| !is_null(written));
+        if saved.is_some_and(|written| matches!(written.value.content, JsonContent::Null)) {
+            // No page says whether the default counts then.
+            return unknown("a setting that is saved as null");
+        }
         let default = definition.default.as_ref().map(|value| Written {
             file: defined_in,
             value,
@@ -131,9 +133,13 @@ impl SettingValues {
                 Some(text) => text.clone(),
                 None => return unknown(format!("the theme editor's text {key}")),
             },
+            // Such a setting can't read those of the theme (ruby/settings.rb).
+            _ if definition.setting_type == "liquid" => text.to_string(),
             _ => self.palette.fill_in(text),
         };
         let setting_type = definition.setting_type.as_str();
+        // An empty text means that nothing was entered. Two types are different: one of the
+        // options can be the empty text, and a checkbox has no text at all, so it doesn't fit.
         if text.is_empty() && !["select", "radio", "checkbox"].contains(&setting_type) {
             return self.without_value(definition);
         }
@@ -174,8 +180,10 @@ impl SettingValues {
         match setting_type {
             "checkbox" => json!(false),
             "number" | "image_picker" | "url" | "video" | "video_url" => Value::Null,
-            "text" | "textarea" | "html" | "richtext" | "inline_richtext" | "liquid"
-            | "color_background" => json!(""),
+            "text" | "textarea" | "html" | "richtext" | "inline_richtext" | "liquid" => {
+                markers::empty_text()
+            }
+            "color_background" => json!(""),
             "select" | "radio" => match definition.options.first() {
                 Some(first) => json!(first),
                 None => misfit(definition),
@@ -198,7 +206,7 @@ impl SettingValues {
         let found = [Some(id), default].into_iter().flatten().find(is_scheme);
         match found.or(first) {
             Some(id) => reference(&scheme_id(id)),
-            None => Value::Null,
+            None => unknown("a color scheme in a theme without color schemes"),
         }
     }
 

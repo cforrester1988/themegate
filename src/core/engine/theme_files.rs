@@ -12,11 +12,13 @@ use serde_json::Map;
 use super::Shared;
 use super::store::Store;
 use super::translations::read_translations;
-use crate::core::error::Error;
+use super::translations::unreadable;
 use crate::core::objects::list::ObjectList;
 use crate::core::project::files::file_names;
 use crate::core::project::files::list_liquid_files;
 use crate::core::project::files::read_text;
+use crate::core::report::problem::Problem;
+use crate::core::report::problem::ProblemCode;
 
 /// By the asset's name. Nothing for one that Liquid makes, such as `theme.css.liquid`,
 /// because its text isn't known.
@@ -37,17 +39,15 @@ pub fn read_theme(
     list_folder: &Path,
     list: &ObjectList,
     data: Store,
-) -> Result<Shared, Error> {
-    let liquid_files =
-        list_liquid_files(theme_root).map_err(|problem| Error::new(problem.message))?;
+) -> Result<Shared, Problem> {
     let mut files = BTreeMap::new();
-    for file in liquid_files {
-        let text = read_text(theme_root, &file.path)
-            .map_err(|reason| Error::new(format!("{} can't be read: {reason}", file.path)))?;
+    for file in list_liquid_files(theme_root)? {
+        let text =
+            read_text(theme_root, &file.path).map_err(|reason| unreadable(&file.path, &reason))?;
         files.insert(file.path, text);
     }
-    let assets = read_assets(theme_root)
-        .map_err(|error| Error::new(format!("The folder assets can't be read: {error}")))?;
+    let assets =
+        read_assets(theme_root).map_err(|error| unreadable("assets", &error.to_string()))?;
     Ok(Shared {
         translations: read_translations(theme_root, list_folder, &files)?,
         files,
@@ -60,8 +60,11 @@ pub fn read_theme(
     })
 }
 
-fn read_tag_names(file: &Path) -> Result<Vec<String>, Error> {
-    let cannot = |reason: String| Error::new(format!("{} can't be read: {reason}", file.display()));
+fn read_tag_names(file: &Path) -> Result<Vec<String>, Problem> {
+    let cannot = |reason: String| {
+        let message = format!("{} can't be read: {reason}", file.display());
+        Problem::new(ProblemCode::NoObjectList, message)
+    };
     let text = fs::read_to_string(file).map_err(|error| cannot(error.to_string()))?;
     let tags: Vec<Tag> = serde_json::from_str(&text).map_err(|error| cannot(error.to_string()))?;
     Ok(tags.into_iter().map(|tag| tag.name).collect())
