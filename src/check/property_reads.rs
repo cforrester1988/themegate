@@ -125,20 +125,17 @@ fn setting_hint(name: &str, owner: &Type, path: &str, settings: &Settings) -> Op
     let Type::Object(object) = owner else {
         return None;
     };
-    let path = path.to_string();
-    // A file has only the scopes of its own kind, and a snippet has none.
-    let scopes = match object.as_str() {
-        "section" => vec![Scope::Section(path)],
-        "block" => vec![
-            Scope::BlocksOfSection(path.clone()),
-            Scope::ThemeBlock(path),
-        ],
-        _ => return None,
+    let has = |scope: Scope| {
+        let settings = settings.defined_in(&scope).map(Defined::settings);
+        settings.is_some_and(|settings| settings.iter().any(|setting| setting.id == name))
     };
-    let defined = scopes.iter().filter_map(|scope| settings.defined_in(scope));
-    let is_setting = defined
-        .flat_map(Defined::settings)
-        .any(|setting| setting.id == name);
+    // A file has only the scopes of its own kind, and a snippet has none.
+    let is_setting = match object.as_str() {
+        "section" => has(Scope::Section(path.to_string())),
+        // In a section it isn't known which type of block it is.
+        "block" => settings.every_block_has(path, name) || has(Scope::ThemeBlock(path.to_string())),
+        _ => false,
+    };
     // Without the variable, because a block can have another name in a loop.
     is_setting.then(|| format!("`{name}` is a setting: read it with `.settings.{name}`."))
 }
@@ -323,6 +320,15 @@ mod tests {
         let hint = "`heading` is a setting: read it with `.settings.heading`.";
         let expected = mistake("heading", "the object `block`", hint);
         assert_eq!(mistakes_in("sections/a.liquid", &code), [expected, vec![]]);
+
+        // The block may be the other one, which has no heading.
+        let two_types = code.replace(
+            r#""blocks": ["#,
+            r#""blocks": [{ "type": "b", "name": "B" }, "#,
+        );
+        let expected = mistake("heading", "the object `block`", "");
+        let found = mistakes_in("sections/a.liquid", &two_types);
+        assert_eq!(found, [expected, vec![]]);
     }
 
     #[test]

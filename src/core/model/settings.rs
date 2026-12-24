@@ -43,6 +43,8 @@ impl Defined {
 
 pub struct Settings {
     scopes: BTreeMap<Scope, Defined>,
+    /// The types of the blocks that each section defines itself, by the section's path.
+    block_types: BTreeMap<String, Vec<String>>,
 }
 
 impl Settings {
@@ -53,11 +55,13 @@ impl Settings {
             None => Defined::Unknown(Undecided::BrokenSchema),
         };
         let mut scopes = BTreeMap::from([(Scope::Theme, theme)]);
+        let mut block_types = BTreeMap::new();
         for file in files {
             let path = file.source.path.clone();
             match file.kind {
                 FileKind::Section => {
                     scopes.insert(Scope::BlocksOfSection(path.clone()), blocks_of(file, files));
+                    block_types.insert(path.clone(), block_types_of(file));
                     scopes.insert(Scope::Section(path), settings_of(file));
                 }
                 FileKind::Block => {
@@ -66,12 +70,31 @@ impl Settings {
                 FileKind::Layout | FileKind::Template | FileKind::Snippet => {}
             }
         }
-        Settings { scopes }
+        Settings {
+            scopes,
+            block_types,
+        }
     }
 
     /// Nothing when the theme has no such section or block.
     pub fn defined_in(&self, scope: &Scope) -> Option<&Defined> {
         self.scopes.get(scope)
+    }
+
+    /// Whether the section's blocks have a setting with this ID, whatever their type.
+    pub fn every_block_has(&self, section: &str, id: &str) -> bool {
+        let blocks = Scope::BlocksOfSection(section.to_string());
+        // With `InPart` the section has blocks of other files too.
+        let Some(Defined::Known(settings)) = self.defined_in(&blocks) else {
+            return false;
+        };
+        let types = self.block_types.get(section).cloned().unwrap_or_default();
+        let has_setting = |block_type: &String| {
+            settings
+                .iter()
+                .any(|setting| setting.id == id && setting.block_type.as_ref() == Some(block_type))
+        };
+        !types.is_empty() && types.iter().all(has_setting)
     }
 
     /// Every setting with this ID in the scope: none when it isn't defined, and several
@@ -105,6 +128,16 @@ fn settings_of(file: &LiquidFile) -> Defined {
     }
 }
 
+fn block_types_of(section: &LiquidFile) -> Vec<String> {
+    match &section.schema {
+        Schema::Read {
+            blocks: SchemaBlocks::Own { types, .. },
+            ..
+        } => types.clone(),
+        _ => Vec::new(),
+    }
+}
+
 /// The settings of the blocks that a section defines.
 fn blocks_of(section: &LiquidFile, files: &[LiquidFile]) -> Defined {
     let settings = match &section.schema {
@@ -112,7 +145,7 @@ fn blocks_of(section: &LiquidFile, files: &[LiquidFile]) -> Defined {
         Schema::Unreadable(_) => return Defined::Unknown(Undecided::BrokenSchema),
         Schema::Read { blocks, .. } => match blocks {
             SchemaBlocks::Shared => return Defined::Unknown(Undecided::SharedBlocks),
-            SchemaBlocks::Own(settings) => settings.clone(),
+            SchemaBlocks::Own { settings, .. } => settings.clone(),
         },
     };
     if renders_static_blocks(section, files) {
