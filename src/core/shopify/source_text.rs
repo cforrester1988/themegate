@@ -1,12 +1,15 @@
 //! The text of one file, and where in it something is.
 
+use std::rc::Rc;
+
 use crate::core::report::Place;
 use crate::core::report::Position;
-use crate::core::shopify::code_line::code_line;
+use crate::core::report::code::Code;
 
 pub struct SourceText {
     pub path: String,
-    pub text: String,
+    /// Shared with every place in the file.
+    pub text: Rc<str>,
     /// Where each line starts, in bytes from the start of the file.
     line_starts: Vec<usize>,
 }
@@ -17,7 +20,7 @@ impl SourceText {
         line_starts.extend(text.match_indices('\n').map(|(newline, _)| newline + 1));
         SourceText {
             path: path.to_string(),
-            text,
+            text: text.into(),
             line_starts,
         }
     }
@@ -28,7 +31,7 @@ impl SourceText {
             path: self.path.clone(),
             start: self.position(start),
             end: self.position(end),
-            code: code_line(&self.text, start, end),
+            code: Code::new(&self.text, start, end),
         }
     }
 
