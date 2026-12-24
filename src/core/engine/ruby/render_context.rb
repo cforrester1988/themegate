@@ -22,7 +22,8 @@ class RenderContext < Liquid::Context
     text = super
     raise OutputTooLong if error.is_a?(Liquid::MemoryError)
 
-    registers[:mistakes] << describe(error)
+    # Not `error`: when Ruby code failed, the gem notes an error of its own instead.
+    registers[:mistakes] << describe(errors.last)
     # The gem's own list would keep every single error of a tag in a loop.
     errors.clear
     text
