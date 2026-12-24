@@ -35,14 +35,15 @@ D23 from the decisions log.
 - P1 The test app is written for this project, so nobody's private app is needed. If the user offers one of theirs, it's treated like the private theme: read-only and unnamed.
 - P2 Which app file counts isn't known, so every `shopify.app*.toml` is followed (orchestrator, unattended).
 - P3 `extension_directories` is searched in all folders that fit and everything below them. Shopify's documentation, forum and CLI 5.2.4 disagree on the depth, and an extension too many is better than one missed (orchestrator, unattended).
-- P4 A folder that `extension_directories` names and that isn't there makes the run unfinished, except the usual `extensions`. The CLI says nothing. The cost is that an app has to take out an old entry (orchestrator, unattended).
+- P4 A path or pattern in `extension_directories` that no folder fits makes the run unfinished, except the usual `extensions`, `extensions/*` and `extensions/**`. The CLI says nothing. The cost is that an app has to take out an old entry (orchestrator, unattended).
 - P5 One extension given by its path is checked without a baseline, with paths from its own folder, and `gate baseline write` refuses it, so R6 holds (orchestrator, unattended).
-- P6 A folder with both a theme and an app is checked as a theme, as before, with a warning that the extensions weren't. A `.theme-check.yml` in an app's folder isn't used, as with the CLI, and a warning says so (orchestrator, unattended).
+- P6 A folder with both a theme and an app is checked as a theme, as before, and so is an app's folder whose config has a `root`. A warning on standard error says that the extensions weren't checked; the JSON says finished, because the theme was asked for. Any other `.theme-check.yml` in an app's folder isn't used, as with the CLI, and a warning says so (orchestrator, unattended).
 - P7 The JSON has `extensions` only for an app, so a theme's output stays the same to the byte (orchestrator, unattended).
-- P8 An error about a TOML file gives the line and never quotes the file (orchestrator, unattended).
+- P8 Messages about a TOML file may show names of folders from it. Values are never shown, and a syntax error gives only the line (orchestrator, unattended).
 - P9 The `toml` crate reads the files, see D38.
-- P10 A link that leaves the app isn't followed, and makes the run unfinished, because an extension can be behind it (the first half orchestrator, unattended; the second settled while building).
+- P10 Links inside the app are followed, except to a folder above; an extension that's reached in two ways is checked once, under its real path; a link out of the app is a problem only where the pattern fits (orchestrator, unattended). So is a link that leads nowhere (settled while building).
 - P11 A setting's name used as a variable, such as `{{ heading }}`, is unknown in an app block. Shopify documents that only for theme blocks, and a text setting `product` would otherwise make `product.title` a wrong report (settled while building).
+- P12 An app's own folder can be an extension too. Files of an extension inside another one count only for the inner one, because Shopify's rules would look at them twice (settled while building).
 
 ## Open decisions
 None.
@@ -64,7 +65,7 @@ All steps are done. `scripts/parity.py` runs on `tests/example-app/extensions/re
 Known limit: Shopify's object list is fetched once per extension.
 
 ## Review
-Not reviewed.
+Reviewed at 98abd9d by reading. Ten findings, all reproduced and fixed: extensions missed behind links, in folders that can't be opened, beside an extension in the app's own folder and with a pattern that fits nothing; a theme that isn't built yet; and smaller ones. The folder search was rewritten for them. The fixes haven't been reviewed yet.
 
 ## References
 - An extension has `assets`, `blocks`, `snippets`, `locales` and `shopify.extension.toml`. The library picks its extension settings by itself when a folder has no `.theme-check.yml` but does have an extension or app TOML file.
