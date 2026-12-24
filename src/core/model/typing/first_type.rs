@@ -49,6 +49,9 @@ pub fn first_type(name: &str, context: &Context) -> Type {
     if name == "settings" {
         return Type::Settings(SettingsOf::Theme);
     }
+    if name == "metaobject" {
+        return context.metaobject.clone();
+    }
     let from_shopify = if variables_of(context).contains(&name) {
         context.objects.variable_in_some_files(name)
     } else {

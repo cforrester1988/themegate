@@ -6,6 +6,7 @@ use theme_check::json::JsonNode;
 use theme_check::json::ObjectNode;
 use theme_check::json::to_json_node;
 
+use crate::core::report::Place;
 use crate::core::report::Position;
 use crate::core::shopify::source_text::SourceText;
 
@@ -17,9 +18,18 @@ pub struct Setting {
     pub type_name: String,
     /// The type of the section's own block that has this setting.
     pub block_type: Option<String>,
+    /// Only for a setting that picks metaobjects.
+    pub metaobject_type: Option<MetaobjectType>,
     pub path: String,
     /// Where the ID is written.
     pub position: Position,
+}
+
+/// The type of metaobject that a file names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MetaobjectType {
+    pub name: String,
+    pub place: Place,
 }
 
 /// What the `{% schema %}` tag of a section or block says about settings.
@@ -32,6 +42,8 @@ pub enum Schema {
     Read {
         settings: Vec<Setting>,
         blocks: SchemaBlocks,
+        /// Whether the theme editor can add the section to a template.
+        has_presets: bool,
     },
 }
 
@@ -69,6 +81,11 @@ fn parse_schema(tag: &LiquidRawTag, source: &SourceText) -> Result<Schema, Strin
     Ok(Schema::Read {
         settings: json.settings_of(schema, None)?,
         blocks: json.blocks_of(schema)?,
+        has_presets: match value_of(schema, "presets") {
+            Some(JsonNode::Array(presets)) => !presets.children.is_empty(),
+            Some(_) => true,
+            None => false,
+        },
     })
 }
 
@@ -173,9 +190,14 @@ impl JsonText<'_> {
             let (Some(id), Some(id_node)) = (text_of(item, "id"), value_of(item, "id")) else {
                 continue;
             };
+            let type_name = text_of(item, "type").unwrap_or_default();
+            let picks_metaobjects = matches!(type_name.as_str(), "metaobject" | "metaobject_list");
             settings.push(Setting {
                 id,
-                type_name: text_of(item, "type").unwrap_or_default(),
+                metaobject_type: picks_metaobjects
+                    .then(|| self.metaobject_type_of(item))
+                    .flatten(),
+                type_name,
                 block_type: block_type.clone(),
                 path: self.source.path.clone(),
                 position: self.source.position(self.start + id_node.span().start),
@@ -183,10 +205,21 @@ impl JsonText<'_> {
         }
         Ok(settings)
     }
+
+    fn metaobject_type_of(&self, setting: &ObjectNode) -> Option<MetaobjectType> {
+        let name = text_of(setting, "metaobject_type").filter(|name| !name.is_empty())?;
+        let span = value_of(setting, "metaobject_type")?.span();
+        // Without the quotes.
+        let (start, end) = (self.start + span.start + 1, self.start + span.end - 1);
+        Some(MetaobjectType {
+            name,
+            place: self.source.place(start, end),
+        })
+    }
 }
 
 /// The value with this name. When a name is there twice, JSON uses the last one.
-fn value_of<'a>(object: &'a ObjectNode<'a>, name: &str) -> Option<&'a JsonNode<'a>> {
+pub fn value_of<'a>(object: &'a ObjectNode<'a>, name: &str) -> Option<&'a JsonNode<'a>> {
     let property = object
         .children
         .iter()
@@ -194,7 +227,7 @@ fn value_of<'a>(object: &'a ObjectNode<'a>, name: &str) -> Option<&'a JsonNode<'
     property.map(|property| &property.value)
 }
 
-fn text_of(object: &ObjectNode, name: &str) -> Option<String> {
+pub fn text_of(object: &ObjectNode, name: &str) -> Option<String> {
     let literal = value_of(object, name)?.as_literal()?;
     literal.value.as_str().map(str::to_string)
 }

@@ -34,15 +34,16 @@ impl ConnectedSetting {
     }
 }
 
-/// Only those that mention `word`. Nothing when the JSON can't be read.
-pub fn find_connected_settings(json: &SourceText, word: &str) -> Option<Vec<ConnectedSetting>> {
+/// Only those that mention one of the words. Nothing when the JSON can't be read.
+pub fn find_connected_settings(json: &SourceText, words: &[&str]) -> Option<Vec<ConnectedSetting>> {
+    let mentions_one = |text: &str| words.iter().any(|word| text.contains(word));
     let mut found = Vec::new();
-    if json.text.contains(word) {
+    if mentions_one(&json.text) {
         let root = to_json_node(&json.text).ok()?;
         let mut values = Vec::new();
         add_texts(&root, false, &mut values);
         for (text, span) in values {
-            if text.contains(word) {
+            if mentions_one(&text) {
                 found.push(read_setting(text, span, json));
             }
         }

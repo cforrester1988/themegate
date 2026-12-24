@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::core::model::definitions::Definitions;
 use crate::core::model::meanings::find_meanings;
+use crate::core::model::metaobject_pages::metaobject_in_template;
 use crate::core::model::settings::Settings;
 use crate::core::model::theme::files_of;
 use crate::core::model::typing::context::Context;
@@ -37,6 +38,7 @@ pub fn reads_of_files(
             settings: &settings,
             objects,
             definitions: &Definitions::default(),
+            metaobject: metaobject_in_template(&file.source.path),
         }));
     }
     reads

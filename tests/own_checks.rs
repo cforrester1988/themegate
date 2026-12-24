@@ -621,9 +621,8 @@ fn a_json_file_that_cannot_be_opened_does_not_stop_the_checks() {
     assert_eq!(run.code, Some(1), "{}", run.stderr);
 }
 
-/// No check reads metaobjects yet.
 #[test]
-fn files_that_disagree_on_a_metaobject_can_still_be_used() {
+fn files_that_disagree_on_a_metaobject_end_with_2() {
     let definitions = |field_type: &str| {
         format!(
             r#"{{ "version": 1, "source": null, "reduced": false,
@@ -631,12 +630,149 @@ fn files_that_disagree_on_a_metaobject_can_still_be_used() {
                 "metaobjects": {{ "author": {{ "born": {{ "type": "{field_type}" }} }} }} }}"#
         )
     };
-    let config = format!("Definitions:\n  files: [a.json, b.json]\n{METAFIELD_CHECKS}");
+    let config = "Definitions:\n  files: [a.json, b.json]\n\
+                  UndefinedMetaobject:\n  enabled: true\n";
     let files = [
-        (".theme-check.yml", config.as_str()),
+        (".theme-check.yml", config),
         ("a.json", &definitions("date")),
         ("b.json", &definitions("number_integer")),
     ];
     let run = gate_check("own-metaobjects", &theme("own-metaobjects", &files), &[]);
-    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    let problem = "`metaobjects.author: born` is `date` in a.json but `number_integer` in b.json";
+    assert!(run.stderr.contains(problem), "{}", run.stderr);
+    assert_eq!(run.code, Some(2));
+}
+
+const METAOBJECTS: &str = r#"{
+    "version": 1, "source": null, "reduced": false,
+    "read": { "metafields": ["product"], "metaobjects": true },
+    "metafields": {},
+    "metaobjects": { "author": { "biography": { "type": "multi_line_text_field" } } }
+}"#;
+
+/// The files that a run has to find by itself, with one mistake in each.
+const METAOBJECT_THEME: [(&str, &str); 6] = [
+    ("defs.json", METAOBJECTS),
+    (
+        "sections/bio.liquid",
+        "{{ metaobject.biograpy.value.width }}\n{{ metaobject.biography.value.width }}",
+    ),
+    (
+        "templates/metaobject/author.json",
+        r#"{ "sections": { "main": { "type": "bio", "settings": {
+            "text": "{{ metaobject.name.value }}" } } }, "order": ["main"] }"#,
+    ),
+    ("templates/metaobject/autor.liquid", "{{ metaobject.name }}"),
+    (
+        "blocks/writer.liquid",
+        "{% schema %}\n{ \"name\": \"Writer\", \"settings\": [\n\
+         { \"type\": \"metaobject\", \"id\": \"writer\", \"label\": \"W\", \"metaobject_type\": \"autor\" }\n\
+         ] }\n{% endschema %}",
+    ),
+    // Another check's.
+    ("templates/page.liquid", "{{ product.metafields.custom.x }}"),
+];
+
+#[test]
+fn a_metaobject_mistake_is_reported_once_with_the_check_alone_and_with_the_others() {
+    let alone = "UndefinedMetaobject:\n  enabled: true\n";
+    for (checks, widths) in [
+        (alone.to_string(), vec![]),
+        (
+            format!("{alone}{METAFIELD_CHECKS}"),
+            vec!["sections/bio.liquid:2"],
+        ),
+    ] {
+        let config = format!("Definitions:\n  files: [defs.json]\n{checks}");
+        let files = [
+            &[(".theme-check.yml", config.as_str())],
+            &METAOBJECT_THEME[..],
+        ]
+        .concat();
+        let run = gate_check("own-metaobject", &theme("own-metaobject", &files), &[]);
+
+        let finding = "\
+sections/bio.liquid:1:15: warning[UndefinedMetaobject]: The field `biograpy` of the metaobject `author` isn't defined in defs.json.
+  |
+1 | {{ metaobject.biograpy.value.width }}
+  |               ^^^^^^^^
+  |
+  = help: Did you mean `biography`? If the store has it, save and import the definitions again.
+";
+        assert!(run.stdout.contains(finding), "{}", run.stdout);
+        let expected = [
+            "blocks/writer.liquid:3",
+            "sections/bio.liquid:1",
+            "templates/metaobject/author.json:2",
+            "templates/metaobject/autor.liquid:1",
+        ];
+        assert_eq!(places(&run.stdout, "UndefinedMetaobject"), expected);
+        assert_eq!(places(&run.stdout, "UnknownProperty"), widths);
+        assert!(places(&run.stdout, "UnknownObjectProperty").is_empty());
+        let summary = "\nUndefinedMetaobject, metaobject types and fields: 6 checked, \
+                       1 not checked (85% checked)\n";
+        assert!(run.stdout.contains(summary), "{}", run.stdout);
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+    }
+}
+
+#[test]
+fn metaobjects_are_only_looked_at_when_the_check_is_on() {
+    let config = format!("Definitions:\n  files: [defs.json]\n{METAFIELD_CHECKS}");
+    let files = [
+        &[(".theme-check.yml", config.as_str())],
+        &METAOBJECT_THEME[..],
+    ]
+    .concat();
+    let run = gate_check(
+        "own-metaobject-off",
+        &theme("own-metaobject-off", &files),
+        &[],
+    );
+    assert!(
+        !run.stdout.contains("UndefinedMetaobject"),
+        "{}",
+        run.stdout
+    );
+}
+
+#[test]
+fn a_json_template_that_cannot_be_opened_leaves_the_type_of_sections_open() {
+    let config = "Definitions:\n  files: [defs.json]\nUndefinedMetaobject:\n  enabled: true\n\
+                  ignore: [templates/old.json]\n";
+    let files = [
+        &[
+            (".theme-check.yml", config),
+            // So `old.json` is a folder.
+            ("templates/old.json/a.txt", ""),
+        ],
+        &METAOBJECT_THEME[..],
+    ]
+    .concat();
+    let run = gate_check(
+        "own-metaobject-old",
+        &theme("own-metaobject-old", &files),
+        &[],
+    );
+    // The section's reads are open now, and the others are still checked.
+    let expected = [
+        "blocks/writer.liquid:3",
+        "templates/metaobject/author.json:2",
+        "templates/metaobject/autor.liquid:1",
+    ];
+    assert_eq!(places(&run.stdout, "UndefinedMetaobject"), expected);
+    let json = gate_check(
+        "own-metaobject-old",
+        &theme("own-metaobject-old", &files),
+        &["--format", "json"],
+    );
+    let json: Value = serde_json::from_str(&json.stdout).unwrap();
+    let reasons = &json["unchecked"]["UndefinedMetaobject"]["reasons"];
+    assert_eq!(
+        reasons["a template that can't be read may use the section"],
+        2
+    );
+    // `ignore` leaves the file itself out of the count.
+    assert!(reasons["the JSON can't be read"].is_null(), "{reasons}");
+    assert_eq!(json["finished"], true, "{json}");
 }

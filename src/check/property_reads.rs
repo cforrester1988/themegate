@@ -46,12 +46,19 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
 /// Whether a property is read, and not something else that looks like one.
 fn is_counted(placed: &PlacedRead) -> bool {
     let read = &placed.read;
-    // `UndefinedSetting` counts what is read from settings, and `UndefinedMetafield` which
-    // metafield is read.
+    // `UndefinedSetting` counts what is read from settings, `UndefinedMetafield` which
+    // metafield is read, and `UndefinedMetaobject` which metaobject and which field of it.
     let has_own_check = possible_types(&read.owner).iter().any(|one| {
         matches!(
             one,
-            Type::Settings(_) | Type::Metafields(_) | Type::MetafieldNamespace { .. }
+            Type::Settings(_)
+                | Type::Metafields(_)
+                | Type::MetafieldNamespace { .. }
+                | Type::Metaobjects
+                | Type::ClosestMetaobjects
+                | Type::EntriesOf(_)
+                | Type::Metaobject(_)
+                | Type::UnclearMetaobject(_)
         )
     });
     // There's nothing to read from `nil`.

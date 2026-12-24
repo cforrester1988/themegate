@@ -54,7 +54,7 @@ fn each_kind_of_unknown_has_its_own_answer() {
         ),
         (
             "{{ metaobjects.author }}",
-            Property::Unknown(Reason::StoreDefinition),
+            Property::Exists(Type::EntriesOf("author".to_string())),
         ),
         (
             "{{ cart.items.first.properties.message }}",
