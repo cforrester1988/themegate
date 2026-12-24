@@ -10,6 +10,7 @@ use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
 use crate::core::report::AMBIGUOUS;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
+use crate::core::report::NO_EXTENSION;
 use crate::core::report::Place;
 use crate::core::report::Report;
 use crate::core::report::Severity;
@@ -30,6 +31,7 @@ pub fn format(report: &Report, colour: bool) -> String {
         text.push_str(&format_finding(finding, &renderer));
         text.push_str("\n\n");
     }
+    text.push_str(&format_extensions(report));
     text.push_str(&format_summary(report));
     text.push('\n');
     text.push_str(&format_baseline(report));
@@ -81,6 +83,22 @@ fn cut_far_away(line: &str, marked: Range<usize>) -> (&str, Range<usize>) {
     let from = line.floor_char_boundary(marked.start.saturating_sub(NEAR));
     let to = line.floor_char_boundary(marked.end + NEAR);
     (&line[from..to], marked.start - from..marked.end - from)
+}
+
+/// Names what was checked, so an extension that's missing here stands out. Empty for a theme.
+fn format_extensions(report: &Report) -> String {
+    if report.has_nothing_to_check() {
+        return format!("{NO_EXTENSION}\n");
+    }
+    let mut text = String::new();
+    for extension in report.extensions.iter().flatten() {
+        let files = count(extension.files, "file");
+        text.push_str(&format!(
+            "Theme app extension {}: {files}\n",
+            extension.path
+        ));
+    }
+    text
 }
 
 fn format_summary(report: &Report) -> String {

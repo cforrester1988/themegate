@@ -1,0 +1,11 @@
+# A made-up app for the tests and for scripts/parity.py. Every value is invented.
+name = "Example app"
+client_id = "0123456789abcdef"
+application_url = "https://example.com"
+embedded = true
+
+[access_scopes]
+scopes = "read_products"
+
+[webhooks]
+api_version = "2026-10"

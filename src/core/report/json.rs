@@ -7,6 +7,7 @@ use serde_json::Map;
 use serde_json::Value;
 use serde_json::json;
 
+use crate::core::report::CheckedExtension;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
 use crate::core::report::Place;
@@ -28,7 +29,7 @@ pub fn format(report: &Report) -> String {
         unchecked.insert(coverage.check.clone(), unchecked_json(coverage));
     }
 
-    let output = json!({
+    let mut output = json!({
         "schemaVersion": SCHEMA_VERSION,
         "toolVersion": env!("CARGO_PKG_VERSION"),
         "themeCheckVersion": env!("THEME_CHECK_VERSION"),
@@ -48,8 +49,15 @@ pub fn format(report: &Report) -> String {
             "staleBaseline": report.stale_baseline(),
         },
     });
+    if let Some(extensions) = &report.extensions {
+        output["extensions"] = extensions.iter().map(extension_json).collect();
+    }
     // The `#` spreads the object over several lines.
     format!("{output:#}\n")
+}
+
+fn extension_json(extension: &CheckedExtension) -> Value {
+    json!({ "path": extension.path, "filesChecked": extension.files })
 }
 
 fn problem_json(problem: &Problem) -> Value {

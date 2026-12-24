@@ -19,6 +19,7 @@ mod ignored_files;
 pub mod json_text;
 pub mod liquid_file;
 mod object_list;
+pub mod path_pattern;
 pub mod schema;
 pub mod silencing;
 pub mod source_text;

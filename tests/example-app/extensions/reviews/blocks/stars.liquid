@@ -1,0 +1,25 @@
+{% liquid
+  assign rating = block.settings.rating
+  assign heading = block.settings.headng
+%}
+<div class="stars" style="color: {{ settings.accent_color }}" {{ block.shopify_attributes }}>
+  <h2 class="{{ section.settings.heading_size }}">{{ heading }}</h2>
+  {{ rating | default: 5 | no_such_filter }}
+  <img src="{{ 'star.svg' | asset_url }}">
+  {% render 'badge', text: block.settings.badge %}
+  {% render 'missing' %}
+</div>
+
+{% schema %}
+{
+  "name": "t:blocks.stars.name",
+  "target": "section",
+  "stylesheet": "stars.css",
+  "settings": [
+    { "type": "product", "id": "product", "label": "Product", "autofill": true },
+    { "type": "text", "id": "heading", "label": "Heading" },
+    { "type": "text", "id": "badge", "label": "Badge" },
+    { "type": "range", "id": "rating", "label": "Rating", "min": 0, "max": 5, "step": 1, "default": 5 }
+  ]
+}
+{% endschema %}

@@ -16,6 +16,8 @@ Baseline: 52 accepted findings left out
 
 `gate check --no-baseline` shows everything.
 
+An app has one baseline for all its theme app extensions, in the app's folder. A check of a single extension by its own path doesn't use it, and shows everything.
+
 ## When a finding comes back
 
 A finding is accepted by its file, its check, its message and the lines of code it marks, not by its line number. So:

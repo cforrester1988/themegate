@@ -1,13 +1,14 @@
-//! `gate baseline write`: accepts the findings that a theme has now.
+//! `gate baseline write`: accepts the findings that a theme or an app has now.
 
 use std::path::Path;
 
 use crate::check::apply_baseline;
-use crate::check::check_theme;
+use crate::check::check_project;
 use crate::check::print_messages;
 use crate::core::baseline::Baseline;
 use crate::core::message::print_message;
 use crate::core::project;
+use crate::core::project::Project;
 use crate::core::report::Finding;
 use crate::core::report::Format;
 use crate::core::report::Report;
@@ -18,10 +19,16 @@ use crate::core::report::problem::ProblemCode;
 /// from starting. The file changes only when the code is 0.
 pub fn write_baseline(path: &Path, accept_new: bool) -> Result<(String, u8), Problem> {
     let bad_baseline = |error| Problem::new(ProblemCode::BadBaseline, error);
-    let folder = project::find_folder(path)?;
-    let old = Baseline::read(&folder).map_err(bad_baseline)?;
+    let project = project::find_project(path)?;
+    if matches!(project, Project::Extension(_)) {
+        let message = "An app has one baseline for all its extensions. Give the app's folder, \
+                       not the extension's.";
+        return Err(Problem::new(ProblemCode::BadBaseline, message));
+    }
+    let folder = project.folder();
+    let old = Baseline::read(folder).map_err(bad_baseline)?;
 
-    let mut report = check_theme(&folder)?;
+    let mut report = check_project(&project)?;
     print_messages(&report);
     if !report.is_finished() {
         print_message(
@@ -53,10 +60,10 @@ pub fn write_baseline(path: &Path, accept_new: bool) -> Result<(String, u8), Pro
         // What wasn't found can come back once those files are readable again.
         found.or(&old)
     };
-    new.write(&folder).map_err(bad_baseline)?;
+    new.write(folder).map_err(bad_baseline)?;
     let text = format!(
         "Wrote {}.\nAccepted findings: {} ({} added, {} taken out)\n{}{}",
-        Baseline::path_in(&folder).display(),
+        Baseline::path_in(folder).display(),
         new.total(),
         new.count_missing_in(&old),
         old.count_missing_in(&new),

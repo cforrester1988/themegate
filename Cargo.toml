@@ -19,6 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Measures how alike two names are, for the hints.
 strsim = "0.11"
+# Reads the files of an app.
+toml = { version = "1", default-features = false, features = ["std", "serde", "parse"] }
 # Shopify's crates are pinned to one version and updated by hand, because an
 # update can change what they find.
 liquid-parser = "=0.2.0"

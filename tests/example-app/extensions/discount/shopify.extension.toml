@@ -1,0 +1,6 @@
+api_version = "2026-10"
+
+[[extensions]]
+name = "Discount"
+handle = "discount"
+type = "function"
