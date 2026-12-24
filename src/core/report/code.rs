@@ -47,7 +47,7 @@ impl Code {
     /// first, without the spaces at both ends of each.
     pub fn all_lines(&self) -> String {
         let line_start = self.line_start();
-        all_lines(&self.file_text[line_start..], self.end - line_start)
+        lines_until(&self.file_text[line_start..], self.end - line_start)
     }
 
     fn line_start(&self) -> usize {
@@ -58,7 +58,7 @@ impl Code {
 
 /// The lines up to `end`. Many of Shopify's rules mark only the bracket that opens an
 /// object, which says nothing about it, so then two lines with a word are added.
-fn all_lines(source: &str, end: usize) -> String {
+fn lines_until(source: &str, end: usize) -> String {
     // Reading on to the end of the file would take most of the time of a whole run.
     let marked = source[..end].lines().count().max(1);
     let mut lines: Vec<&str> = source.lines().take(marked).map(str::trim).collect();

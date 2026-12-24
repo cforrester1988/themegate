@@ -152,9 +152,9 @@ mod tests {
 
     #[test]
     fn keeps_the_mark_and_what_is_near_it() {
-        // Characters of two bytes, one of which lies across the place to cut at.
+        // Characters of two bytes, and one lies across each place to cut at.
         let around = "é".repeat(NEAR);
-        let line = format!("{around}x{{{{ a }}}}{around}");
+        let line = format!("{around}x{{{{ a }}}}x{around}");
         let start = around.len() + 1;
 
         let (near_code, marked) = cut_far_away(&line, start..start + 7);

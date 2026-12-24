@@ -241,7 +241,8 @@ fn many_findings_in_one_long_line_need_little_memory() {
     let theme = theme("long-line", &[("templates/page.liquid", &line)]);
     let gate = command("long-line", &theme);
 
-    // macOS has no such limit. It's in kilobytes, and counts what is reserved but not used.
+    // The shell sets the limit for itself and then becomes gate, which keeps it. It's in
+    // kilobytes, and counts what is reserved but not used. macOS has no such limit.
     let mut limited = Command::new("sh");
     limited
         .args(["-c", "ulimit -v 1500000 && exec \"$0\" \"$@\""])
