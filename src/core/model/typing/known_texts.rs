@@ -97,6 +97,11 @@ impl Texts {
         Texts::known(possible, one.split_by.clone(), each_occurs)
     }
 
+    /// Whether `in_branch` makes a difference.
+    pub fn changes_in_branch(&self) -> bool {
+        matches!(self, Texts::Known(known) if known.each_occurs)
+    }
+
     /// The same texts where something may rule some of them out.
     pub fn in_branch(&self) -> Texts {
         match self {

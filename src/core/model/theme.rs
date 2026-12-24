@@ -19,7 +19,7 @@ use crate::core::model::setting_reads::SettingRead;
 use crate::core::model::setting_reads::find_setting_reads;
 use crate::core::model::settings::Settings;
 use crate::core::model::template_names::find_template_names;
-use crate::core::model::typing::callers::add_passed_values;
+use crate::core::model::typing::callers::follow_files;
 use crate::core::model::typing::context::Context;
 #[cfg(test)]
 use crate::core::model::typing::test_themes::reference_objects;
@@ -248,11 +248,9 @@ fn add_uses(
             passed: BTreeMap::new(),
         });
     }
-    if let Some(calls) = calls {
-        add_passed_values(&mut contexts, &calls);
-    }
-    for context in &contexts {
-        let uses = find_placed_uses(context);
+    let followed = follow_files(&mut contexts, calls.as_deref());
+    for (followed, context) in followed.into_iter().zip(&contexts) {
+        let uses = find_placed_uses(followed, context);
         types.reads.extend(uses.reads);
         types.comparisons.extend(uses.comparisons);
         types.loops.extend(uses.loops);

@@ -3,13 +3,11 @@
 //! A snippet is followed both ways. What it says by itself wins, so another file never takes
 //! away or weakens what gate can tell from the snippet alone. Only the rest is from callers.
 
-use std::collections::BTreeMap;
-
 use crate::core::model::typing::basis::Basis;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::follow::TypedComparison;
 use crate::core::model::typing::follow::TypedOperand;
-use crate::core::model::typing::follow::find_uses;
+use crate::core::model::typing::follow::Uses;
 use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::objects::list::Property;
 use crate::core::report::Place;
@@ -23,6 +21,13 @@ pub struct FromCallers {
     pub is_sure: bool,
 }
 
+/// What following a file gave.
+pub struct Followed {
+    pub alone: Uses,
+    /// Only for a snippet that gate knows a file of that renders it.
+    pub with_callers: Option<Uses>,
+}
+
 /// Each use, with nothing beside it when the file itself says enough.
 pub struct AllUses {
     pub reads: Vec<(PropertyRead, Option<FromCallers>)>,
@@ -30,18 +35,15 @@ pub struct AllUses {
     pub loops: Vec<(TypedOperand, Option<FromCallers>)>,
 }
 
-pub fn find_uses_with_callers(context: &Context) -> AllUses {
+/// Chooses between the two for each use.
+pub fn combine_uses(followed: Followed, context: &Context) -> AllUses {
     let mut all = AllUses {
         reads: Vec::new(),
         comparisons: Vec::new(),
         loops: Vec::new(),
     };
-    let alone = find_uses(&Context {
-        is_rendered: false,
-        passed: BTreeMap::new(),
-        ..context.clone()
-    });
-    if !context.is_rendered {
+    let alone = followed.alone;
+    let Some(with_callers) = followed.with_callers else {
         all.reads
             .extend(alone.reads.into_iter().map(|read| (read, None)));
         let comparisons = alone.comparisons.into_iter();
@@ -49,10 +51,9 @@ pub fn find_uses_with_callers(context: &Context) -> AllUses {
         all.loops
             .extend(alone.loops.into_iter().map(|one| (one, None)));
         return all;
-    }
+    };
 
     // Both times the same steps are followed, so the uses are in the same order.
-    let with_callers = find_uses(context);
     debug_assert_eq!(alone.reads.len(), with_callers.reads.len());
     debug_assert_eq!(alone.comparisons.len(), with_callers.comparisons.len());
     debug_assert_eq!(alone.loops.len(), with_callers.loops.len());

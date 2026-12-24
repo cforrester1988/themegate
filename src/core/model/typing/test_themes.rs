@@ -9,10 +9,10 @@ use crate::core::model::metaobject_pages::metaobject_in_template;
 use crate::core::model::settings::Settings;
 use crate::core::model::template_names::find_template_names;
 use crate::core::model::theme::files_of;
-use crate::core::model::typing::callers::add_passed_values;
+use crate::core::model::typing::callers::follow_files;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::property_reads::PropertyRead;
-use crate::core::model::typing::with_callers::find_uses_with_callers;
+use crate::core::model::typing::with_callers::combine_uses;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::types::Type;
 use crate::core::shopify::liquid_file::LiquidFile;
@@ -50,10 +50,10 @@ pub fn reads_of_files(
             passed: BTreeMap::new(),
         });
     }
-    add_passed_values(&mut contexts, &[]);
+    let followed = follow_files(&mut contexts, Some(&[]));
     let mut reads = Vec::new();
-    for context in &contexts {
-        let uses = find_uses_with_callers(context);
+    for (followed, context) in followed.into_iter().zip(&contexts) {
+        let uses = combine_uses(followed, context);
         reads.push(uses.reads.into_iter().map(|(read, _)| read).collect());
     }
     reads

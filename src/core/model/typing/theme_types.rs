@@ -6,8 +6,9 @@ use crate::core::model::typing::context::Context;
 use crate::core::model::typing::follow::TypedComparison;
 use crate::core::model::typing::follow::TypedOperand;
 use crate::core::model::typing::property_reads::PropertyRead;
+use crate::core::model::typing::with_callers::Followed;
 use crate::core::model::typing::with_callers::FromCallers;
-use crate::core::model::typing::with_callers::find_uses_with_callers;
+use crate::core::model::typing::with_callers::combine_uses;
 use crate::core::objects::list::ObjectList;
 use crate::core::report::Place;
 use crate::core::shopify::schema::NamedMetaobject;
@@ -87,13 +88,13 @@ pub struct PlacedUses {
     pub loops: Vec<PlacedLoop>,
 }
 
-pub fn find_placed_uses(context: &Context) -> PlacedUses {
+pub fn find_placed_uses(followed: Followed, context: &Context) -> PlacedUses {
     let source = &context.file.source;
     let place_of = |typed: &TypedOperand| {
         let span = typed.operand.span;
         source.place(span.start, span.end)
     };
-    let uses = find_uses_with_callers(context);
+    let uses = combine_uses(followed, context);
     let mut placed = PlacedUses::default();
     for (read, from_callers) in uses.reads {
         let span = read.key.span;

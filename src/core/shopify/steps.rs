@@ -430,10 +430,10 @@ fn is_question(left: &Node, right: &Node) -> bool {
     is_answer(left) || is_answer(right)
 }
 
-/// Whether comparing with it only tells if there's a value: `blank`, `nil`, `true` or `''`.
+/// Whether comparing with it only tells if there's a value: `blank`, `empty`, `nil` or `''`.
 fn is_answer(node: &Node) -> bool {
     match node {
-        Node::LiquidLiteral(_) => true,
+        Node::LiquidLiteral(literal) => !matches!(literal.keyword, "true" | "false"),
         Node::String(text) => text.value.is_empty(),
         _ => false,
     }

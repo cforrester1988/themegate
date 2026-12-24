@@ -928,7 +928,7 @@ fn a_value_is_followed_into_the_snippet_that_gets_it() {
     let snippet = "\
 {% if fit == 'regulr' %}{{ other.title }}{% endif %}
 {% assign text = fit | append: '' %}{% case text %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
-{% if large %}{% if fit == 'large' %}{% endif %}{% endif %}{% if fit == true %}{% endif %}
+{% if large %}{% if fit == 'large' %}{% endif %}{% endif %}{% unless fit %}{% endunless %}{% if large %}{% if fit == true %}{% endif %}{% endif %}
 {% for size in sizes %}{{ size.width }}{% endfor %}";
     let section = "\
 {% assign fit = product.metafields.custom.fit.value %}

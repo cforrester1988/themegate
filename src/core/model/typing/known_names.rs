@@ -1,6 +1,7 @@
 //! The names that a file has set so far, and what each of them can hold.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::slice;
 
 use crate::core::model::steps_inside::can_leave_loop;
@@ -18,13 +19,15 @@ pub struct Value {
     pub basis: Basis,
 }
 
+/// Every branch and every round of a loop starts with its own copy of this. Those from a page
+/// builder can have hundreds of names, so the copies share what didn't change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnownNames {
     /// Set by `assign` or `capture`, and kept to the end of the file.
-    assigned: BTreeMap<String, Value>,
+    assigned: BTreeMap<Rc<str>, Rc<Value>>,
     /// Set by a loop, `form` or `paginate`, and gone after it. The last one is the
     /// innermost, and comes before an assigned one with the same name.
-    temporary: Vec<(String, Value)>,
+    temporary: Vec<(String, Rc<Value>)>,
 }
 
 impl Value {
@@ -73,13 +76,13 @@ impl KnownNames {
         let temporary = innermost_first.find(|(other, _)| other == name);
         match temporary {
             Some((_, value)) => Some(value),
-            None => self.assigned.get(name),
+            None => self.assigned.get(name).map(Rc::as_ref),
         }
     }
 
     /// Inside a loop over `product`, `assign product = 1` only counts after the loop.
     pub fn assign(&mut self, name: &str, value: Value) {
-        self.assigned.insert(name.to_string(), value);
+        self.assigned.insert(name.into(), Rc::new(value));
     }
 
     /// For `increment` and `decrement`. Liquid keeps counters apart, and an assigned name or a
@@ -87,7 +90,7 @@ impl KnownNames {
     /// without either: when that's unknown, another file may have assigned it.
     pub fn count(&mut self, name: &str, first_value: Value, is_parameter: bool) {
         let assigned = match (self.assigned.get(name), &first_value.its_type) {
-            (Some(assigned), _) => assigned.clone(),
+            (Some(assigned), _) => Value::clone(assigned),
             (None, Type::Unknown(_)) => first_value,
             (None, _) if is_parameter => first_value,
             (None, _) => Value::of_type(Type::Nothing),
@@ -96,7 +99,7 @@ impl KnownNames {
     }
 
     pub fn add_temporary(&mut self, name: &str, value: Value) {
-        self.temporary.push((name.to_string(), value));
+        self.temporary.push((name.to_string(), Rc::new(value)));
     }
 
     pub fn count_temporary(&self) -> usize {
@@ -111,13 +114,19 @@ impl KnownNames {
     /// The names when the code ran in one of two ways. `first_value` gives what a name holds
     /// that only one of them has assigned.
     pub fn or(&self, other: &KnownNames, first_value: impl Fn(&str) -> Value) -> KnownNames {
-        let mut assigned = BTreeMap::new();
-        for name in self.assigned.keys().chain(other.assigned.keys()) {
-            let of = |way: &KnownNames| {
-                let value = way.assigned.get(name).cloned();
-                value.unwrap_or_else(|| first_value(name))
+        let mut assigned = other.assigned.clone();
+        for (name, value) in &mut assigned {
+            if !self.assigned.contains_key(name) {
+                *value = Rc::new(first_value(name).or(value));
+            }
+        }
+        for (name, value) in &self.assigned {
+            let either = match other.assigned.get(name) {
+                Some(same) if Rc::ptr_eq(value, same) => continue,
+                Some(other) => value.or(other),
+                None => value.or(&first_value(name)),
             };
-            assigned.insert(name.clone(), of(self).or(&of(other)));
+            assigned.insert(name.clone(), Rc::new(either));
         }
         KnownNames {
             assigned,
@@ -131,7 +140,9 @@ impl KnownNames {
     pub fn in_branch(&self) -> KnownNames {
         let mut names = self.clone();
         for value in names.values_mut() {
-            value.texts = value.texts.in_branch();
+            if value.texts.changes_in_branch() {
+                Rc::make_mut(value).texts = value.texts.in_branch();
+            }
         }
         names
     }
@@ -159,12 +170,12 @@ impl KnownNames {
         for (name, value) in &mut self.assigned {
             let before = earlier.assigned.get(name);
             if before.is_none_or(|before| before.texts != value.texts) {
-                value.texts = Texts::unknown();
+                Rc::make_mut(value).texts = Texts::unknown();
             }
         }
     }
 
-    fn values_mut(&mut self) -> impl Iterator<Item = &mut Value> {
+    fn values_mut(&mut self) -> impl Iterator<Item = &mut Rc<Value>> {
         let temporary = self.temporary.iter_mut().map(|(_, value)| value);
         self.assigned.values_mut().chain(temporary)
     }

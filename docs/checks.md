@@ -102,7 +102,7 @@ The checks that are off by default follow what a file passes with `render` or `i
 - A type in the snippet's `{% doc %}` wins. Without one, or with only `{object}`, `{metaobject}` or `{string}`, which themes also use for colors, the files that render the snippet decide.
 - All of them count. When one passes something that gate can't tell, reads from that parameter are unchecked, and the end of the output names such an argument. `--format json` lists all of them. A type in the `{% doc %}` settles it.
 - A snippet can be ready for more than the theme uses today. With only products passed, `{% if type == 'article' %}{{ item.author }}{% endif %}` isn't a mistake. So what follows only from other files is reported where the snippet always runs, and not inside a condition or a loop, nor after a `{% break %}`. There it's counted as not checked.
-- Such a snippet can also look which kind of thing it got. So `{% if item.author %}`, `{{ item.excerpt | default: item.description }}` and a comparison with `blank`, `empty`, `nil`, `''`, `true` or `false` aren't reported either when the mistake follows only from other files, and neither is `{% assign author = item.author %}` when the snippet asks for `author` that way.
+- Such a snippet can also look which kind of thing it got. So `{% if item.author %}`, `{{ item.excerpt | default: item.description }}` and a comparison with `blank`, `empty`, `nil` or `''` aren't reported either when the mistake follows only from other files, and neither is `{% assign author = item.author %}` when the snippet asks for `author` that way.
 - What `{% content_for 'block' %}` passes to a block isn't followed, and neither is anything in a snippet that no file renders.
 - `UndefinedSetting` doesn't use this.
 

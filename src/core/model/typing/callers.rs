@@ -11,6 +11,7 @@ use crate::core::model::typing::known_texts::Texts;
 use crate::core::model::typing::passed::Passed;
 use crate::core::model::typing::passed::PassedArgument;
 use crate::core::model::typing::passed::SnippetCall;
+use crate::core::model::typing::with_callers::Followed;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
 use crate::core::project::files::FileKind;
@@ -20,29 +21,42 @@ use crate::core::shopify::liquid_file::Call;
 /// fewer than 10.
 const MAX_ROUNDS: usize = 30;
 
-/// The calls that one file makes.
-struct Caller {
-    /// Its position in the list of files.
-    file: usize,
-    calls: Vec<SnippetCall>,
-}
-
 /// What can't be told for some names of a snippet, and why.
 type UnknownNames = BTreeMap<String, Reason>;
 
-/// Fills in `passed` for each snippet. Nothing is known about what the `calls_elsewhere` pass:
-/// they aren't in one of the files.
-pub fn add_passed_values(contexts: &mut [Context], calls_elsewhere: &[Call]) {
+/// Follows every file by itself, and each snippet also with what other files pass to it, which
+/// this fills in as `passed`. `calls_elsewhere` aren't in one of the files, so nothing is known
+/// about what they pass. Without them, there can be calls that nobody knows of.
+pub fn follow_files(contexts: &mut [Context], calls_elsewhere: Option<&[Call]>) -> Vec<Followed> {
+    let mut followed: Vec<Followed> = Vec::new();
+    for context in contexts.iter() {
+        followed.push(Followed {
+            alone: find_uses(context),
+            with_callers: None,
+        });
+    }
+    if let Some(calls) = calls_elsewhere {
+        add_passed_values(contexts, &mut followed, calls);
+    }
+    for (followed, context) in followed.iter_mut().zip(contexts.iter()) {
+        // Those that render others have been followed already.
+        if context.is_rendered && followed.with_callers.is_none() {
+            followed.with_callers = Some(find_uses(context));
+        }
+    }
+    followed
+}
+
+fn add_passed_values(contexts: &mut [Context], followed: &mut [Followed], elsewhere: &[Call]) {
     let mut callers = Vec::new();
     for (file, context) in contexts.iter().enumerate() {
         if context.file.calls.iter().any(|call| is_for_snippet(&call)) {
-            let calls = find_uses(context).calls;
-            callers.push(Caller { file, calls });
+            callers.push(file);
         }
     }
-    callers.sort_by_key(|caller| &contexts[caller.file].file.source.path);
-    let mut unknown = find_unread_calls(contexts, &callers);
-    for call in calls_elsewhere.iter().filter(is_for_snippet) {
+    callers.sort_by_key(|file| &contexts[*file].file.source.path);
+    let mut unknown = find_unread_calls(contexts, &callers, followed);
+    for call in elsewhere.iter().filter(is_for_snippet) {
         for index in snippets_named(call.name.as_deref(), contexts) {
             for argument in &call.arguments {
                 unknown[index].insert(argument.name.clone(), Reason::UnclearArgument);
@@ -50,7 +64,7 @@ pub fn add_passed_values(contexts: &mut [Context], calls_elsewhere: &[Call]) {
         }
     }
     // So a snippet that renders itself doesn't take its own names for unknown.
-    for call in callers.iter().flat_map(|caller| &caller.calls) {
+    for call in all_calls(&callers, followed) {
         for index in snippets_named(Some(&call.snippet), contexts) {
             contexts[index].is_rendered = true;
             for argument in &call.arguments {
@@ -63,16 +77,20 @@ pub fn add_passed_values(contexts: &mut [Context], calls_elsewhere: &[Call]) {
         context.is_rendered |= !unknown.is_empty();
     }
 
+    // Following a file is what takes the time, so only those that get something else than in
+    // the round before are followed again.
     let mut changed: Vec<usize> = (0..contexts.len()).collect();
+    changed.retain(|index| contexts[*index].is_rendered);
     for round in 0.. {
-        for caller in &mut callers {
-            if changed.contains(&caller.file) {
-                caller.calls = find_uses(&contexts[caller.file]).calls;
+        for file in &callers {
+            if changed.contains(file) {
+                followed[*file].with_callers = Some(find_uses(&contexts[*file]));
             }
         }
         changed.clear();
+        let calls = all_calls(&callers, followed);
         for index in 0..contexts.len() {
-            let passed = passed_to(index, contexts, &callers, &unknown[index]);
+            let passed = passed_to(&contexts[index], &calls, &unknown[index]);
             if passed == contexts[index].passed {
                 continue;
             }
@@ -90,6 +108,17 @@ pub fn add_passed_values(contexts: &mut [Context], calls_elsewhere: &[Call]) {
             return;
         }
     }
+}
+
+/// What the callers pass, as far as that's known by now.
+fn all_calls<'a>(callers: &[usize], followed: &'a [Followed]) -> Vec<&'a SnippetCall> {
+    let callers = callers.iter().map(|file| &followed[*file]);
+    callers.flat_map(calls_of).collect()
+}
+
+fn calls_of(followed: &Followed) -> &[SnippetCall] {
+    let uses = followed.with_callers.as_ref();
+    &uses.unwrap_or(&followed.alone).calls
 }
 
 /// Nothing gives such a name a value: all files that pass it are waiting for one themselves,
@@ -125,18 +154,22 @@ fn snippets_named(name: Option<&str>, contexts: &[Context]) -> Vec<usize> {
 
 /// For each file, the names that it can get from code that can't be read, or from an `include`
 /// that can be of any snippet.
-fn find_unread_calls(contexts: &[Context], callers: &[Caller]) -> Vec<UnknownNames> {
+fn find_unread_calls(
+    contexts: &[Context],
+    callers: &[usize],
+    followed: &[Followed],
+) -> Vec<UnknownNames> {
     let mut unknown = vec![UnknownNames::new(); contexts.len()];
     for caller in callers {
-        let Context { file, meanings, .. } = &contexts[caller.file];
+        let Context { file, meanings, .. } = &contexts[*caller];
         for call in file.calls.iter().filter(is_for_snippet) {
             let name = call.name.as_deref();
             let all = file.calls.iter().filter(is_for_snippet);
             let all = all.filter(|other| other.name == call.name).count();
-            let followed = caller.calls.iter();
-            let followed = followed.filter(|other| Some(other.snippet.as_str()) == name);
+            let calls = calls_of(&followed[*caller]).iter();
+            let calls = calls.filter(|other| Some(other.snippet.as_str()) == name);
             // One of them is in code that has no steps, and it can be this one.
-            if followed.count() == all {
+            if calls.count() == all {
                 continue;
             }
             for index in snippets_named(name, contexts) {
@@ -155,20 +188,13 @@ fn find_unread_calls(contexts: &[Context], callers: &[Caller]) -> Vec<UnknownNam
 
 /// What a snippet gets for each name that any call gives it.
 fn passed_to(
-    index: usize,
-    contexts: &[Context],
-    callers: &[Caller],
+    context: &Context,
+    calls: &[&SnippetCall],
     unknown: &UnknownNames,
 ) -> BTreeMap<String, Passed> {
-    let context = &contexts[index];
-    let mut calls = Vec::new();
-    for caller in callers {
-        for call in &caller.calls {
-            if context.file.kind == FileKind::Snippet && call.snippet == context.file.name {
-                calls.push(call);
-            }
-        }
-    }
+    let is_snippet = context.file.kind == FileKind::Snippet;
+    let mut calls = calls.to_vec();
+    calls.retain(|call| is_snippet && call.snippet == context.file.name);
     let mut passed = BTreeMap::new();
     for name in context.passed.keys() {
         passed.insert(name.clone(), passed_by_all(name, &calls));
