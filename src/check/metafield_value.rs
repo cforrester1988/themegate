@@ -1096,6 +1096,9 @@ mod tests {
             let code = format!("{value}{{% if f == 'x' %}}{{% endif %}}");
             assert!(verdicts(&code).is_empty(), "{code}");
         }
+        // Only the loop counts: a number has no items, so `one` has no value.
+        let code = "{% for one in m.stock.value %}{% if one == 'x' %}{% endif %}{% endfor %}";
+        assert_eq!(verdicts(code), ["fine"]);
         // Nothing here is from a metafield.
         for condition in [
             "product.title == 'x'",
@@ -1132,6 +1135,11 @@ mod tests {
             let code = format!("{value}{{% if f == blank %}}{{% endif %}}");
             assert_eq!(verdicts(&code), ["fine"], "{code}");
         }
+        // The reason why the metafield's value isn't known says more than that it's one of two.
+        let code = "{% assign f = 'x' %}{% if a %}{% assign f = m.data.value %}{% endif %}\
+                    {% if f == 'x' %}{% endif %}";
+        let reason = "Shopify doesn't say what this type of metafield holds";
+        assert_eq!(verdicts(code), [reason]);
         let code = "{% assign all = m.sizes | default: b %}{% for s in all %}{% endfor %}";
         assert_eq!(verdicts(code), [super::CHANGED]);
     }
