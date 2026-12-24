@@ -76,10 +76,6 @@ UndefinedSetting, settings reads: 0 checked, 0 not checked
 fn a_folder_that_is_no_theme_ends_with_2() {
     let missing = folder("missing", &[]).join("not-there");
     let empty = folder("empty", &[]);
-    let app = folder("app", &[("shopify.app.staging.toml", "")]);
-    let config = (".theme-check.yml", "root: ./extensions\n");
-    let app_file = ("shopify.app.toml", "");
-    let app_with_root = folder("app-with-root", &[config, app_file]);
 
     for (place, message) in [
         (missing, "There's no folder at"),
@@ -87,14 +83,22 @@ fn a_folder_that_is_no_theme_ends_with_2() {
             empty,
             "a theme has the folders config, layout and templates",
         ),
-        (app, "apps aren't supported yet"),
-        (app_with_root, "apps aren't supported yet"),
     ] {
         let run = gate_check("no-theme", &place, &[]);
         assert!(run.stderr.contains(message), "{}", run.stderr);
         assert_eq!(run.stdout, "");
         assert_eq!(run.code, Some(2));
     }
+}
+
+#[test]
+fn an_app_is_never_taken_for_a_clean_one() {
+    let app = folder("app", &[("shopify.app.staging.toml", "")]);
+    let run = gate_check("app", &app, &[]);
+
+    let message = "shopify.app.staging.toml: gate doesn't know which folders to search";
+    assert!(run.stderr.contains(message), "{}", run.stderr);
+    assert_eq!(run.code, Some(2));
 }
 
 #[test]

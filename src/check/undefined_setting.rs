@@ -74,6 +74,7 @@ mod tests {
     use crate::check::own_check::Verdict;
     use crate::core::model::setting_reads::ReadSetting;
     use crate::core::model::settings::Scope;
+    use crate::core::model::theme::extension_of;
     use crate::core::model::theme::theme_of;
 
     const THEME_SETTINGS: (&str, &str) = (
@@ -114,6 +115,23 @@ mod tests {
             Verdict::Mistake { .. } => MISTAKE.to_string(),
             Verdict::Unchecked(reason) => reason.to_string(),
         }
+    }
+
+    #[test]
+    fn an_extension_knows_only_the_settings_of_its_own_blocks() {
+        let code = "{{ block.settings.own }}{{ block.settings.missing }}\
+                    {{ settings.palette }}{{ settings.checkout_x }}{{ section.settings.x }}";
+        let block = format!("{code}{OWN_SCHEMA}");
+        let looked = run(&extension_of(&[
+            ("blocks/a.liquid", &block),
+            ("snippets/b.liquid", code),
+        ]));
+        let verdicts: Vec<String> = looked.into_iter().map(|l| text_of(l.verdict)).collect();
+
+        let theme = "the settings are those of the theme the app is added to";
+        let in_block = [FINE, MISTAKE, theme, theme, OTHER_FILE];
+        let in_snippet = [OTHER_FILE, OTHER_FILE, theme, theme, OTHER_FILE];
+        assert_eq!(verdicts, [in_block, in_snippet].concat());
     }
 
     /// The same for one file in a theme that has only the theme settings.

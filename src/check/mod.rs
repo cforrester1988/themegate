@@ -1,6 +1,8 @@
-//! `gate check`: finds mistakes in a theme, with Shopify's rules and our own checks.
+//! `gate check`: finds mistakes in a theme or an app's theme extensions, with Shopify's
+//! rules and our own checks.
 //! `gate baseline` accepts what it finds.
 
+mod extensions;
 mod own_check;
 mod property_reads;
 mod runner;
@@ -13,9 +15,13 @@ mod write_baseline;
 
 use std::path::Path;
 
+use crate::check::extensions::check_app;
+use crate::check::extensions::check_extension;
 use crate::core::baseline::Baseline;
 use crate::core::message::print_message;
 use crate::core::project;
+use crate::core::project::FolderKind;
+use crate::core::project::Project;
 use crate::core::report::Coverage;
 use crate::core::report::Format;
 use crate::core::report::Place;
@@ -38,10 +44,11 @@ pub fn run(
     fail_level: Severity,
     format: Format,
 ) -> Result<(String, u8), Problem> {
-    let folder = project::find_folder(path)?;
-    let mut report = check_theme(&folder)?;
-    if use_baseline {
-        match Baseline::read(&folder) {
+    let project = project::find_project(path)?;
+    let mut report = check_project(&project)?;
+    // An app has one baseline for all its extensions, so there's none for a single one.
+    if use_baseline && !matches!(project, Project::Extension(_)) {
+        match Baseline::read(project.folder()) {
             Ok(Some(baseline)) => apply_baseline(&baseline, &mut report),
             Ok(None) => {}
             Err(error) => {
@@ -67,14 +74,43 @@ fn print_messages(report: &Report) {
     }
 }
 
-/// Everything that's found, whatever the baseline accepts. `folder` is an absolute path.
-fn check_theme(folder: &Path) -> Result<Report, Problem> {
+/// Everything that's found, whatever the baseline accepts.
+fn check_project(project: &Project) -> Result<Report, Problem> {
+    match project {
+        Project::Theme(folder) => {
+            if project::holds_app(folder) {
+                print_message(
+                    "Warning: there's an app in this folder too, and its extensions weren't \
+                     checked. To check one, give its own folder.",
+                );
+            }
+            check_folder(folder, FolderKind::Theme)
+        }
+        Project::Extension(folder) => check_extension(folder),
+        Project::App(folder) => {
+            if project::has_config(folder) {
+                print_message(
+                    "Warning: the .theme-check.yml in the app's folder isn't used. Each extension \
+                     follows the one in its own folder.",
+                );
+            }
+            check_app(folder)
+        }
+    }
+}
+
+/// `folder` is the absolute path of a theme or of one theme app extension.
+fn check_folder(folder: &Path, kind: FolderKind) -> Result<Report, Problem> {
     let checked = shopify::run_checks(folder)?;
     // Only now is it known which folder the config's `root` means.
-    project::expect_theme(folder, &checked.theme_root)?;
+    match kind {
+        FolderKind::Theme => project::expect_theme(&checked.theme_root)?,
+        FolderKind::Extension => project::expect_extension(folder, &checked.theme_root)?,
+    }
     let reported_files = &checked.files_with_reported_syntax_error;
     let object_list = checked.object_list.as_deref();
     let own = runner::run(
+        kind,
         &checked.theme_root,
         &checked.config,
         reported_files,

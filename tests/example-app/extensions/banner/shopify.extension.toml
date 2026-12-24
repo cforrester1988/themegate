@@ -1,0 +1,4 @@
+[[extensions]]
+name = "Banner"
+handle = "banner"
+type = "theme"

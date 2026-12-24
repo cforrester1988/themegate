@@ -1,4 +1,5 @@
-//! What our checks know about a theme, put together from all of its files.
+//! What our checks know about a theme or an app's extension, put together from all of
+//! its files.
 
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -73,8 +74,26 @@ pub fn read_theme(
     reported_files: &HashSet<String>,
     sources: Option<TypeSources>,
 ) -> Result<ThemeModel, Problem> {
+    let theme_settings = Some(read_settings_schema(theme_root));
+    read_model(theme_root, theme_settings, reported_files, sources)
+}
+
+/// The same for a theme app extension.
+pub fn read_extension(
+    root: &Path,
+    reported_files: &HashSet<String>,
+    sources: Option<TypeSources>,
+) -> Result<ThemeModel, Problem> {
+    read_model(root, None, reported_files, sources)
+}
+
+fn read_model(
+    theme_root: &Path,
+    theme_settings: Option<Result<Vec<Setting>, String>>,
+    reported_files: &HashSet<String>,
+    sources: Option<TypeSources>,
+) -> Result<ThemeModel, Problem> {
     let files = read_liquid_files(theme_root)?;
-    let theme_settings = read_settings_schema(theme_root);
     let has_types = sources.is_some();
     let mut model = build_model(files, theme_settings, reported_files, sources);
     if has_types {
@@ -100,15 +119,15 @@ pub fn read_liquid_files(theme_root: &Path) -> Result<Vec<LiquidFile>, Problem> 
     Ok(files)
 }
 
-/// `theme_settings` holds the reason when they can't be read.
+/// `theme_settings` holds the reason when they can't be read, and nothing for an extension.
 fn build_model(
     files: Vec<LiquidFile>,
-    theme_settings: Result<Vec<Setting>, String>,
+    theme_settings: Option<Result<Vec<Setting>, String>>,
     reported_files: &HashSet<String>,
     sources: Option<TypeSources>,
 ) -> ThemeModel {
     let mut broken_schemas = Vec::new();
-    if let Err(reason) = &theme_settings {
+    if let Some(Err(reason)) = &theme_settings {
         broken_schemas.push(BrokenSchema {
             path: SETTINGS_SCHEMA.to_string(),
             reason: reason.clone(),
@@ -116,7 +135,10 @@ fn build_model(
         });
     }
 
-    let settings = Settings::new(theme_settings.ok(), &files);
+    let settings = match theme_settings {
+        Some(theme_settings) => Settings::new(theme_settings.ok(), &files),
+        None => Settings::of_extension(&files),
+    };
     let mut setting_reads = Vec::new();
     let mut types = sources.map(ThemeTypes::new);
     let mut unread_code = Vec::new();
@@ -177,7 +199,18 @@ fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
 #[cfg(test)]
 pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
     let (files, theme_settings) = files_of(texts);
-    build_model(files, theme_settings, &HashSet::new(), None)
+    build_model(files, Some(theme_settings), &HashSet::new(), None)
+}
+
+/// The same for a theme app extension, with the types of all names.
+#[cfg(test)]
+pub fn extension_of(texts: &[(&str, &str)]) -> ThemeModel {
+    let (files, _) = files_of(texts);
+    let sources = TypeSources {
+        objects: reference_objects(),
+        definitions: Definitions::default(),
+    };
+    build_model(files, None, &HashSet::new(), Some(sources))
 }
 
 /// The same with the types of all names.
@@ -194,7 +227,7 @@ pub fn theme_with_definitions(texts: &[(&str, &str)], definitions: Definitions) 
         objects: reference_objects(),
         definitions,
     };
-    let mut model = build_model(files, theme_settings, &HashSet::new(), Some(sources));
+    let mut model = build_model(files, Some(theme_settings), &HashSet::new(), Some(sources));
     for (path, text) in texts {
         if path.ends_with(".json") && *path != SETTINGS_SCHEMA {
             add_json_reads(&mut model, &SourceText::new(path, text.to_string()));

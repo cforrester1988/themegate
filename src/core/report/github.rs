@@ -4,8 +4,10 @@
 
 use std::path::Path;
 
+use crate::core::project::extension_folders::absolute;
 use crate::core::report::AMBIGUOUS;
 use crate::core::report::Finding;
+use crate::core::report::NO_EXTENSION;
 use crate::core::report::Report;
 use crate::core::report::Severity;
 use crate::core::report::problem::Problem;
@@ -14,6 +16,9 @@ pub fn format(report: &Report) -> String {
     let mut text = String::new();
     for problem in &report.problems {
         text.push_str(&format_problem(problem));
+    }
+    if report.has_nothing_to_check() {
+        text.push_str(&format!("::notice title=gate::{NO_EXTENSION}\n"));
     }
     for finding in &report.findings {
         text.push_str(&format_finding(finding, &report.theme_root));
@@ -34,7 +39,7 @@ fn format_finding(finding: &Finding, theme_root: &Path) -> String {
     };
     // The theme can be anywhere in the repository. GitHub turns a full path into
     // one that starts at the repository, so it finds the file.
-    let file = theme_root.join(&finding.place.path);
+    let file = absolute(theme_root, &finding.place.path);
     let file = escape_property(&file.to_string_lossy());
     let title = escape_property(&finding.check);
     let place = format_place(finding);

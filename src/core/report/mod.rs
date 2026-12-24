@@ -4,6 +4,7 @@ pub mod code;
 pub mod fingerprint;
 mod github;
 mod json;
+mod merge;
 pub mod problem;
 mod text;
 
@@ -88,6 +89,17 @@ pub struct Coverage {
     pub unread_code: Vec<Place>,
 }
 
+/// One theme app extension of an app.
+pub struct CheckedExtension {
+    /// From the app's folder, or `.` when only this extension is checked.
+    pub path: String,
+    /// How many of its files Shopify's rules checked.
+    pub files: usize,
+}
+
+/// Printed when an app has none.
+const NO_EXTENSION: &str = "Nothing to check: this app has no theme app extension.";
+
 /// Printed with every finding that is ambiguous.
 const AMBIGUOUS: &str = "The baseline accepts some findings like this one, but there are more \
                          now. gate can't tell which are new, so it shows all of them.";
@@ -97,6 +109,8 @@ pub struct Report {
     /// Where the theme's files are. The paths in the findings start there.
     pub theme_root: PathBuf,
     pub findings: Vec<Finding>,
+    /// The theme app extensions that were checked, or nothing for a theme.
+    pub extensions: Option<Vec<CheckedExtension>>,
     /// The files that Shopify's rules checked.
     pub files: Vec<String>,
     pub coverage: Vec<Coverage>,
@@ -123,6 +137,11 @@ impl Report {
             let key_b = (&at_b.path, at_b.start, &b.check, at_b.end, &b.message);
             key_a.cmp(&key_b)
         });
+    }
+
+    /// Whether it's an app without a theme app extension. An unfinished run may have missed one.
+    fn has_nothing_to_check(&self) -> bool {
+        self.is_finished() && self.extensions.as_ref().is_some_and(Vec::is_empty)
     }
 
     pub fn is_finished(&self) -> bool {

@@ -76,6 +76,14 @@ impl Settings {
         }
     }
 
+    /// An extension has no theme settings of its own: it sees those of any theme it's added to.
+    pub fn of_extension(files: &[LiquidFile]) -> Settings {
+        let mut settings = Settings::new(None, files);
+        let theme = Defined::Unknown(Undecided::InstalledTheme);
+        settings.scopes.insert(Scope::Theme, theme);
+        settings
+    }
+
     /// Nothing when the theme has no such section or block.
     pub fn defined_in(&self, scope: &Scope) -> Option<&Defined> {
         self.scopes.get(scope)
