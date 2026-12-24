@@ -7,7 +7,7 @@ use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::follow::find_property_reads;
 use crate::core::objects::list::ObjectList;
 use crate::core::report::Place;
-use crate::core::shopify::schema::MetaobjectType;
+use crate::core::shopify::schema::NamedMetaobject;
 
 /// What types are worked out from, besides the theme.
 pub struct TypeSources {
@@ -24,7 +24,7 @@ pub struct ThemeTypes {
     pub reads_in_json: Vec<PlacedRead>,
     pub unread_json: Vec<UnreadJson>,
     /// The types of metaobject that schemas and the names of templates have in them.
-    pub named_metaobjects: Vec<MetaobjectType>,
+    pub named_metaobjects: Vec<NamedMetaobject>,
 }
 
 /// A JSON file that can't be opened, or that has broken JSON.

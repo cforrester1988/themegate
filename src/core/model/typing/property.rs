@@ -10,9 +10,10 @@ use crate::core::model::settings::Scope;
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::metafields::metafield;
 use crate::core::model::typing::metafields::property_of_metafield;
+use crate::core::model::typing::metaobjects::entry_of_type;
+use crate::core::model::typing::metaobjects::property_of_entries;
 use crate::core::model::typing::metaobjects::property_of_metaobject;
 use crate::core::model::typing::metaobjects::property_of_references;
-use crate::core::model::typing::metaobjects::property_of_type;
 use crate::core::model::typing::metaobjects::property_of_unclear;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
@@ -34,7 +35,9 @@ pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Prope
             property_of_list(item, is_by_handle, name)
         }
         Type::References(item) => property_of_references(item, name),
-        Type::EntriesOf(metaobject) => property_of_type(metaobject, name),
+        Type::Metaobjects => Property::Exists(Type::EntriesOf(Box::new(entry_of_type(name)))),
+        Type::ClosestMetaobjects => Property::Exists(entry_of_type(name)),
+        Type::EntriesOf(entry) => property_of_entries(entry, name),
         _ => match name {
             Some(name) => named_property(owner, name, context),
             None => Property::Unknown(Reason::ComputedName),
@@ -92,8 +95,6 @@ fn named_property(owner: &Type, name: &str, context: &Context) -> Property {
         }),
         Type::MetafieldNamespace { kind, namespace } => metafield(kind, namespace, name, context),
         Type::Metafield(value) => property_of_metafield(value, name, context),
-        Type::Metaobjects => Property::Exists(Type::EntriesOf(name.to_string())),
-        Type::ClosestMetaobjects => Property::Exists(Type::Metaobject(name.to_string())),
         Type::Metaobject(metaobject) => property_of_metaobject(metaobject, name, context),
         Type::UnclearMetaobject(reason) => property_of_unclear(*reason, name, context),
         Type::Settings(settings_of) => property_of_settings(*settings_of, name, context),
@@ -154,7 +155,7 @@ pub fn property_of_settings(settings_of: SettingsOf, id: &str, context: &Context
 fn value_of_setting(setting: &Setting) -> Type {
     let metaobject = match &setting.metaobject_type {
         Some(metaobject) => Type::Metaobject(metaobject.name.clone()),
-        None => Type::UnclearMetaobject(Reason::MetaobjectType),
+        None => Type::UnclearMetaobject(Reason::UnknownMetaobjectType),
     };
     match setting.type_name.as_str() {
         "metaobject" => return metaobject,

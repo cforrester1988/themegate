@@ -6,7 +6,7 @@ use crate::core::model::calls::renders_static_blocks;
 use crate::core::model::setting_reads::Undecided;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::liquid_file::LiquidFile;
-use crate::core::shopify::schema::MetaobjectType;
+use crate::core::shopify::schema::NamedMetaobject;
 use crate::core::shopify::schema::Schema;
 use crate::core::shopify::schema::SchemaBlocks;
 use crate::core::shopify::schema::Setting;
@@ -83,7 +83,7 @@ impl Settings {
     }
 
     /// The type of metaobject that each setting picks from, for the settings that do.
-    pub fn metaobject_types(&self) -> Vec<MetaobjectType> {
+    pub fn named_metaobjects(&self) -> Vec<NamedMetaobject> {
         let mut types = Vec::new();
         for defined in self.scopes.values() {
             for setting in defined.settings() {

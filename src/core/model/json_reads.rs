@@ -23,8 +23,12 @@ pub struct JsonFile {
 
 pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settings) {
     let source = &json.source;
-    let connected = find_connected_settings(source, &["metafields", "metaobject"]);
-    let (true, Some(connected)) = (json.can_be_opened, connected) else {
+    let connected = if json.can_be_opened {
+        find_connected_settings(source, &["metafields", "metaobject"])
+    } else {
+        None
+    };
+    let Some(connected) = connected else {
         // Nobody knows what its settings hold.
         let may_read = |word| !json.can_be_opened || source.text.contains(word);
         types.unread_json.push(UnreadJson {

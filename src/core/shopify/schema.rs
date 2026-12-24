@@ -19,15 +19,15 @@ pub struct Setting {
     /// The type of the section's own block that has this setting.
     pub block_type: Option<String>,
     /// Only for a setting that picks metaobjects.
-    pub metaobject_type: Option<MetaobjectType>,
+    pub metaobject_type: Option<NamedMetaobject>,
     pub path: String,
     /// Where the ID is written.
     pub position: Position,
 }
 
-/// The type of metaobject that a file names.
+/// A type of metaobject that a file names, and where.
 #[derive(Clone, Debug, PartialEq)]
-pub struct MetaobjectType {
+pub struct NamedMetaobject {
     pub name: String,
     pub place: Place,
 }
@@ -191,12 +191,13 @@ impl JsonText<'_> {
                 continue;
             };
             let type_name = text_of(item, "type").unwrap_or_default();
-            let picks_metaobjects = matches!(type_name.as_str(), "metaobject" | "metaobject_list");
+            let metaobject_type = match type_name.as_str() {
+                "metaobject" | "metaobject_list" => self.metaobject_type_of(item),
+                _ => None,
+            };
             settings.push(Setting {
                 id,
-                metaobject_type: picks_metaobjects
-                    .then(|| self.metaobject_type_of(item))
-                    .flatten(),
+                metaobject_type,
                 type_name,
                 block_type: block_type.clone(),
                 path: self.source.path.clone(),
@@ -206,12 +207,12 @@ impl JsonText<'_> {
         Ok(settings)
     }
 
-    fn metaobject_type_of(&self, setting: &ObjectNode) -> Option<MetaobjectType> {
+    fn metaobject_type_of(&self, setting: &ObjectNode) -> Option<NamedMetaobject> {
         let name = text_of(setting, "metaobject_type").filter(|name| !name.is_empty())?;
         let span = value_of(setting, "metaobject_type")?.span();
         // Without the quotes.
         let (start, end) = (self.start + span.start + 1, self.start + span.end - 1);
-        Some(MetaobjectType {
+        Some(NamedMetaobject {
             name,
             place: self.source.place(start, end),
         })

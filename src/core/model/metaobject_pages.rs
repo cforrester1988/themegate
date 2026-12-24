@@ -27,9 +27,8 @@ enum User {
 pub struct MetaobjectPages {
     /// By the section's name.
     users: BTreeMap<String, BTreeSet<User>>,
-    has_metaobject_template: bool,
-    /// Whether a template can't be read, so any section can be on it.
-    has_unread_template: bool,
+    /// Why the type isn't known in any section, if that's so.
+    unknown_in_all: Option<Reason>,
 }
 
 impl MetaobjectPages {
@@ -40,13 +39,18 @@ impl MetaobjectPages {
         let mut paths = liquid_paths.chain(json_paths);
         if !paths.any(|path| type_of_template(path).is_some()) {
             // Reading all the JSON takes time, and there's nothing to find.
+            pages.unknown_in_all = Some(Reason::SectionOnOtherPages);
             return pages;
         }
-        pages.has_metaobject_template = true;
         for file in files {
             for call in &file.calls {
-                if let (FileKind::Section, Some(section)) = (call.kind, &call.name) {
-                    pages.add(section, &file.source.path);
+                if call.kind != FileKind::Section {
+                    continue;
+                }
+                match &call.name {
+                    Some(section) => pages.add(section, &file.source.path),
+                    // Code that Shopify's parser left as text can use any section.
+                    None => pages.unknown_in_all = Some(Reason::SectionInUnreadCode),
                 }
             }
         }
@@ -57,7 +61,7 @@ impl MetaobjectPages {
                         pages.add(&section, &json.source.path);
                     }
                 }
-                None => pages.has_unread_template = true,
+                None => pages.unknown_in_all = Some(Reason::SectionInUnreadCode),
             }
         }
         pages
@@ -93,11 +97,8 @@ impl MetaobjectPages {
             }
             Schema::Read { .. } | Schema::Missing => {}
         }
-        if !self.has_metaobject_template {
-            return Err(Reason::SectionOnOtherPages);
-        }
-        if self.has_unread_template {
-            return Err(Reason::UnreadTemplate);
+        if let Some(reason) = self.unknown_in_all {
+            return Err(reason);
         }
         let users = self.users.get(&section.name).ok_or(Reason::UnusedSection)?;
         let mut users = users.iter();

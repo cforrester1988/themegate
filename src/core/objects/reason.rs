@@ -47,7 +47,7 @@ pub enum Reason {
     MetafieldType,
     /// Nothing says which type of metaobject it is: a metafield's definition without a target,
     /// or a `{% doc %}` that only says `metaobject`.
-    MetaobjectType,
+    UnknownMetaobjectType,
     /// No definitions file covers this type of metaobject.
     MetaobjectNotRead,
     /// The same for a type of Shopify's own. Its definition isn't always among a store's.
@@ -65,8 +65,9 @@ pub enum Reason {
     SectionOnOtherPages,
     /// `metaobject` in a section that no file uses.
     UnusedSection,
-    /// `metaobject` in a section that may be on a template with broken JSON.
-    UnreadTemplate,
+    /// `metaobject` in a section that may be on a template with broken JSON, or used by code
+    /// that Shopify's parser left as text.
+    SectionInUnreadCode,
     /// `product.titel.size`: there is no `titel` to read from.
     AfterMissingProperty,
     /// A loop over something that isn't a list.
@@ -104,7 +105,7 @@ impl Reason {
                 "`size`, `first` and `last` also work without a metafield of that name"
             }
             Reason::MetafieldType => "Shopify doesn't say what this type of metafield holds",
-            Reason::MetaobjectType => "nothing says which type of metaobject it is",
+            Reason::UnknownMetaobjectType => "nothing says which type of metaobject it is",
             Reason::MetaobjectNotRead => "no definitions file covers this type of metaobject",
             Reason::StandardMetaobject => {
                 "Shopify can leave out definitions of its own, and no file has this one"
@@ -121,7 +122,7 @@ impl Reason {
                 "the section isn't only on templates of one type of metaobject"
             }
             Reason::UnusedSection => "no template uses the section",
-            Reason::UnreadTemplate => "a template that can't be read may use the section",
+            Reason::SectionInUnreadCode => "code that can't be read may use the section",
             Reason::AfterMissingProperty => "the property before it doesn't exist",
             Reason::NotAList => "it comes from a loop over something that isn't a list",
             Reason::SettingType => "Shopify doesn't say what this type of setting holds",

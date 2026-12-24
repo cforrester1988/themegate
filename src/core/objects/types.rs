@@ -26,8 +26,8 @@ pub enum Type {
     Metaobjects,
     /// `closest.metaobject`, which has one entry for each type.
     ClosestMetaobjects,
-    /// `metaobjects.author`: all entries of that type.
-    EntriesOf(String),
+    /// `metaobjects.author`: all entries of a type, with what each of them is.
+    EntriesOf(Box<Type>),
     /// One entry of the type with this name. The type may not be defined.
     Metaobject(String),
     /// An entry whose type isn't known, for this reason.
@@ -68,7 +68,7 @@ impl Type {
             "boolean" => Type::Boolean,
             "" | "untyped" => Type::Unknown(Reason::NoTypeInList),
             "metaobjects" => Type::Metaobjects,
-            "metaobject" => Type::UnclearMetaobject(Reason::MetaobjectType),
+            "metaobject" => Type::UnclearMetaobject(Reason::UnknownMetaobjectType),
             _ => Type::object(name),
         }
     }
@@ -131,8 +131,9 @@ impl Type {
             Type::Metafields(_)
             | Type::MetafieldNamespace { .. }
             | Type::Metaobjects
-            | Type::ClosestMetaobjects
-            | Type::EntriesOf(_) => Type::Unknown(Reason::StoreDefinition),
+            | Type::ClosestMetaobjects => Type::Unknown(Reason::StoreDefinition),
+            // Shopify only documents a loop over `metaobjects.author.values`.
+            Type::EntriesOf(_) => Type::UnclearMetaobject(Reason::Undocumented),
             Type::Object(_)
             | Type::Settings(_)
             | Type::Metafield(_)

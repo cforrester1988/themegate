@@ -60,39 +60,48 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
 /// Nothing when the read names neither a type nor a field. Of
 /// `metaobjects.author.jane.name.value` only `author` and `name` do.
 fn verdict_on(read: &PropertyRead, types: &ThemeTypes) -> Option<Verdict> {
+    let owners = possible_types(&read.owner);
+    let names_a_type = owners
+        .iter()
+        .any(|owner| matches!(owner, Type::Metaobjects | Type::ClosestMetaobjects));
+    if names_a_type {
+        return Some(match &read.key.name {
+            Some(name) => verdict_on_type(name, types),
+            None => Verdict::Unchecked(Reason::ComputedName.text()),
+        });
+    }
+    let names_a_field = owners
+        .iter()
+        .any(|owner| matches!(owner, Type::Metaobject(_) | Type::UnclearMetaobject(_)));
+    if names_a_field {
+        return Some(verdict_on_field(read, &owners, types));
+    }
+    // What's left is a handle, which isn't for a definition to say, or something like
+    // `metaobjects.author.size`, which nobody can tell.
+    let is_from_entries = owners
+        .iter()
+        .any(|owner| matches!(owner, Type::EntriesOf(_)));
+    match read.property {
+        Property::Unknown(reason) if is_from_entries => Some(Verdict::Unchecked(reason.text())),
+        _ => None,
+    }
+}
+
+fn verdict_on_field(read: &PropertyRead, owners: &[Type], types: &ThemeTypes) -> Verdict {
     let mut metaobjects = Vec::new();
-    let mut is_entry = false;
-    for owner in possible_types(&read.owner) {
-        match owner {
-            Type::Metaobjects | Type::ClosestMetaobjects => {
-                return Some(match &read.key.name {
-                    Some(name) => verdict_on_type(name, types),
-                    None => Verdict::Unchecked(Reason::ComputedName.text()),
-                });
-            }
-            Type::Metaobject(metaobject) => {
-                is_entry = true;
-                metaobjects.push(metaobject);
-            }
-            Type::UnclearMetaobject(_) => is_entry = true,
-            // Whether there's an entry with this handle isn't for a definition to say.
-            Type::EntriesOf(_) if matches!(read.property, Property::Unknown(_)) => {
-                is_entry = true;
-            }
-            _ => {}
+    for owner in owners {
+        if let Type::Metaobject(metaobject) = owner {
+            metaobjects.push(metaobject.clone());
         }
     }
-    if !is_entry {
-        return None;
-    }
-    Some(match (&read.property, &read.key.name) {
+    match (&read.property, &read.key.name) {
         (Property::Unknown(Reason::NoMetaobjectField), Some(field)) => Verdict::Mistake {
             message: message_on_field(field, &metaobjects, types),
             hint: Some(hint_on_field(field, &metaobjects, types)),
         },
         (Property::Unknown(reason), _) => Verdict::Unchecked(reason.text()),
         (Property::Exists(_) | Property::Missing, _) => Verdict::Fine,
-    })
+    }
 }
 
 fn verdict_on_type(metaobject: &str, types: &ThemeTypes) -> Verdict {
@@ -360,20 +369,29 @@ mod tests {
 
     #[test]
     fn what_cannot_be_decided_is_counted_with_a_reason() {
+        let computed = "the property's name is only known when the page is built";
+        let undocumented = "Shopify doesn't document whether the property exists";
         let hidden = "an app can hide its definitions, and no file covers them";
         let standard = "Shopify can leave out definitions of its own, and no file has this one";
         for (code, expected) in [
             (
                 "{{ metaobjects[type][handle].name }}",
-                vec!["the property's name is only known when the page is built"],
+                vec![computed, computed],
             ),
             (
-                "{{ metaobjects.author.jane[key] }}",
-                vec![
-                    "fine",
-                    "the property's name is only known when the page is built",
-                ],
+                "{% for a in metaobjects[type].values %}{{ a.name }}{% endfor %}",
+                vec![computed, computed],
             ),
+            (
+                "{{ closest.metaobject[type].name }}",
+                vec![computed, computed],
+            ),
+            // Shopify only documents the loop over its `values`.
+            (
+                "{% for a in metaobjects.author %}{{ a.biograpy }}{% endfor %}",
+                vec!["fine", undocumented],
+            ),
+            ("{{ metaobjects.author.jane[key] }}", vec!["fine", computed]),
             (
                 "{{ metaobjects.app--1--shoe.a.name }}",
                 vec![hidden, hidden],
@@ -390,13 +408,7 @@ mod tests {
                 "{{ metaobjects.product_review.a.name }}",
                 vec![standard, standard],
             ),
-            (
-                "{{ metaobjects.author.size }}",
-                vec![
-                    "fine",
-                    "Shopify doesn't document whether the property exists",
-                ],
-            ),
+            ("{{ metaobjects.author.size }}", vec!["fine", undocumented]),
         ] {
             assert_eq!(verdicts_in(code), expected, "{code}");
         }
@@ -537,7 +549,7 @@ mod tests {
     fn a_section_has_the_type_of_the_only_templates_it_is_on() {
         let uses_a = r#"/* Written by Shopify */ { "sections": { "m": { "type": "a" } } }"#;
         let author = ("templates/metaobject/author.json", uses_a);
-        let publisher = ("templates/metaobject/publisher.json", uses_a);
+        let publisher = ("templates/metaobject/publisher.liquid", "{% section 'a' %}");
         // Its `m` is the one of the template it belongs to.
         let one_market = (
             "templates/metaobject/author.context.ca.json",
@@ -559,7 +571,7 @@ mod tests {
 
         let elsewhere = "the section isn't only on templates of one type of metaobject";
         let presets = r#"{ "presets": [{ "name": "A" }] }"#;
-        let unread = "a template that can't be read may use the section";
+        let unread = "code that can't be read may use the section";
         for (schema, files, reason) in [
             ("{}", vec![author, publisher], elsewhere),
             (
@@ -600,6 +612,18 @@ mod tests {
             (
                 "{}",
                 vec![author, ("templates/page.json", r#"{ "sections": "#)],
+                unread,
+            ),
+            // Shopify's parser gives up on this template, so its tags aren't known.
+            (
+                "{}",
+                vec![author, (publisher.0, "{% section 'a' %}{% endif %}")],
+                unread,
+            ),
+            // And here on one tag.
+            (
+                "{}",
+                vec![author, (publisher.0, "{% section 'a', %}")],
                 unread,
             ),
             ("{ \"settings\"", vec![author], "the schema can't be read"),

@@ -29,7 +29,7 @@ use crate::core::report::Place;
 use crate::core::report::problem::Problem;
 use crate::core::shopify::liquid_file::LiquidFile;
 use crate::core::shopify::liquid_file::read_liquid_file;
-use crate::core::shopify::schema::MetaobjectType;
+use crate::core::shopify::schema::NamedMetaobject;
 use crate::core::shopify::schema::Schema;
 use crate::core::shopify::schema::Setting;
 use crate::core::shopify::schema::read_theme_settings;
@@ -167,7 +167,7 @@ fn build_model(
         for json in json_files {
             add_json_reads(types, json, &settings);
         }
-        types.named_metaobjects = settings.metaobject_types();
+        types.named_metaobjects = settings.named_metaobjects();
         let templates = files.iter().map(|file| &file.source);
         let templates = templates.chain(json_files.iter().map(|json| &json.source));
         types
@@ -188,8 +188,8 @@ fn build_model(
 }
 
 /// The type in the name of a metaobject template. The file as a whole is about it.
-fn metaobject_of_template(template: &SourceText) -> Option<MetaobjectType> {
-    Some(MetaobjectType {
+fn metaobject_of_template(template: &SourceText) -> Option<NamedMetaobject> {
+    Some(NamedMetaobject {
         name: type_of_template(&template.path)?,
         place: template.place(0, 0),
     })

@@ -768,10 +768,7 @@ fn a_json_template_that_cannot_be_opened_leaves_the_type_of_sections_open() {
     );
     let json: Value = serde_json::from_str(&json.stdout).unwrap();
     let reasons = &json["unchecked"]["UndefinedMetaobject"]["reasons"];
-    assert_eq!(
-        reasons["a template that can't be read may use the section"],
-        2
-    );
+    assert_eq!(reasons["code that can't be read may use the section"], 2);
     // `ignore` leaves the file itself out of the count.
     assert!(reasons["the JSON can't be read"].is_null(), "{reasons}");
     assert_eq!(json["finished"], true, "{json}");

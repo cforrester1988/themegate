@@ -76,7 +76,7 @@ fn type_of_target(definition: &Definition) -> Type {
     let targets = definition.metaobjects.iter().flatten();
     let types: Vec<Type> = targets.cloned().map(Type::Metaobject).collect();
     if types.is_empty() {
-        return Type::UnclearMetaobject(Reason::MetaobjectType);
+        return Type::UnclearMetaobject(Reason::UnknownMetaobjectType);
     }
     Type::one_of(types)
 }
@@ -129,7 +129,7 @@ mod tests {
         let measurement = Type::object("measurement");
         let not_known = Type::Unknown(Reason::MetafieldType);
         // These definitions have no targets.
-        let no_target = Type::UnclearMetaobject(Reason::MetaobjectType);
+        let no_target = Type::UnclearMetaobject(Reason::UnknownMetaobjectType);
         for (type_name, expected) in [
             ("single_line_text_field", Type::Text),
             ("multi_line_text_field", Type::Text),

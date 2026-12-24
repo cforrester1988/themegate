@@ -42,6 +42,7 @@ UndefinedMetaobject:
 - `metaobject` has the template's type in the template, and in a section without presets that is only on templates of that one type. A section with presets can be added anywhere, so there it could be any type, and nothing is reported.
 - Settings that the theme editor connected to a metaobject, in JSON templates and section groups, are checked too.
 - `system` is always fine. `{{ author.handle }}` is reported unless the type has such a field, because Shopify has the handle under `author.system.handle`.
+- When two definitions files give a field different types, that field isn't checked and the run ends with code 2.
 - What it can't decide isn't reported, and the end of the output counts it with the reason: a type that no file covers, one that belongs to an app (`app--` or `$app`) or to Shopify (`shopify--` or `product_review`) and isn't in a file, `metaobjects[type]`, and a reference whose definition doesn't say what it points to.
 - It doesn't see, or count, what a snippet reads from an entry that it gets as a parameter (unless the `{% doc %}` calls it a `{metaobject}`, and then it's counted), nor what comes after a filter such as `sort`. Whether there is an entry with a certain handle isn't checked either: that's content of the store.
 
@@ -62,7 +63,7 @@ UnknownObjectProperty:
 - They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
 - What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, and for `product[name]`.
 - The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 37% on those 100 themes, so no report doesn't mean no mistake.
-- With definitions files they also know what a metafield's `value` holds: `{{ product.metafields.custom.lead_time.value.width }}` is reported when it's a number. The same goes for the field of a metaobject. Lists of products, files and the like aren't followed.
+- With definitions files they also know what a metafield's `value` holds: `{{ product.metafields.custom.lead_time.value.width }}` is reported when it's a number. The same goes for the field of a metaobject: `{{ author.name.value.width }}` is reported by `UnknownProperty` when the name is a text. Lists of products, files and the like aren't followed.
 - Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, types and fields of metaobjects to `UndefinedMetaobject`, and names that don't exist to Shopify's `UndefinedObject`.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
 

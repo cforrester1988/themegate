@@ -13,16 +13,25 @@ use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
 
-/// What `metaobjects.author.name` is. `name` is nothing when it isn't written out.
-pub fn property_of_type(metaobject: &str, name: Option<&str>) -> Property {
-    let entry = Type::Metaobject(metaobject.to_string());
+/// What `metaobjects.author` or `closest.metaobject.author` is about: an entry of that type.
+/// `name` is nothing when it isn't written out, as in `metaobjects[type]`.
+pub fn entry_of_type(name: Option<&str>) -> Type {
     match name {
-        Some("values") => Property::Exists(Type::list_of(entry)),
+        Some(name) => Type::Metaobject(name.to_string()),
+        None => Type::UnclearMetaobject(Reason::ComputedName),
+    }
+}
+
+/// What `metaobjects.author.jane` or `metaobjects.author.values` is, when `entry` is what each
+/// of the entries is. `name` is nothing when it isn't written out.
+pub fn property_of_entries(entry: &Type, name: Option<&str>) -> Property {
+    match name {
+        Some("values") => Property::Exists(Type::list_of(entry.clone())),
         Some("values_count") => Property::Exists(Type::Number),
         // Shopify doesn't say whether these are handles here.
         Some("size" | "first" | "last") => Property::Unknown(Reason::Undocumented),
         // Any other name is a handle.
-        _ => Property::Exists(entry),
+        _ => Property::Exists(entry.clone()),
     }
 }
 
