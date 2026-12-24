@@ -25,6 +25,7 @@ pub mod source_text;
 pub mod steps;
 pub mod type_names;
 mod unread_files;
+pub mod used_sections;
 
 use std::collections::HashMap;
 use std::collections::HashSet;

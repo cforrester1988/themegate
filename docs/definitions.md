@@ -54,15 +54,17 @@ Definitions:
     - example-app-definitions.json
 ```
 
-Several files are read as one. When two of them give a metafield different types, that one isn't checked, and the run ends with code 2 and names both files.
+Several files are read as one. When two of them give a metafield or a field of a metaobject different types, that one isn't checked, and the run ends with code 2 and names both files.
 
 Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
 
-The files are only read when a check needs them: `UndefinedMetafield`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
+The files are only read when a check needs them: `UndefinedMetafield`, `UndefinedMetaobject`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
 
 ## Definitions that apps own
 
 An app can keep its definitions from being read by other logins, and Shopify then answers as if they don't exist. In the store's admin, the overview of custom data can count them although the list behind it doesn't show them. So a missing metafield in a namespace that starts with `app--`, or a missing metaobject type that starts with it, is unknown and not a mistake. There are two exceptions: a namespace that a file lists under `read.namespaces`, and a field of a metaobject type that is in a file.
+
+Shopify's own types of metaobject, `product_review` and those that start with `shopify--`, are unknown in the same way when they aren't in a file. A store can use them without having their definitions.
 
 ## From an app
 

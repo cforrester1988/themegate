@@ -22,7 +22,20 @@ pub enum Type {
     },
     /// A defined metafield, with the type of its `value`.
     Metafield(Box<Type>),
+    /// `metaobjects`, which has every entry by its type and handle.
+    Metaobjects,
+    /// `closest.metaobject`, which has one entry for each type.
+    ClosestMetaobjects,
+    /// `metaobjects.author`: all entries of a type, with what each of them is.
+    EntriesOf(Box<Type>),
+    /// One entry of the type with this name. The type may not be defined.
+    Metaobject(String),
+    /// An entry whose type isn't known, for this reason.
+    UnclearMetaobject(Reason),
     List(Box<Type>),
+    /// What a metafield with several references holds. It isn't a plain list: it has a
+    /// `count` and no `size`.
+    References(Box<Type>),
     /// A list whose items can also be read by their handle, as in `collections['sale']`.
     ListByHandle(Box<Type>),
     /// It depends on what happens while the page is built.
@@ -54,6 +67,8 @@ impl Type {
             "number" => Type::Number,
             "boolean" => Type::Boolean,
             "" | "untyped" => Type::Unknown(Reason::NoTypeInList),
+            "metaobjects" => Type::Metaobjects,
+            "metaobject" => Type::UnclearMetaobject(Reason::UnknownMetaobjectType),
             _ => Type::object(name),
         }
     }
@@ -108,17 +123,22 @@ impl Type {
     /// What a loop over this gives, one at a time.
     pub fn item(&self) -> Type {
         match self {
-            Type::List(item) | Type::ListByHandle(item) => *item.clone(),
+            Type::List(item) | Type::ListByHandle(item) | Type::References(item) => *item.clone(),
             // Liquid takes a text for a list with one item, and a number for an empty one.
             Type::Text => Type::Text,
             Type::Number | Type::Boolean | Type::Nothing => Type::Nothing,
             Type::OneOf(types) => Type::one_of(types.iter().map(Type::item).collect()),
-            Type::Metafields(_) | Type::MetafieldNamespace { .. } => {
-                Type::Unknown(Reason::StoreDefinition)
-            }
-            Type::Object(_) | Type::Settings(_) | Type::Metafield(_) => {
-                Type::Unknown(Reason::NotAList)
-            }
+            Type::Metafields(_)
+            | Type::MetafieldNamespace { .. }
+            | Type::Metaobjects
+            | Type::ClosestMetaobjects => Type::Unknown(Reason::StoreDefinition),
+            // Shopify only documents a loop over `metaobjects.author.values`.
+            Type::EntriesOf(_) => Type::UnclearMetaobject(Reason::Undocumented),
+            Type::Object(_)
+            | Type::Settings(_)
+            | Type::Metafield(_)
+            | Type::Metaobject(_)
+            | Type::UnclearMetaobject(_) => Type::Unknown(Reason::NotAList),
             Type::Unknown(reason) => Type::Unknown(*reason),
         }
     }

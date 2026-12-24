@@ -11,6 +11,7 @@ mod first_type;
 pub mod follow;
 mod known_names;
 mod metafields;
+pub mod metaobjects;
 mod property;
 pub mod theme_types;
 

@@ -62,7 +62,7 @@ pub fn to_entries(values: Vec<Value>) -> Result<Vec<Entry>, String> {
 impl Entry {
     pub fn into_object(self) -> Object {
         let variable = if self.return_type.is_empty() {
-            Type::object(&self.name)
+            Type::from_name(&self.name)
         } else {
             match self.result() {
                 // Such as `collections`, which holds all collections of the store.
