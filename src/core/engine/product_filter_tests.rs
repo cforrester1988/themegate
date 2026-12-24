@@ -124,30 +124,14 @@ fn data_for_events() {
     )]);
 }
 
+fn span(class: &str, content: &str) -> String {
+    format!("<span class=\"metafield-{class}\">{content}</span>")
+}
+
 /// <https://shopify.dev/docs/api/liquid/filters/metafield_tag>
 /// The comment at `metafield_tag` says which of the page's examples can't match, and why.
 #[test]
-fn metafields() {
-    let span =
-        |class: &str, content: &str| format!("<span class=\"metafield-{class}\">{content}</span>");
-    let link = |class: &str, address: &str, text: &str| {
-        format!("<a href=\"{address}\" class=\"metafield-{class}\">{text}</a>")
-    };
-    let measurement = |class: &str, value: &str, unit: &str| {
-        let value = span(&format!("{class}_value"), &format!("{value} "));
-        span(
-            class,
-            &format!("{value}{}", span(&format!("{class}_unit"), unit)),
-        )
-    };
-    let list = |name: &str| {
-        let items = ["Ottawa", "Toronto"]
-            .map(|place| format!("<li class=\"metafield-single_line_text_field\">{place}</li>"));
-        format!(
-            "<{name} class=\"metafield-single_line_text_field-array\">{}</{name}>",
-            items.concat()
-        )
-    };
+fn metafields_with_texts_and_numbers() {
     assert_prints(&[
         (
             "{{ metafields.boolean | metafield_tag }}",
@@ -181,6 +165,15 @@ fn metafields() {
             "{{ metafields.rating | metafield_tag }}",
             span("rating", "4.5"),
         ),
+    ]);
+}
+
+#[test]
+fn metafields_with_links() {
+    let link = |class: &str, address: &str, text: &str| {
+        format!("<a href=\"{address}\" class=\"metafield-{class}\">{text}</a>")
+    };
+    assert_prints(&[
         (
             "{{ metafields.url | metafield_tag }}",
             link(
@@ -205,6 +198,27 @@ fn metafields() {
             "{{ metafields.variant | metafield_tag }}",
             link("variant_reference", "/products/mug?variant=8", "S / Blue"),
         ),
+    ]);
+}
+
+#[test]
+fn metafields_with_measurements_and_lists() {
+    let measurement = |class: &str, value: &str, unit: &str| {
+        let value = span(&format!("{class}_value"), &format!("{value} "));
+        span(
+            class,
+            &format!("{value}{}", span(&format!("{class}_unit"), unit)),
+        )
+    };
+    let list = |name: &str| {
+        let items = ["Ottawa", "Toronto"]
+            .map(|place| format!("<li class=\"metafield-single_line_text_field\">{place}</li>"));
+        format!(
+            "<{name} class=\"metafield-single_line_text_field-array\">{}</{name}>",
+            items.concat()
+        )
+    };
+    assert_prints(&[
         (
             "{{ metafields.dimension | metafield_tag }}",
             measurement("dimension", "3", "cm"),
@@ -223,6 +237,10 @@ fn metafields() {
             list("ol"),
         ),
     ]);
+}
+
+#[test]
+fn metafields_that_stay_unknown() {
     assert_unknown(&[
         ("{{ nil | metafield_tag }}", "metafield_tag with nothing"),
         ("{{ 'a' | metafield_tag }}", "metafield_tag with string"),
