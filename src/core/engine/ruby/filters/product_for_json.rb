@@ -50,13 +50,18 @@ class ProductForJson
     is_alone = @product["has_only_default_variant"]
     return is_alone if is_alone.is_a?(Unknown)
 
-    is_alone ? @product["variants"].first : unknown("a product with variants as JSON")
+    return unknown("a product with variants as JSON") unless is_alone
+
+    variants = @context.required(@product, "variants")
+    return variants if variants.is_a?(Unknown)
+
+    variants.first || unknown("a product without a variant as JSON")
   end
 
   def variant(only_variant)
     return unknown("a variant with a picture as JSON") if only_variant["featured_image"]
 
-    rule = only_variant["quantity_rule"]
+    rule = @context.required(only_variant, "quantity_rule")
     special = {
       "option1" => only_variant["title"], "option2" => nil, "option3" => nil,
       "featured_image" => nil,
@@ -69,15 +74,16 @@ class ProductForJson
   end
 
   def all(name, &block)
-    list = @product[name]
+    list = @context.required(@product, name)
     list.is_a?(Unknown) ? list : list.map(&block)
   end
 
   def address(image)
     return if image.nil?
 
-    found = Unknown.in([@cdn_address, image["src"]])
-    found || "#{@cdn_address}/#{image["src"]}?v=#{ImageFilters::IMAGE_VERSION}"
+    path = @context.required(image, "src")
+    found = Unknown.in([@cdn_address, path])
+    found || "#{@cdn_address}/#{path}?v=#{ImageFilters::IMAGE_VERSION}"
   end
 
   def picture(media)

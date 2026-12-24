@@ -57,7 +57,7 @@ module ImageFilters
     return problem if problem
 
     address = cdn_address
-    path = image["src"]
+    path = @context.required(image, "src")
     found = Unknown.in([address, path])
     return found if found
 
@@ -104,7 +104,7 @@ module ImageFilters
       return unknown("a country's flag with other options than a width")
     end
 
-    code = country["iso_code"]
+    code = @context.required(country, "iso_code")
     return code if code.is_a?(Unknown)
 
     ImageAddress.new("//cdn.shopify.com/static/images/flags/#{code.downcase}.svg", options, FLAG, country)
@@ -125,7 +125,7 @@ module ImageFilters
 
     # A picture is never made larger, but whether the address then has another number isn't
     # said.
-    available = image[name]
+    available = @context.required(image, name)
     return available if available.is_a?(Unknown)
 
     unknown("image_url with a #{name} larger than the picture") if value > available
@@ -159,7 +159,7 @@ module ImageFilters
   def other_side(address, length, side, given_side)
     return unknown("the size of a part of a picture") if address.query["crop"] == "region"
 
-    full, given_full = address.image[side], address.image[given_side]
+    full, given_full = [side, given_side].map { |name| @context.required(address.image, name) }
     found = Unknown.in([full, given_full])
     return found if found
 
@@ -213,11 +213,17 @@ module ImageFilters
   # A style from the theme takes its place: see the page at `DEFAULT_WIDTHS`.
   def focal_point(image, options)
     presentation = image["presentation"] unless options.key?("style")
-    point = presentation && presentation["focal_point"]
-    return { "style" => point } if point.is_a?(Unknown)
-    return {} if point.nil? || [point["x"], point["y"]] == [50, 50]
+    # A picture that stands for a video or another picture has none.
+    return {} if presentation.nil?
 
-    { "style" => "object-position:#{point["x"]}% #{point["y"]}%;" }
+    point = presentation.is_a?(Unknown) ? presentation : @context.required(presentation, "focal_point")
+    return { "style" => point } if point.is_a?(Unknown)
+
+    sides = ["x", "y"].map { |name| @context.required(point, name) }
+    found = Unknown.in(sides)
+    return { "style" => found } if found
+
+    sides == [50, 50] ? {} : { "style" => "object-position:#{sides[0]}% #{sides[1]}%;" }
   end
 
   # Without either option it's `lazy` from the fourth section on, and `eager` before that

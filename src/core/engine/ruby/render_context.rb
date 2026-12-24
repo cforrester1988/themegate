@@ -39,6 +39,15 @@ class RenderContext < Liquid::Context
     Unknown.because(cause)
   end
 
+  # A property that an object on Shopify always has a value for. The data can still have
+  # `null` or an empty text there, and that isn't the theme's mistake.
+  def required(object, property)
+    value = object[property]
+    return value unless value.nil? || value == ""
+
+    unknown("#{object.type_name}.#{property}, which is nothing in the data")
+  end
+
   # Notes that an unknown value has decided the condition which was just worked out.
   def note_unknown_condition
     registers[:unknown_conditions] << { name: template_name, line: line_number }

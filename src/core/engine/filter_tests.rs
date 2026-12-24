@@ -37,6 +37,7 @@ const DATA: &str = r##"{
         }
     },
     "image": {
+        "partial": { "src": null, "width": null, "height": 100, "alt": "Partial" },
         "shirt": {
             "src": "files/shirt.jpg", "width": 4500, "height": 3000, "alt": "",
             "presentation": { "focal_point": { "x": 50, "y": 50 } }
@@ -48,6 +49,7 @@ const DATA: &str = r##"{
     },
     "country": { "canada": { "name": "Canada", "iso_code": "CA" } },
     "color": {
+        "partial": { "red": null, "green": 79, "blue": 180, "alpha": 1.0 },
         "blue": { "red": 51, "green": 79, "blue": 180, "alpha": 1.0 },
         "glass": { "red": 51, "green": 79, "blue": 180, "alpha": 0.5 }
     },
@@ -105,6 +107,8 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
                 ("fourth".to_string(), json!({ "index0": 3 })),
                 ("blue".to_string(), object("color", "blue")),
                 ("glass".to_string(), object("color", "glass")),
+                ("partial".to_string(), object("image", "partial")),
+                ("partial_color".to_string(), object("color", "partial")),
             ]);
             question
         })
@@ -180,6 +184,10 @@ fn prices_handles_and_styles() {
     assert_unknown(&[
         ("{{ -100 | money }}", "money with a price below 0"),
         ("{{ glass }}", "what a transparent color prints"),
+        (
+            "{{ partial_color }}",
+            "color.red, which is nothing in the data",
+        ),
         ("{{ nil | money }}", "money with nothing"),
         ("{{ '10' | money }}", "money with string"),
         (
@@ -328,6 +336,16 @@ fn addresses_of_images() {
             "{{ product.featured_image.src | image_url: width: 400 }}",
             "image_url with a text",
         ),
+        // A picture without these can only come from the data, so the theme isn't blamed.
+        (
+            "{{ partial | image_url: width: 400 }}",
+            "image.width, which is nothing in the data",
+        ),
+        (
+            "{{ partial | image_url: height: 50 }}",
+            "image.src, which is nothing in the data",
+        ),
+        ("{{ partial }}", "image.src, which is nothing in the data"),
         (
             "{{ plain | image_url: width: 400 }}",
             "product.featured_image isn't in the data",

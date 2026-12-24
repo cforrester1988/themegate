@@ -85,7 +85,7 @@ class ThemeObject < Liquid::Drop
   # `cart == empty`: https://shopify.dev/docs/api/liquid/objects/cart#cart-empty?
   # No other object has it in Shopify's list, and one that's there isn't empty.
   def empty?
-    @type.documented.include?("empty?") && self["empty?"]
+    @type.documented.include?("empty?") && RenderContext.running.required(self, "empty?")
   end
 
   # Whether it exists, or may exist.
@@ -112,20 +112,24 @@ class ThemeObject < Liquid::Drop
   # and the same section of the others.
   def to_s
     case type_name
-    when "image" then self["src"].to_s
-    when "country" then self["name"].to_s
-    when "color_scheme" then self["id"].to_s
-    when "url" then self["url"].to_s
-    when "focal_point" then "#{self["x"]}% #{self["y"]}%"
+    when "image" then required("src").to_s
+    when "country" then required("name").to_s
+    when "color_scheme" then required("id").to_s
+    when "url" then required("url").to_s
+    when "focal_point" then "#{required("x")}% #{required("y")}%"
     when "color" then hex_code
     # Shown by `{{ option.value }}` at objects/line_item#line_item-options_with_values
-    when "product_option_value" then self["name"].to_s
+    when "product_option_value" then required("name").to_s
     else RenderContext.running.unknown("what #{type_name} prints").to_s
     end
   end
   alias_method :inspect, :to_s
 
   private
+
+  def required(name)
+    RenderContext.running.required(self, name)
+  end
 
   def value_in_data(name)
     @read[name] = @data.read(@properties[name]) unless @read.key?(name)
@@ -150,7 +154,7 @@ class ThemeObject < Liquid::Drop
 
   # The documentation has no color that is transparent.
   def hex_code
-    parts = ["red", "green", "blue", "alpha"].map { |name| self[name] }
+    parts = ["red", "green", "blue", "alpha"].map { |name| required(name) }
     found = Unknown.in(parts)
     return found.to_s if found
     return RenderContext.running.unknown("what a transparent color prints").to_s unless parts.pop == 1

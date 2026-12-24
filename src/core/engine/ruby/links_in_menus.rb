@@ -11,7 +11,7 @@ module LinksInMenus
     return false if path.nil?
     return any_child?(link, property.delete_prefix("child_")) if property.start_with?("child_")
 
-    address = link["url"]
+    address = RenderContext.running.required(link, "url")
     return address if address.is_a?(Unknown)
 
     is_current = without_collection(address) == without_collection(path)
@@ -31,7 +31,7 @@ module LinksInMenus
   end
 
   def self.any_child?(link, property)
-    children = link["links"]
+    children = RenderContext.running.required(link, "links")
     return children if children.is_a?(Unknown)
 
     answers = children.map { |child| child[property] }
