@@ -16,12 +16,13 @@ use super::Shared;
 use super::run::Ending;
 use super::run::MOST_STEPS;
 use super::run::Run;
+use super::waiting::Task;
 use super::waiting::Waiting;
 use crate::core::error::Error;
 
-/// Each takes 50 MB. On 8 cores, a theme with 52 sections took 7.1 seconds with one engine,
-/// 4.6 with two, 3.5 with four and 3.1 with eight. More help little, because each engine
-/// has to parse the snippets that all sections use.
+/// Each takes 50 MB. On 8 cores that other programs used too, a theme with 81 sections took
+/// 21 seconds with one engine, 16 with two, 10 with four and 9 with eight. More help little,
+/// because each engine has to parse the snippets that all sections use.
 const MOST_ENGINES: usize = 4;
 
 /// A line that Ruby answers with.
@@ -66,8 +67,7 @@ impl Engine {
         engines: usize,
     ) -> Result<Vec<Outcome>, Error> {
         let start = json_line(shared)?;
-        let lines: Result<Vec<_>, Error> = renders.iter().map(json_line).collect();
-        let waiting = Arc::new(Waiting::new(lines?));
+        let waiting = Arc::new(waiting_for(renders)?);
         let work = || self.render_waiting(&start, renders, &waiting);
 
         let mut done: Vec<(usize, Outcome)> = Vec::new();
@@ -125,6 +125,22 @@ impl Engine {
             None => Err(Error::new("The Liquid engine took no work")),
         }
     }
+}
+
+/// The list that the engines take from.
+pub fn waiting_for(renders: &[Render]) -> Result<Waiting, Error> {
+    let tasks: Result<Vec<Task>, Error> = renders
+        .iter()
+        .enumerate()
+        .map(|(index, render)| {
+            Ok(Task {
+                index,
+                file: render.name.clone(),
+                line: json_line(render)?,
+            })
+        })
+        .collect();
+    Ok(Waiting::new(tasks?))
 }
 
 /// What became of each render that one start of Ruby has taken.

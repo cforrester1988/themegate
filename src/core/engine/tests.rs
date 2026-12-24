@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::run::Ending;
 use super::side_by_side::json_line;
+use super::side_by_side::waiting_for;
 use super::store::Store;
 use super::theme_files::Assets;
 use super::translations::Translations;
@@ -80,8 +81,7 @@ pub fn missing_property(name: &str, line: usize, property: &str, owner: &str) ->
 }
 
 pub fn waiting(renders: &[Render]) -> Arc<Waiting> {
-    let lines = renders.iter().map(|render| json_line(render).unwrap());
-    Arc::new(Waiting::new(lines.collect()))
+    Arc::new(waiting_for(renders).unwrap())
 }
 
 /// Runs Ruby code and gives back what it prints.

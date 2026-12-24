@@ -10,6 +10,7 @@ use std::fmt;
 use wasmtime::{Caller, Extern, Linker, Memory, Result};
 
 use super::run::{FreshStart, Host, MOST_MEMORY_FOR_NEXT, MOST_STEPS};
+use super::waiting::Task;
 
 const MODULE: &str = "wasi_snapshot_preview1";
 
@@ -154,7 +155,7 @@ fn take_next_render(host: &mut Host) {
     if host.input_read < host.input.len() {
         return;
     }
-    if let Some((index, line)) = host.waiting.take() {
+    if let Some(Task { index, line, .. }) = host.waiting.take(host.taken.last().copied()) {
         host.taken.push(index);
         host.input = line;
         host.input_read = 0;

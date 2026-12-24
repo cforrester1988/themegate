@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: steps 1 and 2 in `main` since 2026-12-24; steps 3 and 4 follow on `feature/whole-pages`
+Status: steps 1 and 2 in `main` since 2026-12-24; step 3 is built on `feature/whole-pages` and waits for its review, step 4 follows there
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
@@ -72,24 +72,34 @@ The private theme is read by path and never changed. Its results stay in the loc
 If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before [theme-tests](theme-tests.md) starts.
 
 ## Progress
-Steps 1 and 2 are built: `gate render` renders every section of the JSON templates. Shopify still has no local renderer of its own.
+Steps 1 to 3 are built: `gate render` renders the sections of the JSON templates, Liquid templates, layouts with their section groups and static sections, and the sections that no page has. Named files, the output folder and the documentation page are step 4. Shopify still has no local renderer of its own.
 
-- A1, the part for JSON templates: `src/core/page/tests.rs`. Section groups, Liquid templates, forms and pagination are step 3.
-- A2, A10, and the app block and `content_for_header` of A5: `tests/render.rs`. A market's own section group is step 3.
+- A1: `src/core/page/tests.rs`, `src/core/page/whole_page_tests.rs`, and for forms and pagination `src/core/engine/page_tag_tests.rs`.
+- A2, A5, A10: `tests/render.rs`.
+- A4: `a_section_that_no_page_has_is_rendered_from_its_preset` in `whole_page_tests.rs`.
 - A6, so far: no findings and no warnings on Horizon, Dawn and the private theme.
 
-| Theme | Sections | Templates | Output tags with a known value | Undecided conditions and loops |
-| --- | --- | --- | --- | --- |
-| Horizon | 19 | 12 | 3016 of 3304, 91% | 87 |
-| Dawn | 18 | 12 | 1543 of 1674, 92% | 53 |
-| The private theme | 52 | 23 | 14323 of 15335, 93% | 226 |
+| Theme | Templates | Layouts | Sections on pages | Unused sections | Output tags with a known value | Undecided conditions and loops |
+| --- | --- | --- | --- | --- | --- | --- |
+| Horizon | 13 | 2 | 24 | 21 | 17110 of 18844, 90% | 307 |
+| Dawn | 13 | 2 | 23 | 25 | 9195 of 9830, 93% | 111 |
+| The private theme | 24 | 2 | 57 | 24 | 44060 of 46805, 94% | 517 |
 
-  Following names that were set behind an undecided condition adds 16, 2 and 56 of those. No error on the three themes is held back by one.
+  An output tag of a header or a layout counts for each kind of page it was rendered on. Most of what's unknown comes from sections that only a script asks for (`predictive_search`, a product without a page), from the title, picture and address of other pages than the home page, and from properties of fonts.
 
-- A8, for JSON templates only: the private theme took 8.5 seconds on a quiet machine with an earlier state of the branch. The final state was only timed beside other builds: 9 to 13 seconds at best, 45 at worst. Horizon takes about 4 and Dawn 3. The slowest section alone takes 1.4 seconds with the engine's start. The 10 seconds leave no room for step 3, which adds layouts, section groups and unused sections. Sections are rendered one after the other on one core, so sharing them out over several engines is the first thing to try, before P5.
+- A8, the whole theme: the private theme takes 8.6 seconds with four engines (median of 7 runs, best 7.3), with a few other programs running. Taking turns with it, the state before step 3 took 7.9, about its 8.5 on a quiet machine. Beside other builds it's 10 to 13 seconds. One edited section can't be timed before step 4.
 
-- `gate check` prints the same as before on Horizon and Dawn, as text and as JSON, in the same time.
-- Most of what's unknown is the tags `form` and `paginate`, which step 3 builds, `line_item.index`, and the filter `applicable_disclosures`.
+  Best and median seconds of 5 runs in turns, beside other builds, and the most memory:
+
+  | Engines | The private theme | Horizon | Dawn | Memory, the private theme |
+  | --- | --- | --- | --- | --- |
+  | 1 | 21.0, 27.7 | 9.9, 12.3 | 4.2, 5.2 | 122 MB |
+  | 2 | 15.7, 21.9 | 6.8, 8.3 | 2.7, 3.4 | 170 MB |
+  | 4 | 10.1, 12.9 | 4.5, 7.6 | 2.1, 2.4 | 267 MB |
+  | 8 | 9.3, 11.0 | 4.0, 5.4 | 2.1, 2.3 | 458 MB |
+
+  Eight engines save about a second and need 190 MB more, so four suit a computer with 8 GB better.
+- `gate check` prints the same as before on Horizon and Dawn, as text and as JSON, in about the same time.
 
 Where Shopify's documentation is silent, the value is unknown:
 - A setting whose saved value is of the wrong kind, a `select` with a value that isn't one of its options, and a saved setting that the schema doesn't have.
@@ -116,13 +126,25 @@ Calls made by the implementer:
 - A block file that isn't there, custom CSS and a template's changes for one market are left out and counted by name.
 - `{% render block %}` is built for app blocks, because Dawn uses it.
 
-Known limits, for `feature/whole-pages`:
-- `wrapper` and `layout` of a JSON template aren't read yet.
+Calls made by the implementer in step 3:
+- Work is shared out over at most four engines. Each takes renders of the file it has just rendered first, because it has parsed that already. With four engines that saved 16% of the time on the private theme and 11% on Horizon. A render that failed, or that took more than half of its steps, after others in the same engine is done again alone, so the output doesn't depend on the number of engines or on the computer's cores.
+- The engine gets the texts of the page's language only.
+- A layout, its groups and its static sections are rendered once for each kind of page and layout. Of several templates of one kind, the one without a suffix stands for all.
+- The engine says which `section` and `sections` tags ran on a page. A section whose tag didn't run there isn't counted, and one that no page asks for is named as left out. If an unknown value decided that the tag ran, errors in the section are counted and not reported.
+- A `section` tag inside a section is unknown, and so is one with anything after the name.
+- A section that no page has is rendered on the page that its `enabled_on` names. One with a preset and without limits is rendered on the home page, because a merchant can add it there. For all others the page, its objects and its address are unknown, so a mistake that depends on them isn't reported.
+- A layout, section or group that a file asks for and that isn't there makes the run unfinished, as for JSON templates.
+- A form or `paginate` tag that can't be read is unknown and no finding, because the page doesn't say what's allowed there. `gate check` reports what Shopify's rules refuse.
+- `standard_event_data` of anything but a product, a collection or the cart is unknown. Only a text or a number is an error.
+
+Known limits:
+- The ID of a section in a group is made up like the others, `sections--1__header`.
+- A theme block that is on no page and in no rendered preset isn't rendered.
+- A list in a loop without `paginate` isn't cut off at 50 items. The sample store has no list that long.
 - `gate render` takes a theme's folder only, no files (R2), and its help says so.
 - `section.blocks` counts as known when a static block is only in the Liquid and not saved in the template.
 - A name that was set behind an undecided condition is followed in conditions of the same file and through `{% assign b = a %}`, not into loops, snippets or other values.
 - An error in a `capture` counts as printed when an output has its exact text. After `escape` or `upcase` it stays a warning.
-- `standard_event_data` in Horizon's predictive search gets an article and a page on the search template. That only matters once sections are rendered that no template uses.
 - A `{% if block %}` in a snippet is unknown when the section has blocks.
 - The engine gives a line and no column, so a finding marks the whole line.
 
