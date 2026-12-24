@@ -1,28 +1,39 @@
-# What is in the cart.
+# What is in the cart of one product or variant.
 
 module CartFilters
   include FilterHelpers
 
   # https://shopify.dev/docs/api/liquid/filters/item_count_for_variant
   def item_count_for_variant(cart, variant_id = nil)
-    unless cart.is_a?(ThemeObject) && cart.type_name == "cart"
-      return unknown("item_count_for_variant with #{describe(cart)}")
-    end
     return unknown("item_count_for_variant for #{describe(variant_id)}") unless variant_id.is_a?(Integer)
 
-    items = @context.required(cart, "items")
+    items = items_with(cart, "variant_id", variant_id, "item_count_for_variant")
     return items if items.is_a?(Unknown)
 
-    counts = items.map { |item| count_in(item, variant_id) }
-    Unknown.in(counts) || counts.sum
+    quantities = items.map { |item| @context.required(item, "quantity") }
+    Unknown.in(quantities) || quantities.sum
+  end
+
+  # https://shopify.dev/docs/api/liquid/filters/line_items_for
+  def line_items_for(cart, object = nil)
+    type = object.type_name if object.is_a?(ThemeObject)
+    return unknown("line_items_for with #{describe(object)}") unless ["product", "variant"].include?(type)
+
+    id = @context.required(object, "id")
+    id.is_a?(Unknown) ? id : items_with(cart, "#{type}_id", id, "line_items_for")
   end
 
   private
 
-  def count_in(item, variant_id)
-    id = @context.required(item, "variant_id")
-    return id if id.is_a?(Unknown)
+  # The line items whose property `name` has the value `id`.
+  def items_with(cart, name, id, filter)
+    is_cart = cart.is_a?(ThemeObject) && cart.type_name == "cart"
+    return unknown("#{filter} with #{describe(cart)}") unless is_cart
 
-    id == variant_id ? @context.required(item, "quantity") : 0
+    items = @context.required(cart, "items")
+    return items if items.is_a?(Unknown)
+
+    ids = items.map { |item| @context.required(item, name) }
+    Unknown.in(ids) || items.select.with_index { |_, place| ids[place] == id }
   end
 end
