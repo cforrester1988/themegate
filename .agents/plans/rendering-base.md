@@ -1,6 +1,6 @@
 # Shopify's filters, objects and a sample store (roadmap 24)
 
-Status: ready
+Status: in review (steps 1 and 2)
 Repository: themegate · Branch: `feature/rendering-base` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. No filter was tried
 Specs: rendering.md (RN2 to RN8, RN10), checks.md (CK14), architecture.md (AR8)
@@ -22,11 +22,11 @@ The engine knows plain Liquid. A theme also needs Shopify's filters, objects and
 ## Acceptance criteria
 - [ ] A1 Filters match Shopify (R4 to R6): each has the cases from its documentation page, with the address in the test. A case that can't match, such as an address with a version number, says why. Shown by: tests.
 - [ ] A2 Share (R4, R5): the filters built make up at least 95% of the uses of Shopify filters in the files each reference theme uses. Shown by: a count, against the research's 86 to 92% for R4 alone.
-- [ ] A3 Misspellings (R1, R2): one in the data, one in a snippet and one in a nested snippet each give the right file and line. A property that exists but isn't in the data is unknown, and not a misspelling. Shown by: tests.
-- [ ] A4 Unknown values (R2): an unsupported filter in an output, in an `assign`, in a condition, in a loop, in a sum and as an argument to `{% render %}`. In each case the rest renders, nothing is reported as a mistake, and the cause is counted once per place. Shown by: tests.
+- [x] A3 Misspellings (R1, R2): one in the data, one in a snippet and one in a nested snippet each give the right file and line. A property that exists but isn't in the data is unknown, and not a misspelling. Shown by: tests.
+- [x] A4 Unknown values (R2): an unsupported filter in an output, in an `assign`, in a condition, in a loop, in a sum and as an argument to `{% render %}`. In each case the rest renders, nothing is reported as a mistake, and the cause is counted once per place. Shown by: tests.
 - [ ] A5 Wrong kinds (R6): a text given to `external_video_tag`, and a number given to `image_url`. Shown by: tests.
-- [ ] A6 Languages (R7): the same text in English and French, with plurals, a value that needs escaping, an `_html` key and a missing key. Shown by: tests.
-- [ ] A7 Snippets (R3, R4, R8): at least 70% of Horizon's snippets render with sample data and no unknown value from a filter or tag, and a second run gives the same bytes. Shown by: a count and a comparison.
+- [x] A6 Languages (R7): the same text in English and French, with plurals, a value that needs escaping, an `_html` key and a missing key. Shown by: tests.
+- [x] A7 Snippets (R3, R4, R8): at least 70% of Horizon's snippets render with sample data and no unknown value from a filter or tag, and a second run gives the same bytes. Shown by: a count and a comparison.
 - [ ] A8 Readable (AR8): one file per family of filters, and a reviewer new to Ruby can say in two sentences what each does. Shown by: the review.
 
 ## Out of scope
@@ -57,7 +57,51 @@ Starts once the engine runs. Nothing is copied from Horizon or Dawn, and no stor
 If it doesn't fit one session, merge after step 2 and finish step 3 on a second branch, `feature/more-filters`. What's missing is counted, so nothing depends on it.
 
 ## Progress
-Not started.
+Steps 1 and 2 are built. Step 3 goes on `feature/more-filters`.
+
+- A1: `filter_tests.rs`, for R4's filters. Open for R5's.
+- A2 is open. Counted over every Liquid file of a theme, not only the ones it uses, as the research did:
+
+| Theme | Uses of Shopify's filters | Built | With R5's |
+| --- | --- | --- | --- |
+| Horizon | 563 | 76.9% | 96.1% |
+| Dawn | 965 | 86.7% | 97.6% |
+| The private theme | 673 | 79.9% | 96.6% |
+
+- A3, A4: `unknown_tests.rs`.
+- A5: a number given to `image_url` is tested. `external_video_tag` is one of R5's, so this stays open.
+- A6: `texts_in_two_languages`.
+- A7: `sample_tests.rs`. 115 of Horizon's 146 snippets (78%) have no unknown value from a filter or tag, and 110 have none at all and no error. Dawn: 19 of 40 (47%), and 17. A second run gives the same. The test fills each `{% doc %}` parameter by its name or type, and takes the settings from the theme's own file without types. A gap behind a condition that the sample store doesn't meet isn't seen.
+- Most frequent causes on Horizon: `color_brightness` 13, `line_item.index` 9, `font_modify` 8, `money_without_currency` 5, `color_contrast` 4, `standard_event_data` 4. On Dawn: `item_count_for_variant` 11, `money_with_currency` 9, `line_item.index` 6, `line_items_for` 6, `image_url` without a size 5.
+- A8: open for R5's, and for the review.
+- `gate check` prints the same as before on Horizon and Dawn, in the same time.
+
+Where Shopify's documentation is silent, the value is unknown:
+- `money`: formats other than `{{amount}}`, prices from 1000.00 up (no separator is shown), below 0, and anything but a whole number.
+- `image_tag`: the default `srcset` above a width of 400, `loading` inside a section when the theme doesn't set it, a size that isn't whole and would round up, an address that isn't from `image_url`.
+- `image_url`: a size above the picture's own, the `src` text alone, a country's flag. Without a size the page calls it an error, but Shopify's own two themes do it 22 times, so it's unknown and not a mistake.
+- `handleize`: special characters at the end, accents, apostrophes, underscores.
+- `json`: `<`, `>`, `&`, letters outside ASCII, and every object but a product with a single variant.
+- `t`: whether a value with HTML characters is escaped in an `_html` text, a count of 0 when the theme has a `zero` form that the language doesn't use, Shopify's own texts in other languages than English.
+- `inline_asset_content`: a file between 15,000 and 15,360 bytes. `placeholder_svg_tag`: the drawing, which is Shopify's work. `date` with a format by name.
+- What an object prints, except image, country, color scheme, focal point and url.
+
+Calls made by the implementer:
+- An unbuilt tag that Shopify has, such as `form`, is an unknown value and its content renders. Only a name that isn't in Shopify's list of tags is a mistake.
+- Text and data keep their places: `store/` reads the data, `theme_files.rs` and `translations.rs` the theme's folder, and Ruby gets finished values (AR8).
+- `link.active` and `link.current` come from the page's path, because fixed data would be wrong on every other page.
+- `t` escapes the whole text, the values included, as the page's sentence says. Its example shows an apostrophe that isn't escaped.
+- Attributes of `image_tag` stand in the order of the page's examples. Where the examples don't show an order, it's the theme's.
+- The version and the theme's number in addresses are always 1.
+- Shopify's texts are read from `shopify_system_translations.json` beside the object list when a render starts. The list has the MIT licence; nothing of it is in the program.
+- The rules for plurals are written from Unicode's CLDR, which the documentation names. They cover the languages that Shopify translates its own messages into; in any other a text with `count` is unknown.
+
+Known limits, for [page-rendering](page-rendering.md) and [snippet-tests](snippet-tests.md):
+- What a condition with an unknown value decides isn't marked: a name assigned inside it looks known. The cause is listed.
+- `{% paginate %}` isn't built, so a list inside it has all its items.
+- `LiquidError` doesn't say which kind of finding it is, and nothing counts the known output tags yet (RN4).
+- Several sets of data can't be put on top of each other yet, and nothing can stand beside `$handle`.
+- The sample store has 179 of the 228 property names that Horizon and Dawn read. The rest belong to pages, blocks, colors, fonts, or states that sample-store adds.
 
 ## Review
 Not reviewed.
