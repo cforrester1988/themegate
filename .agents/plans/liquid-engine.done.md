@@ -1,6 +1,6 @@
 # Run Shopify's Ruby engine (roadmap 15)
 
-Status: in review
+Status: done, merged in 0586a7e
 Repository: themegate · Branch: `feature/liquid-engine` from `main`
 Verified against: `liquid` 5.14.1 on rubygems.org, `@ruby/3.3-wasm-wasi` 2.10.1, `Shopify/liquid-spec` v2.1.0 and the research's own scores, 2026-12-23
 Specs: architecture.md (Dependencies, AR8), rendering.md (RN5)
