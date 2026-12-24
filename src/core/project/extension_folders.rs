@@ -1,118 +1,189 @@
-//! Finds the folders that `extension_directories` in `shopify.app.toml` means.
+//! Finds the files that describe an extension in the folders that `extension_directories`
+//! in `shopify.app.toml` means.
 //!
-//! Shopify's documentation calls them the folders to search, with `extensions/` as the
-//! usual one. How deep its CLI looks has changed between versions, and an extension that
-//! gate leaves out without a word is worse than one too many. So this looks in every
-//! folder that fits and in all folders inside it.
+//! It first finds the folders that fit the path or pattern, one part after the other, and
+//! then looks in all folders below those. Shopify's CLI has looked less deep in some
+//! versions, but an extension left out without a word is worse than one too many.
+//!
+//! Links are followed, except to a folder above. A folder outside the app is never opened:
+//! where the search would need to, that's a problem.
 
+use std::collections::BTreeSet;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::core::project::app_files::is_extension_file;
+use crate::core::project::app_paths::path_from_app;
 use crate::core::report::problem::Problem;
 use crate::core::shopify::path_pattern;
 
-/// Where an app has its extensions when it doesn't say.
-pub const USUAL_FOLDER: &str = "extensions";
+const LEAVES_THE_APP: &str = "it leads to a folder outside the app, which gate doesn't open. An \
+                              extension there has to be checked by its own path";
 
-/// The files that describe an extension, as paths from the app's folder.
-#[derive(Default)]
 pub struct Search {
-    pub files: Vec<String>,
+    /// Whether any folder fits, with or without an extension in it.
+    pub has_fitting_folder: bool,
+    /// The files that describe an extension, as paths from the app's folder without links.
+    pub files: BTreeSet<String>,
     pub problems: Vec<Problem>,
-    /// Links can lead back to a folder above them.
-    visited: HashSet<PathBuf>,
-    /// The folder that a link may not leave.
+    app: PathBuf,
+    /// The folder to stay in: the app's, or one outside that `extension_directories` names.
     boundary: PathBuf,
 }
 
-/// `directory` is a path or a pattern, such as `extensions/*`. Nothing when it names a
-/// folder that doesn't exist.
-pub fn search(app: &Path, directory: &str) -> Option<Search> {
-    let pattern = simplify(directory);
-    let start = part_without_wildcards(&pattern);
+#[derive(Clone)]
+struct Folder {
+    /// The way to it from the app's folder, with the links in it, for messages.
+    path: String,
+    /// Where it really is.
+    real_path: PathBuf,
+}
+
+/// `directory` is a path or a pattern, such as `extensions/*`. `app` is a path without links.
+pub fn search(app: &Path, directory: &str) -> Search {
     let mut search = Search {
+        has_fitting_folder: false,
+        files: BTreeSet::new(),
+        problems: Vec::new(),
+        app: app.to_path_buf(),
         boundary: app.to_path_buf(),
-        ..Search::default()
     };
-    if start.starts_with("..") {
-        // The app itself names a folder outside its own.
-        let outside = absolute(app, &start);
-        search.boundary = fs::canonicalize(&outside).unwrap_or(outside);
+    let fitting = search.fitting_folders(directory);
+    search.has_fitting_folder = !fitting.is_empty();
+    for folder in search.with_all_below(fitting) {
+        for name in search.names_in(&folder) {
+            if is_extension_file(&name) {
+                let file = folder.real_path.join(name);
+                search.files.insert(path_from_app(app, &file));
+            }
+        }
     }
-    if absolute(app, &start).is_dir() {
-        search.add_folder(app, &start);
-    } else if start != USUAL_FOLDER {
-        return None;
-    }
-    search.files.retain(|file| is_below(file, &pattern));
-    Some(search)
+    search
 }
 
 impl Search {
-    fn add_folder(&mut self, app: &Path, folder: &str) {
-        let full_path = absolute(app, folder);
-        let real_path = fs::canonicalize(&full_path).unwrap_or(full_path.clone());
-        if !self.visited.insert(real_path.clone()) {
-            return;
-        }
-        if !real_path.starts_with(&self.boundary) {
-            let reason = "it's a link to a folder outside the app, which gate doesn't follow. An \
-                          extension there has to be checked by its own path";
-            self.problems.push(Problem::unreadable(folder, reason));
-            return;
-        }
-        let names = match names_in(&full_path) {
-            Ok(names) => names,
-            Err(error) => {
-                let folder = if folder.is_empty() { "." } else { folder };
-                self.problems
-                    .push(Problem::unreadable(folder, &error.to_string()));
-                return;
+    fn fitting_folders(&mut self, directory: &str) -> Vec<Folder> {
+        let parts = parts_of(directory);
+        let mut folders = vec![Folder {
+            path: ".".to_string(),
+            real_path: self.app.clone(),
+        }];
+        // For `../shared/*`, the folder to stay in is `../shared`.
+        let mut names_boundary = parts.first() == Some(&"..");
+        for part in parts {
+            let is_pattern = part.contains(['*', '?', '[', '{', '(']);
+            folders = if part == "**" {
+                self.with_all_below(folders)
+            } else if is_pattern {
+                self.matching(&folders, part)
+            } else {
+                self.open_in_each(&folders, part)
+            };
+            names_boundary &= !is_pattern;
+            if names_boundary && let Some(folder) = folders.first() {
+                self.boundary = folder.real_path.clone();
             }
-        };
-        for name in names {
-            // Shopify's CLI skips these too.
-            if name.starts_with('.') || name == "node_modules" {
+        }
+        folders
+    }
+
+    fn open_in_each(&mut self, folders: &[Folder], name: &str) -> Vec<Folder> {
+        let mut opened = Vec::new();
+        for folder in folders {
+            opened.extend(self.open(folder, name));
+        }
+        opened
+    }
+
+    fn matching(&mut self, folders: &[Folder], pattern: &str) -> Vec<Folder> {
+        let mut matching = Vec::new();
+        for folder in folders {
+            for name in self.names_in(folder) {
+                if path_pattern::matches(&name, pattern) {
+                    matching.extend(self.open_below(folder, &name));
+                }
+            }
+        }
+        matching
+    }
+
+    /// The folders and all those inside them, each one once.
+    fn with_all_below(&mut self, folders: Vec<Folder>) -> Vec<Folder> {
+        let mut seen = HashSet::new();
+        let mut all = Vec::new();
+        let mut to_visit = folders;
+        while let Some(folder) = to_visit.pop() {
+            if !seen.insert(folder.real_path.clone()) {
                 continue;
             }
-            let path = join(folder, &name);
-            if is_extension_file(&name) {
-                self.files.push(path);
-            } else if full_path.join(&name).is_dir() {
-                self.add_folder(app, &path);
+            for name in self.names_in(&folder) {
+                to_visit.extend(self.open_below(&folder, &name));
+            }
+            all.push(folder);
+        }
+        all
+    }
+
+    /// What can be a folder or describe an extension. A folder that can't be looked into has
+    /// nothing, and a problem says so.
+    fn names_in(&mut self, folder: &Folder) -> Vec<String> {
+        let is_in_app = folder.real_path.starts_with(&self.app);
+        if !is_in_app && !folder.real_path.starts_with(&self.boundary) {
+            self.add_problem(&folder.path, LEAVES_THE_APP);
+            return Vec::new();
+        }
+        let names = names_in(&folder.real_path).unwrap_or_else(|error| {
+            self.add_problem(&folder.path, &error.to_string());
+            Vec::new()
+        });
+        // Shopify's CLI skips these too.
+        let is_skipped = |name: &String| name.starts_with('.') || name == "node_modules";
+        names.into_iter().filter(|name| !is_skipped(name)).collect()
+    }
+
+    /// The same as `open`, but nothing for a link to a folder above, which would lead the
+    /// search through the whole app.
+    fn open_below(&mut self, parent: &Folder, name: &str) -> Option<Folder> {
+        let folder = self.open(parent, name)?;
+        let is_above = parent.real_path.starts_with(&folder.real_path);
+        (!is_above).then_some(folder)
+    }
+
+    /// Nothing when there's no folder with that name. When nobody can tell, a problem says so.
+    fn open(&mut self, parent: &Folder, name: &str) -> Option<Folder> {
+        let path = if parent.path == "." {
+            name.to_string()
+        } else {
+            format!("{}/{name}", parent.path)
+        };
+        let full_path = parent.real_path.join(name);
+        match fs::canonicalize(&full_path) {
+            Ok(real_path) => real_path.is_dir().then_some(Folder { path, real_path }),
+            Err(error) => {
+                let is_missing = error.kind() == io::ErrorKind::NotFound;
+                if full_path.is_symlink() {
+                    self.add_problem(&path, &format!("the link leads nowhere: {error}"));
+                } else if !is_missing {
+                    self.add_problem(&path, &error.to_string());
+                }
+                None
             }
         }
     }
-}
 
-/// The path of something in the app. An app can have extensions outside its own folder,
-/// as in `../shared`, and Shopify's library wants a path without `..` in it.
-pub fn absolute(app: &Path, path: &str) -> PathBuf {
-    let mut full_path = app.to_path_buf();
-    for part in path.split('/') {
-        if part == ".." {
-            full_path.pop();
-        } else {
-            full_path.push(part);
+    fn add_problem(&mut self, path: &str, reason: &str) {
+        let problem = Problem::unreadable(path, reason);
+        // A folder can be looked into twice.
+        if !self.problems.contains(&problem) {
+            self.problems.push(problem);
         }
     }
-    full_path
 }
 
-/// `folder` is empty for the app's own folder.
-fn join(folder: &str, name: &str) -> String {
-    if folder.is_empty() {
-        name.to_string()
-    } else {
-        format!("{folder}/{name}")
-    }
-}
-
-/// `./extensions/` and `web/../extensions` are both `extensions`.
-fn simplify(directory: &str) -> String {
+/// `./extensions/` and `web/../extensions` both have the one part `extensions`.
+fn parts_of(directory: &str) -> Vec<&str> {
     let mut parts: Vec<&str> = Vec::new();
     for part in directory.split('/') {
         match part {
@@ -123,30 +194,7 @@ fn simplify(directory: &str) -> String {
             _ => parts.push(part),
         }
     }
-    parts.join("/")
-}
-
-/// `apps` for `apps/*/extensions`.
-fn part_without_wildcards(pattern: &str) -> String {
-    let parts = pattern.split('/');
-    let parts: Vec<&str> = parts
-        .take_while(|part| !part.contains(['*', '?', '[', '{', '(']))
-        .collect();
-    parts.join("/")
-}
-
-/// Whether the file is in a folder that fits the pattern, or anywhere below one.
-fn is_below(file: &str, pattern: &str) -> bool {
-    // With a file's name after it, `extensions/**` also fits `extensions` itself.
-    let pattern = join(pattern, "file");
-    let mut folder = file;
-    while let Some((parent, _)) = folder.rsplit_once('/') {
-        folder = parent;
-        if path_pattern::matches(&join(folder, "file"), &pattern) {
-            return true;
-        }
-    }
-    path_pattern::matches("file", &pattern)
+    parts
 }
 
 /// Sorted, so the same app always gives the same output.
@@ -161,31 +209,56 @@ pub fn names_in(folder: &Path) -> io::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_below;
-    use super::simplify;
+    use std::fs;
+    use std::path::Path;
+
+    use super::search;
 
     #[test]
     fn a_directory_means_what_fits_and_all_below_it() {
-        for (directory, file, expected) in [
-            ("extensions/", "extensions/a/x.toml", true),
-            ("./extensions", "extensions/group/a/x.toml", true),
-            ("extensions/*", "extensions/a/x.toml", true),
-            ("extensions/*", "extensions/group/a/x.toml", true),
-            ("extensions/*", "extensions/x.toml", false),
-            ("extensions/**", "extensions/x.toml", true),
-            ("apps/*/extensions", "apps/one/extensions/a/x.toml", true),
-            ("apps/*/extensions", "apps/one/other/a/x.toml", false),
-            ("{a,b}/*", "b/c/x.toml", true),
-            ("../shared/*", "../shared/a/x.toml", true),
-            ("..", "../a/x.toml", true),
-            ("web/../a", "a/b/x.toml", true),
-            (".", "a/x.toml", true),
-            ("*", "a/x.toml", true),
-            ("*", "x.toml", false),
-            ("!a", "b/x.toml", false),
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tmp/extension-folders");
+        let app = folder.join("app");
+        for file in [
+            "app/x",
+            "app/extensions/x",
+            "app/extensions/a/x",
+            "app/extensions/group/b/x",
+            "app/apps/one/extensions/c/x",
+            "app/apps/one/other/x",
+            "app/!a/x",
+            "shared/d/x",
         ] {
-            let pattern = simplify(directory);
-            assert_eq!(is_below(file, &pattern), expected, "{directory} {file}");
+            let file = folder.join(format!("{file}.extension.toml"));
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
+        let app = fs::canonicalize(app).unwrap();
+        let below_extensions = ["extensions/a/x", "extensions/group/b/x"];
+        let all_extensions = [&below_extensions[..], &["extensions/x"]].concat();
+        let in_apps = vec!["apps/one/extensions/c/x"];
+
+        for (directory, expected) in [
+            ("extensions/", all_extensions.clone()),
+            ("web/.././extensions", all_extensions.clone()),
+            ("extensions/**", all_extensions),
+            ("extensions/*", below_extensions.to_vec()),
+            ("extensions/{a,c}", vec!["extensions/a/x"]),
+            ("extensions/*/b", vec!["extensions/group/b/x"]),
+            ("apps/*/extensions", in_apps.clone()),
+            ("apps/**/extensions", in_apps),
+            ("../shared/*", vec!["../shared/d/x"]),
+            ("!a", vec!["!a/x"]),
+            ("apps/*/nothing", vec![]),
+        ] {
+            let found = search(&app, directory);
+            let expected = expected.iter().map(|file| format!("{file}.extension.toml"));
+            assert_eq!(found.files, expected.collect(), "{directory}");
+            assert_eq!(
+                found.has_fitting_folder,
+                !found.files.is_empty(),
+                "{directory}"
+            );
+            assert_eq!(found.problems, [], "{directory}");
         }
     }
 }

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::core::model::calls::renders_static_blocks;
 use crate::core::model::setting_reads::Undecided;
+use crate::core::project::FolderKind;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::liquid_file::LiquidFile;
 use crate::core::shopify::schema::NamedMetaobject;
@@ -46,6 +47,8 @@ pub struct Settings {
     scopes: BTreeMap<Scope, Defined>,
     /// The types of the blocks that each section defines itself, by the section's path.
     block_types: BTreeMap<String, Vec<String>>,
+    /// Whether they're those of a theme or of an app's extension.
+    pub kind: FolderKind,
 }
 
 impl Settings {
@@ -74,6 +77,7 @@ impl Settings {
         Settings {
             scopes,
             block_types,
+            kind: FolderKind::Theme,
         }
     }
 
@@ -82,18 +86,13 @@ impl Settings {
         let mut settings = Settings::new(None, files);
         let theme = Defined::Unknown(Undecided::InstalledTheme);
         settings.scopes.insert(Scope::Theme, theme);
+        settings.kind = FolderKind::Extension;
         settings
     }
 
     /// Nothing when the theme has no such section or block.
     pub fn defined_in(&self, scope: &Scope) -> Option<&Defined> {
         self.scopes.get(scope)
-    }
-
-    /// Whether they're those of an app's extension and not of a theme.
-    pub fn are_of_extension(&self) -> bool {
-        let theme = self.scopes.get(&Scope::Theme);
-        matches!(theme, Some(Defined::Unknown(Undecided::InstalledTheme)))
     }
 
     /// The type of metaobject that each setting picks from, for the settings that do.

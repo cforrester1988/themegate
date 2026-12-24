@@ -4,9 +4,9 @@ use std::path::Path;
 
 use crate::check::check_folder;
 use crate::core::project::FolderKind;
-use crate::core::project::extension_folders::absolute;
-use crate::core::project::extensions::expect_theme_extension;
-use crate::core::project::extensions::find_extensions;
+use crate::core::project::app_paths::full_path;
+use crate::core::project::find_extensions::expect_theme_extension;
+use crate::core::project::find_extensions::find_extensions;
 use crate::core::report::CheckedExtension;
 use crate::core::report::Report;
 use crate::core::report::problem::Problem;
@@ -22,9 +22,12 @@ pub fn check_app(app: &Path) -> Result<Report, Problem> {
         ..Report::default()
     };
     for folder in &found.folders {
-        let root = absolute(app, folder);
+        let root = full_path(app, folder);
         match check_folder(&root, FolderKind::Extension) {
-            Ok(extension) => report.add_extension(folder, &root, extension),
+            Ok(extension) => {
+                let others = found.folders.iter().filter(|other| *other != folder);
+                report.add_extension(folder, &root, extension, &others.collect::<Vec<_>>());
+            }
             Err(problem) => report.problems.push(Problem {
                 message: format!("{folder} wasn't checked: {}", problem.message),
                 path: Some(folder.clone()),

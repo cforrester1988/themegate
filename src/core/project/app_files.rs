@@ -66,5 +66,6 @@ fn has_theme_type(extension: &Value) -> Result<bool, String> {
     let name = extension.get("type").and_then(Value::as_str);
     let name = name.ok_or("it doesn't say which `type` of extension it is")?;
     // The second is the name that Shopify's servers use, and its CLI accepts both.
-    Ok(name == "theme" || name == "theme_app_extension")
+    // Whether capitals count isn't documented, and one too many is better than one missed.
+    Ok(name.eq_ignore_ascii_case("theme") || name.eq_ignore_ascii_case("theme_app_extension"))
 }

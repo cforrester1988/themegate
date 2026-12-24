@@ -97,11 +97,15 @@ fn every_app_file_says_where_to_look() {
             ),
             ("apps/one/theme/shopify.extension.toml", THEME_TYPE),
             ("apps/one/theme/blocks/a.liquid", BLOCK),
-            ("other/group/two/shopify.theme.extension.toml", THEME_TYPE),
+            (
+                "other/group/two/shopify.theme.extension.toml",
+                "type = \"Theme\"",
+            ),
             ("other/group/two/blocks/a.liquid", BLOCK),
             // Nobody names this one.
             ("extensions/three/shopify.extension.toml", THEME_TYPE),
             ("other/node_modules/four/shopify.extension.toml", THEME_TYPE),
+            ("other/.git/five/shopify.extension.toml", THEME_TYPE),
         ],
     );
     let (run, output) = check_json("app-directories", &app);
@@ -160,7 +164,7 @@ fn whatever_can_hide_an_extension_ends_with_2() {
         ),
         (
             "shopify.app.staging.toml",
-            "extension_directories = [\"no-such-folder/*\"]",
+            "extension_directories = [\"extensions/*/nothing\"]",
         ),
     ] {
         let app = folder("hidden-extension", &[APP, extension, block, (path, text)]);
@@ -339,29 +343,116 @@ fn a_file_with_a_byte_order_mark_is_read() {
     assert_eq!(output["extensions"][0]["path"], "other/a", "{}", run.stderr);
 }
 
-#[cfg(unix)]
-#[test]
-fn links_out_of_the_app_are_named_and_not_followed() {
-    use std::os::unix::fs::symlink;
+/// The paths of the extensions that were checked.
+fn checked_extensions(output: &Value) -> Vec<&str> {
+    let extensions = output["extensions"].as_array().unwrap().iter();
+    extensions
+        .map(|extension| extension["path"].as_str().unwrap())
+        .collect()
+}
 
-    let outside = folder("outside-app", &[("shopify.extension.toml", THEME_TYPE)]);
+#[test]
+fn an_app_can_be_an_extension_itself() {
     let app = folder(
-        "app-with-links",
+        "app-is-extension",
+        &[
+            APP,
+            ("shopify.extension.toml", THEME_TYPE),
+            ("blocks/a.liquid", BLOCK),
+            ("extensions/b/shopify.extension.toml", THEME_TYPE),
+            ("extensions/b/blocks/b.liquid", BLOCK),
+        ],
+    );
+    let (_, output) = check_json("app-is-extension", &app);
+
+    assert_eq!(checked_extensions(&output), [".", "extensions/b"]);
+    // Shopify's rules look at all files below a folder, and each file counts once.
+    assert_eq!(output["summary"]["filesChecked"], 2);
+    assert_eq!(output["summary"]["errors"], 2);
+    assert_eq!(output["summary"]["warnings"], 0);
+}
+
+#[test]
+fn a_config_that_asks_for_a_missing_theme_ends_with_2() {
+    let config = (".theme-check.yml", "root: ./dist\n");
+    let app = folder("theme-not-built", &[APP, config]);
+    let run = gate_check("theme-not-built", &app, &[]);
+
+    assert!(run.stderr.contains("dist isn't a theme"), "{}", run.stderr);
+    assert_eq!(run.code, Some(2));
+}
+
+#[test]
+fn a_definitions_file_is_named_from_the_folder_with_the_config() {
+    let config = "root: ./dist\nDefinitions:\n  files: [defs.json]\n\
+                  UnknownProperty:\n  enabled: true\n";
+    let app = folder(
+        "app-definitions",
         &[
             APP,
             ("extensions/a/shopify.extension.toml", THEME_TYPE),
-            ("extensions/.git/shopify.extension.toml", THEME_TYPE),
+            ("extensions/a/.theme-check.yml", config),
+            ("extensions/a/dist/blocks/a.liquid", BLOCK),
         ],
     );
-    // Back to a folder above it, which has to end too.
-    symlink(&app, app.join("extensions/a/loop")).unwrap();
-    let (run, output) = check_json("app-with-links", &app);
-    assert_eq!(output["extensions"].as_array().unwrap().len(), 1);
-    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    let (_, output) = check_json("app-definitions", &app);
+    assert_eq!(output["problems"][0]["path"], "extensions/a/defs.json");
+}
 
-    symlink(outside, app.join("extensions/linked")).unwrap();
-    let (run, output) = check_json("app-with-links", &app);
-    assert_eq!(output["extensions"].as_array().unwrap().len(), 1);
-    assert_eq!(output["problems"][0]["path"], "extensions/linked");
-    assert_eq!(run.code, Some(2));
+#[cfg(unix)]
+#[test]
+fn an_extension_behind_a_link_is_checked_once_under_its_real_path() {
+    use std::os::unix::fs::symlink;
+
+    let directories = "extension_directories = [\"apps/*/extensions\", \"linked\"]";
+    let app = folder(
+        "app-links-inside",
+        &[
+            ("shopify.app.toml", directories),
+            ("apps/b/extensions/x/shopify.extension.toml", THEME_TYPE),
+            ("apps/a/package.json", "{}"),
+            ("elsewhere/shopify.extension.toml", THEME_TYPE),
+        ],
+    );
+    // This one doesn't fit, and comes before the real folder.
+    symlink("../b/extensions", app.join("apps/a/shared")).unwrap();
+    symlink("apps/b/extensions", app.join("linked")).unwrap();
+    // Nothing leads to `elsewhere` but this, which would go through the whole app.
+    symlink("../../../..", app.join("apps/b/extensions/x/above")).unwrap();
+    // It leaves the app where no extension can be.
+    symlink("/", app.join("apps/b/storage")).unwrap();
+    let (run, output) = check_json("app-links-inside", &app);
+
+    assert_eq!(checked_extensions(&output), ["apps/b/extensions/x"]);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_opened_ends_with_2() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::fs::symlink;
+
+    let outside = folder("outside-app", &[("shopify.extension.toml", THEME_TYPE)]);
+    for target in [outside, PathBuf::from("../../missing")] {
+        let app = folder("app-bad-link", &[APP, ("extensions/a.txt", "")]);
+        symlink(target, app.join("extensions/linked")).unwrap();
+        let (run, output) = check_json("app-bad-link", &app);
+        assert_eq!(output["problems"][0]["path"], "extensions/linked");
+        assert_eq!(run.code, Some(2));
+    }
+
+    // Its names can be listed, but not what they stand for.
+    let extension = ("extensions/a/shopify.extension.toml", THEME_TYPE);
+    let app = folder("app-locked", &[APP, extension]);
+    let set_mode = |mode| {
+        let permissions = fs::Permissions::from_mode(mode);
+        fs::set_permissions(app.join("extensions"), permissions).unwrap();
+    };
+    set_mode(0o644);
+    let is_locked = fs::metadata(app.join(extension.0)).is_err();
+    let (run, _) = check_json("app-locked", &app);
+    set_mode(0o755);
+    // Root may open everything.
+    assert_eq!(run.code, Some(if is_locked { 2 } else { 0 }));
 }

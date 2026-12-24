@@ -1,9 +1,10 @@
 //! Tells what a folder holds: a theme, an app or one of an app's extensions.
 
 pub mod app_files;
+pub mod app_paths;
 pub mod extension_folders;
-pub mod extensions;
 pub mod files;
+pub mod find_extensions;
 pub mod replace_file;
 mod toml_file;
 
@@ -44,7 +45,8 @@ impl Project {
     }
 }
 
-/// Any other folder is refused before all the files in it are searched.
+/// A folder can hold several of these. A theme comes first, and an app before its own
+/// extensions. Any other folder is refused before all the files in it are searched.
 pub fn find_project(path: &Path) -> Result<Project, Problem> {
     let folder = match fs::canonicalize(path) {
         Ok(folder) if folder.is_dir() => folder,
@@ -57,11 +59,11 @@ pub fn find_project(path: &Path) -> Result<Project, Problem> {
     if is_theme(&folder) {
         return Ok(Project::Theme(folder));
     }
+    if holds_app(&folder) && !config_points_elsewhere(&folder) {
+        return Ok(Project::App(folder));
+    }
     if has_file(&folder, is_extension_file) {
         return Ok(Project::Extension(folder));
-    }
-    if holds_app(&folder) && !points_to_theme(&folder) {
-        return Ok(Project::App(folder));
     }
     if !has_config(&folder) {
         expect_theme(&folder)?;
@@ -78,10 +80,11 @@ pub fn has_config(folder: &Path) -> bool {
     folder.join(".theme-check.yml").exists()
 }
 
-/// Whether the folder's config leads to a theme. A config that can't be used counts
-/// too, because the check of a theme says what's wrong with it.
-fn points_to_theme(folder: &Path) -> bool {
-    has_config(folder) && config::root_of(folder).is_none_or(|root| is_theme(&root))
+/// Whether the folder's config has a `root`, which asks for a check of the theme there, also
+/// when a build hasn't made it yet. A config that can't be used counts too, because the check
+/// of a theme says what's wrong with it.
+fn config_points_elsewhere(folder: &Path) -> bool {
+    has_config(folder) && config::root_of(folder).is_none_or(|root| root != folder)
 }
 
 fn is_theme(folder: &Path) -> bool {

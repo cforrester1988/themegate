@@ -106,7 +106,7 @@ const AMBIGUOUS: &str = "The baseline accepts some findings like this one, but t
 
 #[derive(Default)]
 pub struct Report {
-    /// Where the theme's files are. The paths in the findings start there.
+    /// Where the theme's files are, or the app's own folder. The paths in the findings start there.
     pub theme_root: PathBuf,
     pub findings: Vec<Finding>,
     /// The theme app extensions that were checked, or nothing for a theme.

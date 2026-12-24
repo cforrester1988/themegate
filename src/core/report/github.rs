@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::core::project::extension_folders::absolute;
+use crate::core::project::app_paths::full_path;
 use crate::core::report::AMBIGUOUS;
 use crate::core::report::Finding;
 use crate::core::report::NO_EXTENSION;
@@ -39,7 +39,7 @@ fn format_finding(finding: &Finding, theme_root: &Path) -> String {
     };
     // The theme can be anywhere in the repository. GitHub turns a full path into
     // one that starts at the repository, so it finds the file.
-    let file = absolute(theme_root, &finding.place.path);
+    let file = full_path(theme_root, &finding.place.path);
     let file = escape_property(&file.to_string_lossy());
     let title = escape_property(&finding.check);
     let place = format_place(finding);

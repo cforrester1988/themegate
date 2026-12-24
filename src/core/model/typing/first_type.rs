@@ -9,6 +9,7 @@ use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::SettingsOf;
 use crate::core::objects::types::Type;
+use crate::core::project::FolderKind;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::type_names::TypeName;
 
@@ -84,7 +85,7 @@ fn is_known_elsewhere(name: &str) -> bool {
 /// A theme block's settings are also variables in its file, and so is `content`, the
 /// text between `{% block %}` and `{% endblock %}`. They win over a `{% doc %}`.
 fn block_variable(name: &str, context: &Context) -> Option<Type> {
-    if context.settings.are_of_extension() {
+    if context.settings.kind == FolderKind::Extension {
         // An app block with a text setting `product` can still mean the product of the page.
         let setting = property_of_settings(SettingsOf::Block, name, context);
         let is_missing = matches!(setting, Property::Missing);
