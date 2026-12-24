@@ -423,6 +423,11 @@ mod tests {
             ("authors.value.name", [vec![], vec![]]),
             // `UndefinedMetafield` reports this one.
             ("txt.value.width", [vec![], vec![]]),
+            // The number of entries.
+            (
+                "text }}{{ metaobjects.author.values_count.width",
+                [mistake("width", "a number", ""), vec![]],
+            ),
         ] {
             let code = format!("{{{{ product.metafields.custom.{code} }}}}");
             let theme = theme_with_definitions(
@@ -469,6 +474,10 @@ mod tests {
                         {% if a %}{% assign s = block.settings %}{% endif %}{{ s.missing }}";
         // `nil` has no properties, and an item of a list isn't one.
         let not_counted = "{% assign x = nil %}{{ x.titel }}{{ card[0] }}";
+        // `UndefinedMetaobject` counts the types and fields here, and nobody the handle. That
+        // `closest` has a `metaobject` is counted.
+        let metaobjects = "{{ metaobjects.author.jane.name }}{{ metaobject.name }}\
+                           {{ closest.metaobject.author.name }}";
         // `card` could be anything.
         let well_known = "{{ product.title.size }}{{ card.title.size }}{{ card[key] }}";
         // `UndefinedMetafield` counts which metafield it is.
@@ -476,7 +485,7 @@ mod tests {
                              {{ product.metafields.custom[key] }}";
         let theme = typed_theme_of(&[(
             "blocks/a.liquid",
-            &format!("{settings}{not_counted}{well_known}{other_objects}"),
+            &format!("{settings}{not_counted}{metaobjects}{well_known}{other_objects}"),
         )]);
 
         let count = |owners| {
@@ -493,8 +502,8 @@ mod tests {
         let from_card = (Reason::MaybePassed.text(), 3);
         // `.settings` itself is read three times, and then there's `size`.
         assert_eq!(count(WellKnown), (4, [from_card].into()));
-        // `product.title`, `titel`, `images` and `metafields`.
+        // `closest.metaobject`, `product.title`, `titel`, `images` and `metafields`.
         let computed = (Reason::ComputedName.text(), 1);
-        assert_eq!(count(OtherObjects), (4, [computed].into()));
+        assert_eq!(count(OtherObjects), (5, [computed].into()));
     }
 }
