@@ -15,6 +15,7 @@
 //! there too. `$handle` refers to another object. `$type` says what an object is where the
 //! list doesn't. `globals` are the variables that every file can read.
 
+pub mod sample;
 mod typed_values;
 
 use std::collections::BTreeMap;
