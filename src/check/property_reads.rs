@@ -240,6 +240,19 @@ mod tests {
                 "a list",
                 "Did you mean `size`?",
             ),
+            // Liquid has no `empty?` for these, only `== empty`.
+            (
+                "{% if section.blocks.empty? %}{% endif %}",
+                "empty?",
+                "a list",
+                LIST_HINT,
+            ),
+            (
+                "{% if product.title.empty? %}{% endif %}",
+                "empty?",
+                "a text",
+                TEXT_HINT,
+            ),
             // A list of one of two things.
             (
                 "{% for m in product.media %}{{ m.sources.url }}{% endfor %}",
@@ -322,7 +335,8 @@ mod tests {
     fn what_may_exist_is_not_reported() {
         let code = "{% doc %}\n  @param {string} tint\n  @param {string[]} tints\n{% enddoc %}\
                     {{ tint.rgb }}{% for c in tints %}{{ c.rgb }}{% endfor %}\
-                    {{ product.empty? }}{{ product.title.empty? }}{{ product.gift_card }}\
+                    {{ product.empty? }}{{ section.empty? }}{{ section.index? }}{{ product.gift_card }}\
+                    {% for tag in current_tags %}{{ tag.total_count }}{% endfor %}\
                     {% form 'localization' %}{{ form.current_locale }}{% endform %}";
         assert_eq!(mistakes_in("snippets/a.liquid", code), [[], []]);
     }

@@ -12,6 +12,6 @@ pub const CHECK: OwnCheck = OwnCheck {
     severity: Severity::Warning,
     is_on_by_default: false,
     uses_types: true,
-    looks_at: "object property reads",
+    looks_at: "reads from known objects",
     run: |theme| look_at_reads(theme, Owners::OtherObjects),
 };

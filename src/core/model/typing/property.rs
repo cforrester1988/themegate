@@ -17,15 +17,6 @@ use crate::core::shopify::type_names::type_name_of_setting;
 
 /// `name` is nothing for a key that isn't written out, such as `[0]` or `[name]`.
 pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Property {
-    match documented_property(owner, name, context) {
-        // Themes ask many things whether they're empty, as in Ruby. Shopify documents
-        // it only for the cart.
-        Property::Missing if name == Some("empty?") => Property::Unknown(Reason::Undocumented),
-        property => property,
-    }
-}
-
-fn documented_property(owner: &Type, name: Option<&str>, context: &Context) -> Property {
     match owner {
         Type::Unknown(reason) => Property::Unknown(*reason),
         // Reading from nothing gives nothing again, without an error.

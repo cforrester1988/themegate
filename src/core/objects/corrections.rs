@@ -13,6 +13,7 @@ use crate::core::shopify::type_names::read_type_name;
 pub struct Corrections {
     missing_properties: Vec<MissingProperty>,
     wrong_types: Vec<WrongType>,
+    wrong_variables: Vec<WrongVariable>,
     wrong_filter_results: Vec<WrongFilterResult>,
     stands_for: Vec<StandsFor>,
     incomplete_objects: Vec<IncompleteObject>,
@@ -37,7 +38,17 @@ struct WrongType {
     property: String,
     /// What Shopify's list has. With anything else there, the correction isn't used.
     instead_of: String,
-    /// `untyped` when the right one isn't known.
+    /// `untyped` when the right one isn't known. An object that Shopify's list doesn't
+    /// have, such as `tag`, says what it is but leaves its properties unknown.
+    #[serde(rename = "type")]
+    type_name: String,
+}
+
+/// For a variable such as `current_tags`, which has the name of an object but holds a list.
+#[derive(Deserialize)]
+struct WrongVariable {
+    variable: String,
+    instead_of: String,
     #[serde(rename = "type")]
     type_name: String,
 }
@@ -87,6 +98,13 @@ impl Corrections {
             let earlier = properties.and_then(|object| object.properties.get_mut(&entry.property));
             if !change_type(earlier, &entry.instead_of, &entry.type_name) {
                 outdated.push(format!("{}.{}", entry.object, entry.property));
+            }
+        }
+        for entry in &self.wrong_variables {
+            let object = list.objects.get_mut(&entry.variable);
+            let earlier = object.map(|object| &mut object.variable);
+            if !change_type(earlier, &entry.instead_of, &entry.type_name) {
+                outdated.push(entry.variable.clone());
             }
         }
         for entry in &self.wrong_filter_results {
@@ -203,6 +221,9 @@ mod tests {
                 "object": "product", "property": "vendor",
                 "instead_of": "number", "type": "untyped"
             }],
+            "wrong_variables": [
+                { "variable": "current_tags", "instead_of": "number", "type": "untyped" }
+            ],
             "wrong_filter_results": [
                 { "filter": "upcase", "instead_of": "number", "type": "untyped" }
             ],
@@ -216,6 +237,7 @@ mod tests {
             "product.title",
             "wrong.title",
             "product.vendor",
+            "current_tags",
             "upcase",
             "product",
             "missing",

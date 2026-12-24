@@ -154,7 +154,6 @@
       "property": "all_tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -162,7 +161,6 @@
       "property": "tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -170,7 +168,6 @@
       "property": "all_tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -178,7 +175,6 @@
       "property": "tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -186,7 +182,6 @@
       "property": "tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -215,7 +210,6 @@
       "property": "tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -223,7 +217,6 @@
       "property": "tags",
       "instead_of": "string[]",
       "type": "tag[]",
-      "doubtful": true,
       "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     },
     {
@@ -232,6 +225,14 @@
       "instead_of": "string",
       "type": "product_option_value",
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/snippets/product-variant-picker.liquid#L70"
+    }
+  ],
+  "wrong_variables": [
+    {
+      "variable": "current_tags",
+      "instead_of": "string[]",
+      "type": "tag[]",
+      "proof": "https://web.archive.org/web/20190715204914/https://help.shopify.com/en/themes/liquid/objects/article"
     }
   ],
   "wrong_filter_results": [
@@ -251,28 +252,24 @@
       "filter": "color_desaturate",
       "instead_of": "string",
       "type": "untyped",
-      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_mix",
       "instead_of": "string",
       "type": "untyped",
-      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_modify",
       "instead_of": "string",
       "type": "untyped",
-      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     },
     {
       "filter": "color_saturate",
       "instead_of": "string",
       "type": "untyped",
-      "doubtful": true,
       "proof": "https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L107"
     }
   ],

@@ -129,11 +129,20 @@ impl ObjectList {
 impl Object {
     /// For a property that Shopify's list doesn't have.
     fn may_have(&self, property: &str) -> bool {
-        // Shopify's themes read `recommendations.performed`, and the list has `performed?`.
-        let as_question = format!("{property}?");
-        self.is_incomplete
-            || self.doubtful.contains(property)
-            || self.properties.contains_key(&as_question)
+        self.is_incomplete || self.doubtful.contains(property) || self.may_answer(property)
+    }
+
+    /// The code behind most objects isn't public, so it may have a question that the list
+    /// lacks. A text, a number or a list has none, as Liquid's public code shows.
+    fn may_answer(&self, property: &str) -> bool {
+        match property.strip_suffix('?') {
+            // Shopify documents `empty?` only for the cart.
+            Some("empty") => true,
+            Some(name) => self.properties.contains_key(name),
+            // Shopify's themes read `recommendations.performed`, and the list has
+            // `performed?`.
+            None => self.properties.contains_key(&format!("{property}?")),
+        }
     }
 }
 

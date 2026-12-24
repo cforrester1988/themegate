@@ -44,7 +44,7 @@ snippets/a.liquid:1:16: error[UndefinedSetting]: The theme setting `title` isn't
 ";
     assert!(run.stdout.contains(finding), "{}", run.stdout);
     let summary = "\nUndefinedSetting, settings reads: 1 checked, 1 not checked (50% checked)\n";
-    assert!(run.stdout.contains(summary), "{}", run.stdout);
+    assert!(run.stdout.ends_with(summary), "{}", run.stdout);
     assert_eq!(run.code, Some(1));
 }
 
@@ -363,7 +363,7 @@ fn a_tag_that_shopify_reports_nothing_about_is_named_beside_the_count() {
         let run = gate_check("own-unnoticed", &theme("own-unnoticed", &files), &[]);
         assert!(!run.stdout.contains("[UndefinedSetting]"), "{page}");
         assert!(
-            run.stdout.contains(&format!("{naming}{named}")),
+            run.stdout.ends_with(&format!("{naming}{named}")),
             "{}",
             run.stdout
         );
