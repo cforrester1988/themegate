@@ -143,6 +143,8 @@ fn a_capture_of_only_text_and_output_is_followed() {
 
 #[test]
 fn every_text_that_a_branch_can_give_is_kept() {
+    let list_or_text = "{% if a %}{% assign k = 's,m' | split: ',' %}{% else %}\
+                        {% assign k = 'l' %}{% endif %}X{% for k in k %}X{% endfor %}";
     let after_either = format!("{EITHER}X");
     let without_else = "{% if a %}{% assign k = 's' %}{% endif %}X";
     let case = "{% case a %}{% when 1 %}{% assign k = 's' %}{% when 2 %}{% assign k = 'm' %}\
@@ -152,6 +154,7 @@ fn every_text_that_a_branch_can_give_is_kept() {
         (&after_either, &["m s"]),
         (without_else, &["s"]),
         (case, &["l m s"]),
+        (list_or_text, &["unknown", "unknown"]),
         (in_both, &["s", "m"]),
     ]);
 }
@@ -187,7 +190,12 @@ fn a_branch_or_a_loop_can_rule_a_text_out() {
             "{% for p in shop[k] %}X{% endfor %}X",
             &["m s", "m s ?", "m s"],
         ),
+        ("{% for p in b %}{% else %}X{% endfor %}", &["m s ?"]),
         ("{% capture c %}X{% endcapture %}X", &["m s", "m s"]),
+        (
+            "{% if a %}{% assign k = k | append: 'x' %}X{% endif %}",
+            &["mx sx ?"],
+        ),
         // Of two names that get their text in the same branch, not every pair exists.
         ("{% assign k = k | append: k %}X", &["mm ms sm ss ?"]),
     ] {
@@ -238,6 +246,11 @@ fn a_loop_that_can_end_early_may_not_get_to_every_text() {
         (
             "{% for k in sizes %}{% render 'a' %}X{% endfor %}",
             &["m s"],
+        ),
+        (
+            "{% for p in b %}{% if a %}{% assign k = 's' %}{% else %}{% assign k = 'm' %}{% endif %}X\
+             {% if k == p %}{% continue %}{% endif %}X{% endfor %}",
+            &["m s", "m s ?"],
         ),
         // The end of a loop inside doesn't matter outside it.
         (

@@ -326,6 +326,9 @@ mod tests {
         );
         missing_in(&many.join(","), "10_time", "", &keys);
 
+        let no_metafield = in_loop("lead,zzz", "{{ product[key] }}");
+        assert!(verdicts("sections/a.liquid", &no_metafield, store()).is_empty());
+
         let in_branch = format!("{{% if size == 'lead' %}}{READ}{{% endif %}}");
         let too_long: Vec<String> = (0..51).map(|number| number.to_string()).collect();
         let too_many = "the property's name can be more texts than gate follows";
