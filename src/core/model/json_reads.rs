@@ -13,7 +13,11 @@ use crate::core::model::typing::follow::find_uses;
 use crate::core::model::typing::theme_types::PlacedRead;
 use crate::core::model::typing::theme_types::ThemeTypes;
 use crate::core::model::typing::theme_types::UnreadJson;
+use crate::core::project::files::FileKind;
+use crate::core::project::files::LiquidPath;
 use crate::core::shopify::connected_settings::find_connected_settings;
+use crate::core::shopify::liquid_file::Call;
+use crate::core::shopify::liquid_file::read_liquid_file;
 use crate::core::shopify::source_text::SourceText;
 
 /// A JSON template or section group.
@@ -21,6 +25,28 @@ pub struct JsonFile {
     /// Without any text when the file can't be opened.
     pub source: SourceText,
     pub can_be_opened: bool,
+}
+
+/// The snippets that the settings render: a "Custom Liquid" section holds a whole piece of code.
+pub fn calls_in_settings(json: &SourceText) -> Vec<Call> {
+    let mut calls = Vec::new();
+    match find_connected_settings(json, &["render", "include"]) {
+        Some(settings) => {
+            for setting in settings {
+                calls.extend(setting.liquid.calls);
+            }
+        }
+        // Broken JSON still says which names it can pass.
+        None => {
+            let file = LiquidPath {
+                path: json.path.clone(),
+                name: String::new(),
+                kind: FileKind::Template,
+            };
+            calls = read_liquid_file(file, json.text.to_string()).calls;
+        }
+    }
+    calls
 }
 
 pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settings) {

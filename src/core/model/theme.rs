@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::core::model::definitions::Definitions;
 use crate::core::model::json_reads::JsonFile;
 use crate::core::model::json_reads::add_json_reads;
+use crate::core::model::json_reads::calls_in_settings;
 use crate::core::model::meanings::Meanings;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::metaobject_pages::MetaobjectPages;
@@ -32,6 +33,7 @@ use crate::core::project::files::list_liquid_files;
 use crate::core::project::files::read_text;
 use crate::core::report::Place;
 use crate::core::report::problem::Problem;
+use crate::core::shopify::liquid_file::Call;
 use crate::core::shopify::liquid_file::LiquidFile;
 use crate::core::shopify::liquid_file::read_liquid_file;
 use crate::core::shopify::schema::NamedMetaobject;
@@ -42,6 +44,7 @@ use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::source_text::SourceText;
 
 const SETTINGS_SCHEMA: &str = "config/settings_schema.json";
+const SETTINGS_DATA: &str = "config/settings_data.json";
 
 pub struct ThemeModel {
     pub settings: Settings,
@@ -101,13 +104,18 @@ fn read_model(
     sources: Option<TypeSources>,
 ) -> Result<ThemeModel, Problem> {
     let files = read_liquid_files(theme_root)?;
-    let json_files = match &sources {
-        Some(_) => read_json_files(theme_root)?,
-        None => Vec::new(),
-    };
+    let mut json_files = Vec::new();
+    let mut settings_data = None;
+    if sources.is_some() {
+        json_files = read_json_files(theme_root)?;
+        // A new theme or an extension doesn't have it.
+        let text = read_text(theme_root, SETTINGS_DATA).ok();
+        settings_data = text.map(|text| SourceText::new(SETTINGS_DATA, text));
+    }
     Ok(build_model(
         files,
         &json_files,
+        settings_data.as_ref(),
         theme_settings,
         reported_files,
         sources,
@@ -139,10 +147,11 @@ pub fn read_liquid_files(theme_root: &Path) -> Result<Vec<LiquidFile>, Problem> 
 }
 
 /// `theme_settings` holds the reason when they can't be read, and nothing for an extension.
-/// The JSON files are only used for types.
+/// The JSON files and `settings_data` are only used for types.
 fn build_model(
     files: Vec<LiquidFile>,
     json_files: &[JsonFile],
+    settings_data: Option<&SourceText>,
     theme_settings: Option<Result<Vec<Setting>, String>>,
     reported_files: &HashSet<String>,
     sources: Option<TypeSources>,
@@ -166,7 +175,14 @@ fn build_model(
     let mut unread_code = Vec::new();
     let all_meanings = find_meanings(&files);
     if let Some(types) = &mut types {
-        add_uses(types, &files, &all_meanings, &settings, &pages);
+        // One that can't be opened can hold any call.
+        let calls = json_files.iter().all(|json| json.can_be_opened).then(|| {
+            let json = json_files.iter().map(|json| &json.source);
+            json.chain(settings_data)
+                .flat_map(calls_in_settings)
+                .collect()
+        });
+        add_uses(types, &files, &all_meanings, &settings, &pages, calls);
     }
     for (file, meanings) in files.iter().zip(&all_meanings) {
         setting_reads.extend(find_setting_reads(file, meanings, &settings));
@@ -207,13 +223,15 @@ fn build_model(
     }
 }
 
-/// What the files do with values, each with what the others pass to it.
+/// What the files do with values, each with what the others pass to it. `calls` are those
+/// outside the files, or nothing when it isn't known which there are.
 fn add_uses(
     types: &mut ThemeTypes,
     files: &[LiquidFile],
     all_meanings: &[Meanings],
     settings: &Settings,
     pages: &MetaobjectPages,
+    calls: Option<Vec<Call>>,
 ) {
     let template_names = find_template_names(files);
     let mut contexts = Vec::new();
@@ -229,7 +247,9 @@ fn add_uses(
             passed: BTreeMap::new(),
         });
     }
-    add_passed_values(&mut contexts);
+    if let Some(calls) = calls {
+        add_passed_values(&mut contexts, &calls);
+    }
     for context in &contexts {
         let uses = find_placed_uses(context);
         types.reads.extend(uses.reads);
@@ -274,7 +294,14 @@ fn broken_schema_of(file: &LiquidFile) -> Option<BrokenSchema> {
 #[cfg(test)]
 pub fn theme_of(texts: &[(&str, &str)]) -> ThemeModel {
     let (files, theme_settings) = files_of(texts);
-    build_model(files, &[], Some(theme_settings), &HashSet::new(), None)
+    build_model(
+        files,
+        &[],
+        None,
+        Some(theme_settings),
+        &HashSet::new(),
+        None,
+    )
 }
 
 /// The same for a theme app extension, with the types of all names.
@@ -285,7 +312,7 @@ pub fn extension_of(texts: &[(&str, &str)]) -> ThemeModel {
         objects: reference_objects(),
         definitions: Definitions::default(),
     };
-    build_model(files, &[], None, &HashSet::new(), Some(sources))
+    build_model(files, &[], None, None, &HashSet::new(), Some(sources))
 }
 
 /// The same with the types of all names.
@@ -303,8 +330,11 @@ pub fn theme_with_definitions(texts: &[(&str, &str)], definitions: Definitions) 
         definitions,
     };
     let mut json_files = Vec::new();
+    let mut settings_data = None;
     for (path, text) in texts {
-        if path.ends_with(".json") && *path != SETTINGS_SCHEMA {
+        if *path == SETTINGS_DATA {
+            settings_data = Some(SourceText::new(path, text.to_string()));
+        } else if path.ends_with(".json") && *path != SETTINGS_SCHEMA {
             json_files.push(JsonFile {
                 source: SourceText::new(path, text.to_string()),
                 can_be_opened: true,
@@ -315,6 +345,7 @@ pub fn theme_with_definitions(texts: &[(&str, &str)], definitions: Definitions) 
     build_model(
         files,
         &json_files,
+        settings_data.as_ref(),
         Some(theme_settings),
         &reported_files,
         Some(sources),

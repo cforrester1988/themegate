@@ -111,6 +111,40 @@ mod tests {
     }
 
     #[test]
+    fn code_in_a_setting_can_render_a_snippet_too() {
+        let settings = |code: &str| {
+            format!(
+                r#"{{ "sections": {{ "a": {{ "settings": {{ "custom_liquid": "{code}" }} }} }} }}"#
+            )
+        };
+        let unclear = "a file that renders this one passes something unknown";
+        let render = "{% render 'a', item: article %}";
+        for (path, json, expected) in [
+            ("templates/page.json", settings(render), unclear),
+            ("config/settings_data.json", settings(render), unclear),
+            // Broken JSON.
+            ("templates/page.json", render.to_string(), unclear),
+            (
+                "templates/page.json",
+                settings("{% render 'b', item: article %}"),
+                ITEM,
+            ),
+            (
+                "templates/page.json",
+                settings("{% render 'a', x: article %}"),
+                ITEM,
+            ),
+        ] {
+            let found = verdicts_in(&[
+                ("snippets/a.liquid", "{{ item.titel }}"),
+                ("sections/main.liquid", PRODUCT),
+                (path, &json),
+            ]);
+            assert_eq!(found, [expected], "{path}: {json}");
+        }
+    }
+
+    #[test]
     fn an_app_block_passes_values_to_its_own_snippets() {
         let theme = extension_of(&[
             ("snippets/a.liquid", "{{ item.titel }}{{ item.title }}"),

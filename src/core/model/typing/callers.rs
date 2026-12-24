@@ -31,8 +31,9 @@ struct Caller {
 /// What can't be told for some names of a snippet, and why.
 type UnknownNames = BTreeMap<String, Reason>;
 
-/// Fills in `passed` for each snippet.
-pub fn add_passed_values(contexts: &mut [Context]) {
+/// Fills in `passed` for each snippet. Nothing is known about what the `calls_elsewhere` pass:
+/// they aren't in one of the files.
+pub fn add_passed_values(contexts: &mut [Context], calls_elsewhere: &[Call]) {
     let mut callers = Vec::new();
     for (file, context) in contexts.iter().enumerate() {
         if context.file.calls.iter().any(|call| is_for_snippet(&call)) {
@@ -42,6 +43,13 @@ pub fn add_passed_values(contexts: &mut [Context]) {
     }
     callers.sort_by_key(|caller| &contexts[caller.file].file.source.path);
     let mut unknown = find_unread_calls(contexts, &callers);
+    for call in calls_elsewhere.iter().filter(is_for_snippet) {
+        for index in snippets_named(call.name.as_deref(), contexts) {
+            for argument in &call.arguments {
+                unknown[index].insert(argument.name.clone(), Reason::UnclearArgument);
+            }
+        }
+    }
     // So a snippet that renders itself doesn't take its own names for unknown.
     for (index, names) in names_passed(contexts, &callers).into_iter().enumerate() {
         let nothing_yet = names.into_iter().map(|name| (name, Passed::nothing_yet()));

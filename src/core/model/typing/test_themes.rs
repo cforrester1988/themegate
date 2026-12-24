@@ -49,7 +49,7 @@ pub fn reads_of_files(
             passed: BTreeMap::new(),
         });
     }
-    add_passed_values(&mut contexts);
+    add_passed_values(&mut contexts, &[]);
     let mut reads = Vec::new();
     for context in &contexts {
         let uses = find_uses_with_callers(context);

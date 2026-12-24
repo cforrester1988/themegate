@@ -972,4 +972,22 @@ snippets/fit.liquid:1:14: warning[MetafieldValue]: `regulr` isn't one of the cho
     let may_not_run =
         "it doesn't work with what other files pass now, but it may only run for something else";
     assert_eq!(unchecked[may_not_run], 1, "{unchecked}");
+
+    // A template that can't be opened, here because it's a folder, can pass anything.
+    let config = format!("{config}ignore: [templates/old.json]\n");
+    let with_folder = [
+        &[
+            (".theme-check.yml", config.as_str()),
+            ("templates/old.json/a.txt", ""),
+        ],
+        &files[1..],
+    ]
+    .concat();
+    let folder = theme("own-callers-old", &with_folder);
+    let run = gate_check("own-callers-old", &folder, &[]);
+    assert!(
+        places(&run.stdout, "MetafieldValue").is_empty(),
+        "{}",
+        run.stdout
+    );
 }
