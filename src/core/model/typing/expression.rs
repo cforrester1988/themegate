@@ -26,10 +26,12 @@ pub fn type_of(
         Expression::Lookup(lookup) => type_of_lookup(lookup),
         Expression::Filtered { value, filters } => {
             let mut result = type_of(value, type_of_lookup, objects);
+            let type_of_part = |part: &Expression| type_of(part, type_of_lookup, objects);
             for filter in filters {
-                let argument = filter.argument.as_ref();
-                let argument = argument.map(|argument| type_of(argument, type_of_lookup, objects));
-                result = apply(filter, &result, argument, objects);
+                let argument = filter.argument.as_ref().map(type_of_part);
+                let mut others = filter.other_arguments.iter().map(type_of_part);
+                let others_have_metafield = others.any(|other| other.is_from_metafield());
+                result = apply(filter, &result, argument, others_have_metafield, objects);
             }
             result
         }
@@ -37,14 +39,21 @@ pub fn type_of(
 }
 
 /// Keeps in mind that something from a metafield went into the result, as the value or as in
-/// `append: product.metafields.custom.unit.value`.
-fn apply(filter: &Filter, value: &Type, argument: Option<Type>, objects: &ObjectList) -> Type {
+/// `replace: 'X', product.metafields.custom.unit.value`.
+fn apply(
+    filter: &Filter,
+    value: &Type,
+    argument: Option<Type>,
+    others_have_metafield: bool,
+    objects: &ObjectList,
+) -> Type {
     let plain = value.without_origin();
     if filter.adds_nothing && plain == Type::Text {
         return value.clone();
     }
-    let is_from_metafield =
-        value.is_from_metafield() || argument.as_ref().is_some_and(Type::is_from_metafield);
+    let is_from_metafield = value.is_from_metafield()
+        || argument.as_ref().is_some_and(Type::is_from_metafield)
+        || others_have_metafield;
     let argument = argument.map(|argument| argument.without_origin());
     let result = result_of(filter, plain, argument, objects);
     if is_from_metafield {

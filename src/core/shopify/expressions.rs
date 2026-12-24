@@ -29,6 +29,8 @@ pub struct Filter {
     pub name: String,
     /// The first argument that has no name, such as `'x'` in `default: 'x', allow_false: true`.
     pub argument: Option<Expression>,
+    /// What comes after it, and every argument with a name.
+    pub other_arguments: Vec<Expression>,
     /// Whether it's `append: ''` or `prepend: ''`. Themes write that to get an empty text for
     /// `nil`, and any other text stays as it is.
     pub adds_nothing: bool,
@@ -61,12 +63,20 @@ pub fn to_expression(node: &Node) -> Expression {
 }
 
 fn to_filter(filter: &LiquidFilter) -> Filter {
-    let mut arguments = filter.args.iter();
-    let argument = arguments.find(|argument| !matches!(argument, Node::NamedArgument(_)));
+    let mut argument = None;
+    let mut other_arguments = Vec::new();
+    for node in &filter.args {
+        match node {
+            Node::NamedArgument(named) => other_arguments.push(to_expression(&named.value)),
+            _ if argument.is_none() => argument = Some(node),
+            _ => other_arguments.push(to_expression(node)),
+        }
+    }
     let is_empty_text = matches!(argument, Some(Node::String(text)) if text.value.is_empty());
     Filter {
         name: filter.name.to_string(),
         argument: argument.map(to_expression),
+        other_arguments,
         adds_nothing: matches!(filter.name.as_ref(), "append" | "prepend") && is_empty_text,
     }
 }
