@@ -143,7 +143,7 @@ impl DefinitionFile {
     }
 
     /// Every definition with the name it has in Liquid, or close to it.
-    fn named_definitions(&self) -> Vec<(String, &Definition)> {
+    pub fn named_definitions(&self) -> Vec<(String, &Definition)> {
         let mut named = self.named_metafields();
         for (metaobject, fields) in &self.metaobjects {
             for (field, definition) in fields {
@@ -153,7 +153,7 @@ impl DefinitionFile {
         named
     }
 
-    pub fn named_metafields(&self) -> Vec<(String, &Definition)> {
+    fn named_metafields(&self) -> Vec<(String, &Definition)> {
         let mut named = Vec::new();
         for (kind, namespaces) in &self.metafields {
             for (namespace, keys) in namespaces {

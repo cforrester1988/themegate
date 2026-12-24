@@ -18,12 +18,12 @@ Themes keep whole records in metaobjects: authors, locations, size charts. A ren
 - R6 Mixed references: a reference that allows several types is one of them, and a field is reported only if none has it. A reference without a known target is unknown, never a type of its own.
 
 ## Acceptance criteria
-- [ ] A1 Every way in (R1, R2): one right and one wrong field for each. Shown by: tests.
-- [ ] A2 Templates (R3): one type, two types sharing a section, a section with presets, and a section no template uses. Shown by: tests.
-- [ ] A3 Schemas, `system` and mixed references (R4 to R6). Shown by: tests.
-- [ ] A4 The private theme (R1): its reports are counted with the public themes', under the same limit, and each wrong one is fixed or explained before the merge. Shown by: totals in the local log.
-- [ ] A6 Precision (R1): same method and limits as object-properties A2, on the same four public themes, with definition files written by hand for the names they read. With no reports there, it stays off. Shown by: the table of reports in Progress.
-- [ ] A5 Changed definitions (R1): on a small theme, removing a field and changing a type each report every place that reads it. Shown by: tests.
+- [x] A1 Every way in (R1, R2): one right and one wrong field for each. Shown by: tests.
+- [x] A2 Templates (R3): one type, two types sharing a section, a section with presets, and a section no template uses. Shown by: tests.
+- [x] A3 Schemas, `system` and mixed references (R4 to R6). Shown by: tests.
+- [x] A4 The private theme (R1): its reports are counted with the public themes', under the same limit, and each wrong one is fixed or explained before the merge. Shown by: totals in the local log.
+- [x] A6 Precision (R1): same method and limits as object-properties A2, on the same four public themes, with definition files written by hand for the names they read. With no reports there, it stays off. Shown by: the table of reports in Progress.
+- [x] A5 Changed definitions (R1): on a small theme, removing a field and changing a type each report every place that reads it. Shown by: tests.
 
 ## Out of scope
 - Whether an entry with a given handle exists: that's store content, not a definition.
@@ -46,7 +46,53 @@ The private theme is read-only and its results stay out of tracked files.
 3. Precision and the private theme (A4, A6).
 
 ## Progress
-Not started.
+All steps are built. `UndefinedMetaobject` stays **off by default**: the four public themes don't read a single metaobject, so A6 shows nothing about how precise it is.
+
+### Count on the four public themes
+With all four checks that use types on, and a definitions file written by hand for the metafields they read. Its list of metaobjects is empty, because a search for `metaobject` in the themes finds only one line of documentation, in Horizon.
+
+| Theme | Reports | Types and fields checked | Unchecked |
+| --- | --- | --- | --- |
+| Horizon | 0 | 0 | 0 |
+| Dawn | 0 | 0 | 0 |
+| Skeleton | 0 | 0 | 0 |
+| KS BootShop | 0 | 0 | 0 |
+| The private theme, definitions from its store | 0 | 184 | 4, all with a computed name |
+
+The other three checks give the same reports on these as before.
+
+Two trials on a copy of the private theme with changed definitions:
+- Each of 178 fields removed in turn: 105 reports for 51 fields, and none for another field or type. A text search found no read that should have been reported and wasn't, apart from the known limits below.
+- Four types renamed in turn: 23 reports, at every place in the code, the schemas and the template's name.
+
+### Shown by
+- A1, A2, A3: tests in `src/check/undefined_metaobject.rs`, and for `count` and `system` in `src/check/property_reads.rs`. A5: `a_changed_definition_reports_every_place_that_reads_it` there, and the trials. A4: `target/scratch/private-reports.md`.
+- Through the command, with the check alone and with the others: `tests/own_checks.rs`.
+
+### From Shopify's documentation
+Read on 2026-12-24.
+- `metaobjects.<type>` has `values` and `values_count`, and any other name is a handle. A field of an entry is a metafield: it's printed directly or read with `.value`.
+- A list of references has a `count` and can be looped over. A `metaobject_list` setting is an array that has a `count` too.
+- Templates are `templates/metaobject/{type}.json`, and alternate ones add a suffix after a dot. A template for one market leaves out what it shares with its parent.
+- The theme editor connects a block's setting with `closest.metaobject[<type>]`, which gives one entry.
+- `product_review` is a standard type without `shopify--`, and a setting can use a standard type that the store didn't turn on.
+
+### Calls made by the implementer
+- A template in `templates/metaobject` whose type isn't defined is reported once, at its first line. Otherwise all reads in it would silently become unchecked after a type is renamed.
+- After a type that isn't defined, its fields are unchecked. So one wrong type is one report for each place that names it.
+- A metafield whose definition points to a type that isn't in the file isn't reported: the mistake isn't in the theme.
+- `metaobject` in a section that templates of two types use is unknown, as R3 says, and not one of the two.
+- `metaobjects[type]` is unknown when `type` is a variable, also after `assign type = 'author'`. Known texts come with [following-values](following-values.md).
+- `product_review` counts as Shopify's own, like `shopify--`.
+- Items of a list of references that are read with `first`, `last` or a number count as entries, though Shopify only documents the loop. If they give anything, it's an entry.
+- A name that only exists under `system`, such as `handle`, gets a hint that says so.
+- Files that disagree on a field now end the run with code 2 when any of the four checks is on.
+
+### Known limits
+- What a snippet reads from an entry that it gets as a parameter isn't followed, and only counted when its `{% doc %}` says `{metaobject}`. The same goes for entries after a filter such as `sort_natural`, and for those behind a computed field. In the private theme that's a good part of the reads.
+- `{{ section.settings.author.name.value }}` in a JSON template, presets, and `default` values aren't looked at.
+- Whether a loop over `metaobjects.author`, without `.values`, gives anything isn't documented, so what is read in it is unchecked.
+- `{{ author.handle }}` is reported when the type has no such field, because Shopify's object list has only `system` on `metaobject`. Nobody has seen what it prints. Print it once in a development store before the check goes on by default.
 
 ## Review
 Not reviewed.

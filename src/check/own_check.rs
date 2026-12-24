@@ -15,7 +15,7 @@ pub struct OwnCheck {
     /// Whether it runs when the config doesn't say `enabled` for it.
     pub is_on_by_default: bool,
     /// Whether it needs `types` in the model, which take time to work out. The definitions
-    /// of metafields are read for them.
+    /// of metafields and metaobjects are read for them.
     pub uses_types: bool,
     /// What it looks at, in the plural, for the summary.
     pub looks_at: &'static str,

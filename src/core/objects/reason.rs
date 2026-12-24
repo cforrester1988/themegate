@@ -39,14 +39,35 @@ pub enum Reason {
     AppDefinition,
     /// The metafield isn't in a file that should have it. Its check reports that.
     NoDefinition,
-    /// Two definitions files give the metafield different types.
+    /// Two definitions files give the metafield, or the metaobject's field, different types.
     ConflictingDefinitions,
     /// `product.metafields.custom.size` is a metafield, or else the number of metafields.
     BuiltInName,
     /// Shopify doesn't say exactly what a metafield of this type holds.
     MetafieldType,
-    /// Nothing compares the fields of metaobjects with their definitions yet.
-    MetaobjectField,
+    /// Nothing says which type of metaobject it is: a metafield's definition without a target,
+    /// or a `{% doc %}` that only says `metaobject`.
+    UnknownMetaobjectType,
+    /// No definitions file covers this type of metaobject.
+    MetaobjectNotRead,
+    /// The same for a type of Shopify's own. Its definition isn't always among a store's.
+    StandardMetaobject,
+    /// The type isn't in a file that should have it. The check on metaobjects reports that,
+    /// where the type is named.
+    NoMetaobjectType,
+    /// The type is defined without this field. The same check reports that.
+    NoMetaobjectField,
+    /// `metaobject` in a file that isn't a metaobject template or a section.
+    MetaobjectOfPage,
+    /// `metaobject` in a section that the theme editor can add to any template.
+    SectionWithPresets,
+    /// `metaobject` in a section that isn't only on templates of one type.
+    SectionOnOtherPages,
+    /// `metaobject` in a section that no file uses.
+    UnusedSection,
+    /// `metaobject` in a section that may be on a template with broken JSON, or used by code
+    /// that Shopify's parser left as text.
+    SectionInUnreadCode,
     /// `product.titel.size`: there is no `titel` to read from.
     AfterMissingProperty,
     /// A loop over something that isn't a list.
@@ -79,12 +100,29 @@ impl Reason {
             Reason::DefinitionNotRead => "no definitions file covers these metafields",
             Reason::AppDefinition => "an app can hide its definitions, and no file covers them",
             Reason::NoDefinition => "the metafield isn't defined",
-            Reason::ConflictingDefinitions => "definitions files give the metafield two types",
+            Reason::ConflictingDefinitions => "definitions files give it two types",
             Reason::BuiltInName => {
                 "`size`, `first` and `last` also work without a metafield of that name"
             }
             Reason::MetafieldType => "Shopify doesn't say what this type of metafield holds",
-            Reason::MetaobjectField => "gate doesn't check the fields of metaobjects yet",
+            Reason::UnknownMetaobjectType => "nothing says which type of metaobject it is",
+            Reason::MetaobjectNotRead => "no definitions file covers this type of metaobject",
+            Reason::StandardMetaobject => {
+                "Shopify can leave out definitions of its own, and no file has this one"
+            }
+            Reason::NoMetaobjectType => "the metaobject's type isn't defined",
+            Reason::NoMetaobjectField => "the metaobject's field isn't defined",
+            Reason::MetaobjectOfPage => {
+                "which type the page's metaobject has is only known in its template and sections"
+            }
+            Reason::SectionWithPresets => {
+                "the section has presets, so it can be added to a template of another type"
+            }
+            Reason::SectionOnOtherPages => {
+                "the section isn't only on templates of one type of metaobject"
+            }
+            Reason::UnusedSection => "no template uses the section",
+            Reason::SectionInUnreadCode => "code that can't be read may use the section",
             Reason::AfterMissingProperty => "the property before it doesn't exist",
             Reason::NotAList => "it comes from a loop over something that isn't a list",
             Reason::SettingType => "Shopify doesn't say what this type of setting holds",

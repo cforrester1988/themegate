@@ -1,8 +1,10 @@
-//! Answers what a metafield is and what its `value` holds, by its definition.
+//! Answers what a metafield is and what its `value` holds, by its definition. The field of a
+//! metaobject is a metafield too.
 //!
 //! From Shopify's TypeSystem.ts at 2c67a54: `metafieldDefinitionsObjectMap`,
 //! `METAFIELD_TYPE_TO_TYPE`, `metafieldReturnType` and `customMetafieldTypeEntries`.
 
+use crate::core::model::definition_file::Definition;
 use crate::core::model::definitions::Answer;
 use crate::core::model::definitions::belongs_to_an_app;
 use crate::core::model::typing::context::Context;
@@ -15,8 +17,7 @@ use crate::core::objects::types::Type;
 pub fn metafield(kind: &str, namespace: &str, key: &str, context: &Context) -> Property {
     let reason = match context.definitions.metafield(kind, namespace, key) {
         Answer::Defined(definition) => {
-            let value = type_of_value(&definition.type_name);
-            return Property::Exists(Type::Metafield(Box::new(value)));
+            return Property::Exists(defined_metafield(&definition));
         }
         Answer::NotDefined | Answer::NotInReducedFile
             if matches!(key, "size" | "first" | "last") =>
@@ -39,18 +40,45 @@ pub fn property_of_metafield(value: &Type, name: &str, context: &Context) -> Pro
     }
 }
 
-fn type_of_value(type_name: &str) -> Type {
-    let Some(item) = type_name.strip_prefix("list.") else {
-        return type_of_one(type_name);
-    };
-    match type_of_one(item) {
-        // It isn't a plain list but a kind of collection: it has a `count` and no `size`.
+pub fn defined_metafield(definition: &Definition) -> Type {
+    Type::Metafield(Box::new(type_of_value(definition)))
+}
+
+fn type_of_value(definition: &Definition) -> Type {
+    let type_name = definition.type_name.as_str();
+    let item = type_name.strip_prefix("list.");
+    let is_list = item.is_some();
+    let item = item.unwrap_or(type_name);
+    if matches!(item, "metaobject_reference" | "mixed_reference") {
+        let target = type_of_target(definition);
+        return if is_list {
+            Type::References(Box::new(target))
+        } else {
+            target
+        };
+    }
+    let its_type = type_of_one(item);
+    if !is_list {
+        return its_type;
+    }
+    match its_type {
+        // It isn't a plain list, and only references to metaobjects are followed.
         Type::Object(_) if item.ends_with("_reference") => Type::Unknown(Reason::MetafieldType),
         Type::Unknown(reason) => Type::Unknown(reason),
         // Shopify's code leaves texts out here by accident: `url_reference` is a text, so texts
         // count as references there.
         known => Type::list_of(known),
     }
+}
+
+/// The metaobject that a reference points to. A mixed reference allows several types.
+fn type_of_target(definition: &Definition) -> Type {
+    let targets = definition.metaobjects.iter().flatten();
+    let types: Vec<Type> = targets.cloned().map(Type::Metaobject).collect();
+    if types.is_empty() {
+        return Type::UnclearMetaobject(Reason::UnknownMetaobjectType);
+    }
+    Type::one_of(types)
 }
 
 fn type_of_one(type_name: &str) -> Type {
@@ -66,7 +94,6 @@ fn type_of_one(type_name: &str) -> Type {
         "collection_reference" => Type::object("collection"),
         "variant_reference" => Type::object("variant"),
         "page_reference" => Type::object("page"),
-        "metaobject_reference" => Type::object("metaobject"),
         "weight" | "volume" | "dimension" => Type::object("measurement"),
         "color" | "rating" | "money" => Type::object(type_name),
         _ => Type::Unknown(Reason::MetafieldType),
@@ -101,6 +128,8 @@ mod tests {
     fn a_value_has_the_type_of_its_definition() {
         let measurement = Type::object("measurement");
         let not_known = Type::Unknown(Reason::MetafieldType);
+        // These definitions have no targets.
+        let no_target = Type::UnclearMetaobject(Reason::UnknownMetaobjectType);
         for (type_name, expected) in [
             ("single_line_text_field", Type::Text),
             ("multi_line_text_field", Type::Text),
@@ -113,7 +142,7 @@ mod tests {
             ("collection_reference", Type::object("collection")),
             ("variant_reference", Type::object("variant")),
             ("page_reference", Type::object("page")),
-            ("metaobject_reference", Type::object("metaobject")),
+            ("metaobject_reference", no_target.clone()),
             ("boolean", Type::Boolean),
             ("color", Type::object("color")),
             ("weight", measurement.clone()),
@@ -122,7 +151,11 @@ mod tests {
             ("rating", Type::object("rating")),
             ("money", Type::object("money")),
             ("json", not_known.clone()),
-            ("mixed_reference", not_known.clone()),
+            ("mixed_reference", no_target.clone()),
+            (
+                "list.metaobject_reference",
+                Type::References(Box::new(no_target)),
+            ),
             ("rich_text_field", not_known.clone()),
             ("file_reference", not_known.clone()),
             // Not in Shopify's mapping.

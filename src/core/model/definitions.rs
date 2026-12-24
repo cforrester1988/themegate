@@ -102,32 +102,54 @@ impl Definitions {
         names
     }
 
-    #[allow(
-        dead_code,
-        reason = "the check on metaobjects will be the first to use it"
-    )]
+    /// Every metaobject type with each of its fields.
+    pub fn metaobject_fields(&self) -> Vec<(&str, &str)> {
+        let mut names = Vec::new();
+        for file in &self.files {
+            for (metaobject, fields) in &file.contents.metaobjects {
+                for field in fields.keys() {
+                    names.push((metaobject.as_str(), field.as_str()));
+                }
+            }
+        }
+        names
+    }
+
+    pub fn has_metaobject(&self, metaobject: &str) -> bool {
+        self.files
+            .iter()
+            .any(|file| file.contents.metaobjects.contains_key(metaobject))
+    }
+
+    /// The files that a missing metaobject type, or a missing field of it, should have been
+    /// in, described as in `files_covering`.
+    pub fn files_covering_metaobject(&self, metaobject: &str) -> Vec<String> {
+        let covering = self
+            .files
+            .iter()
+            .filter(|file| file.covers_metaobject(metaobject));
+        covering.map(LoadedFile::description).collect()
+    }
+
     pub fn metaobject_field(&self, metaobject: &str, field: &str) -> Answer {
         let mut answers = Vec::new();
         for file in &self.files {
             let fields = file.contents.metaobjects.get(metaobject);
-            let all_were_read = file.contents.read.metaobjects && !belongs_to_an_app(metaobject);
-            // A type that's in the file has all of its fields there.
-            let was_read = all_were_read || fields.is_some();
             answers.push(match fields.and_then(|fields| fields.get(field)) {
                 Some(definition) => Answer::Defined(definition.clone()),
-                None => file.answer_for_missing(was_read),
+                None => file.answer_for_missing(file.covers_metaobject(metaobject)),
             });
         }
         combine(answers)
     }
 
-    /// One message for each metafield that has different types in two files. No check reads
-    /// metaobjects yet, so those don't count.
+    /// One message for each metafield, and each field of a metaobject, that has different
+    /// types in two files.
     pub fn conflicts(&self) -> Vec<String> {
         let mut first_seen: BTreeMap<String, (&LoadedFile, &str)> = BTreeMap::new();
         let mut messages = Vec::new();
         for file in &self.files {
-            for (name, definition) in file.contents.named_metafields() {
+            for (name, definition) in file.contents.named_definitions() {
                 let (first_file, first_type) = first_seen
                     .entry(name.clone())
                     .or_insert((file, &definition.type_name));
@@ -161,6 +183,14 @@ impl LoadedFile {
         is_owner_kind(kind)
             && (read.namespaces.contains(namespace)
                 || read.metafields.contains(kind) && !belongs_to_an_app(namespace))
+    }
+
+    /// The same for a type of metaobject. One that's in the file has all of its fields there.
+    fn covers_metaobject(&self, metaobject: &str) -> bool {
+        self.contents.metaobjects.contains_key(metaobject)
+            || self.contents.read.metaobjects
+                && !belongs_to_an_app(metaobject)
+                && !is_standard_metaobject(metaobject)
     }
 
     fn keys(&self, kind: &str, namespace: &str) -> BTreeMap<String, Definition> {
@@ -200,6 +230,14 @@ impl LoadedFile {
 /// write `$app` for the start of the name, which no file has.
 pub fn belongs_to_an_app(name: &str) -> bool {
     name.starts_with("app--") || name == "$app" || name.starts_with("$app:")
+}
+
+/// Whether it's one of the types that Shopify defined itself. A store can use those without
+/// having their definitions: a metafield can point to one that isn't in Shopify's answer, and
+/// a setting can have one that the store didn't turn on.
+/// <https://shopify.dev/docs/apps/build/metaobjects/list-of-standard-definitions>
+pub fn is_standard_metaobject(name: &str) -> bool {
+    name.starts_with("shopify--") || name == "product_review"
 }
 
 /// Makes one answer from what each file says about the same name. The strongest one wins:
@@ -337,16 +375,27 @@ mod tests {
 
     #[test]
     fn two_types_for_one_name_are_a_conflict_that_names_both_files() {
-        let definitions = load("conflict", &[STORE, APP, STORE]).unwrap();
+        let other_name = STORE.replace(
+            r#""name": { "type": "single_line_text_field" }"#,
+            r#""name": { "type": "json" }"#,
+        );
+        let definitions = load("conflict", &[STORE, APP, STORE, &other_name]).unwrap();
 
         assert_eq!(
             definitions.metafield("product", "custom", "width"),
             Answer::Conflict
         );
+        assert_eq!(
+            definitions.metaobject_field("author", "name"),
+            Answer::Conflict
+        );
         let conflicts = definitions.conflicts();
-        assert_eq!(conflicts.len(), 1, "{conflicts:?}");
+        assert_eq!(conflicts.len(), 2, "{conflicts:?}");
         for part in ["product.metafields.custom.width", "0.json", "1.json"] {
             assert!(conflicts[0].contains(part), "{conflicts:?}");
+        }
+        for part in ["metaobjects.author: name", "0.json", "3.json"] {
+            assert!(conflicts[1].contains(part), "{conflicts:?}");
         }
     }
 
@@ -411,6 +460,8 @@ mod tests {
         assert_eq!(covered, Answer::NotDefined);
         let hidden_type = store.metaobject_field("app--1--size", "x");
         assert_eq!(hidden_type, Answer::NotRead);
+        let standard_type = store.metaobject_field("shopify--size", "x");
+        assert_eq!(standard_type, Answer::NotRead);
         let missing_field = store.metaobject_field("app--1--author", "x");
         assert_eq!(missing_field, Answer::NotDefined);
     }
