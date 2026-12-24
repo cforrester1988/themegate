@@ -1,6 +1,6 @@
 # Themegate
 
-A command-line toolkit, in Rust, for people who build Shopify themes and apps. The project is `themegate`, the command is `gate`. It is private for now and meant to become public with its history.
+A command-line toolkit, in Rust, for people who build Shopify themes and apps. The project is `themegate`, the command is `gate`. The repository and its history are public, so nothing private goes into a file, a commit message or a branch name.
 
 ## Where things are
 - [.agents/plans/roadmap.md](.agents/plans/roadmap.md): the order of work, one plan per item beside it. `decisions.md` there holds what's settled, `specs/` what the program promises.
@@ -43,4 +43,4 @@ Helper scripts are Python 3 with the standard library only, typed, one file each
 - The remote belongs to `cforrester1988`. `.agents/local.md` says how to use that account.
 
 ## Ask the user first
-Making the repository public, publishing a package, reserving a name, and anything on a store.
+Publishing a package, reserving a name, and anything on a store.

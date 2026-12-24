@@ -55,7 +55,7 @@ Tests never touch the real shared copy (`~/.cache/theme-liquid-docs-nodejs`, or 
 All steps are built.
 
 - A1: `tests/output.rs`, and `src/main.rs` for the format that wrong options ask for.
-- A2: the test in `src/core/report/github.rs`, and one real annotation in the CI run of the merge (51419927668). GitHub showed the file `annotation theme/templates/page, 100%.liquid`, lines 2 to 3, the title and the message with its `%`, `:`, comma and line break. The workflow step that made it has been taken out again.
+- A2: the test in `src/core/report/github.rs`, and one real annotation in the CI run of the merge. GitHub showed the file `annotation theme/templates/page, 100%.liquid`, lines 2 to 3, the title and the message with its `%`, `:`, comma and line break. The workflow step that made it has been taken out again.
 - A3: the test in `src/check/runner.rs`.
 - A4: `tests/unfinished.rs`, for Liquid, JSON and whole folders, and each is named once. A locked folder is left out only when the config ignores every file that could be in it.
 - A5: Horizon with `unshare -rn` and a saved copy gave the same output, byte for byte, as with the network. `tests/unfinished.rs` does the same on a small theme.
