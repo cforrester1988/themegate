@@ -80,8 +80,8 @@ Steps 1 and 2 are built. Step 3 goes on `feature/more-filters`.
 - A3, A4: `unknown_tests.rs`.
 - A5: a number given to `image_url` is tested. `external_video_tag` is one of R5's, so this stays open.
 - A6: `texts_in_two_languages`.
-- A7: `sample_tests.rs`. 115 of Horizon's 146 snippets (78%) have no unknown value from a filter or tag, and 110 have none at all and no error. Dawn: 19 of 40 (47%), and 17. A second run gives the same. The test fills each `{% doc %}` parameter by its name or type, and takes the settings from the theme's own file without types. A gap behind a condition that the sample store doesn't meet isn't seen.
-- Most frequent causes on Horizon: `color_brightness` 13, `line_item.index` 9, `font_modify` 8, `money_without_currency` 5, `color_contrast` 4, `standard_event_data` 4. On Dawn: `item_count_for_variant` 11, `money_with_currency` 9, `line_item.index` 6, `line_items_for` 6, `image_url` without a size 5.
+- A7: `sample_tests.rs`. 114 of Horizon's 146 snippets (78%) have no unknown value from a filter or tag, and 109 have none at all and no error. Dawn: 20 of 40 (50%), and 17. An unknown value decides a condition in 18 and 6. Rendered in reverse order they give the same. The test fills each `{% doc %}` parameter by its name or type, and takes the settings from the theme's own file without types. A gap behind a condition that the sample store doesn't meet isn't seen.
+- Most frequent causes on Horizon: `color_brightness` 13, `line_item.index` 9, `font_modify` 8, `money_without_currency` 5, `section` 5, `color_contrast` 4, `standard_event_data` 4. On Dawn: `item_count_for_variant` 11, `money_with_currency` 9, `image_url` without a size 6, `line_item.index` 6, `line_items_for` 6, `section` 5.
 - A8: open for R5's, and for the review.
 - `gate check` prints the same as before on Horizon and Dawn, in the same time.
 
@@ -118,7 +118,18 @@ Known limits, for [page-rendering](page-rendering.md) and [snippet-tests](snippe
 - The sample store has 179 of the 228 property names that Horizon and Dawn read. The rest belong to pages, blocks, colors, fonts, or states that sample-store adds.
 
 ## Review
-Not reviewed.
+First round on a69e640: a reviewer who read it and a verifier who tried about 390 inputs. All findings but the ones below were reproduced and fixed. They came down to three causes:
+- An unknown value could pass for a known one: in `compact`, `case`, `cycle`, `forloop`, a loop with an `offset`, and where the gem's filters make a text or a number of an object. The same was found in `tablerow`, `{% render ... for %}`, `slice` and sums.
+- The data wasn't checked for the kind of its values, so the theme got the blame.
+- Some rules are on other pages than the filter's own: prices from 1000.00, `loading`, the default `srcset`, flags, the theme's date formats, `&` in JSON.
+
+Not changed:
+- A money object doesn't print its cents. Shopify's list has no property that could hold them.
+- `collections['']` counts as there. The documentation says that an object without a value is truthy and `empty`, and doesn't mention an empty handle.
+
+`render_context.rb`, `unknown_in_tags.rb` and `filter_calls.rb` say which method of the gem each part stands in for, and which test fails without it. Each part was switched off once to see that test fail.
+
+The second round is open.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for the counts, `research/corpus/engine.md` and `kit.rb` for typed data in the prototype.
