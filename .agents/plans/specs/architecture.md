@@ -40,7 +40,7 @@ The person who maintains this is new to Rust and works alone. Code that a newcom
 - **CR3 Comments say why,** or point to the Shopify behaviour that forces something odd. They don't repeat the code.
 - **CR4 One error type** for the program, with messages a user can act on. No `unwrap`, `expect` or `panic!` outside tests, and no `unsafe`.
 - **CR5 The plain way first.** No macros of our own. No trait or generic type until it has two real users. Copy a value instead of adding a lifetime, unless a speed limit in the overview is missed and a measurement shows why.
-- **CR6 A check is one file:** what it reports, its message and its tests, plus one line in the list of checks. It's a plain function that takes the model and returns findings and unchecked places. Settings, severity, `ignore`, silencing comments and counting exist once, outside it.
+- **CR6 A check is one file:** what it reports, its message and its tests, plus one line in the list of checks. It's a plain function that takes the model and returns findings and unchecked places. Two checks that differ only in what they look at may share their code in a file beside them. Settings, severity, `ignore`, silencing comments and counting exist once, outside it.
 - **CR7 Reading is part of the review.** For each new or much-changed file, the reviewer writes in two sentences what it does, from the code alone, and names anything that had to be read twice. Those places are findings, to be fixed before the merge.
 
 CR2, CR4 and the ban on macros of our own are lint settings or a search, so the check command enforces them. An exception carries a comment with its reason. The rest is judged under CR7.

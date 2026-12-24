@@ -13,9 +13,9 @@ Integrate: automatically, once the checks and review pass
 - R1 Two checks with the same code. `UnknownProperty` reports a property that a section, a block, `forloop`, a text, a number, a boolean or a list doesn't have, apart from `size`, `first` and `last` where Liquid allows them. `UnknownObjectProperty` does it for every other Shopify object, and for a name that can hold one. No read is reported or counted by both.
 - R2 Several possible types: reported only if none of them has the property.
 - R3 Unknown stays quiet: anything the type model calls unknown is counted, not reported.
-- R4 Hint: the closest property of the same object, one typing mistake away at most, or `section.settings.x` or `block.settings.x` when the schema has that setting.
+- R4 Hint: the closest property of the same object, one typing mistake away at most, or `.settings.x` when the schema of the section or block has that setting.
 - R6 Coverage is printed as CK15 says, and is in the JSON.
-- R5 `UnknownObjectProperty` is off by default. So is `UnknownProperty`, until a fresh count (A8) has at most 1 wrong report in 20. Turning it on is one line.
+- R5 `UnknownObjectProperty` is off by default. So is `UnknownProperty`, until a fresh count (A8) has at most 1 wrong report in 20. Progress lists what changes when it's turned on.
 
 ## Acceptance criteria
 - [x] A1 Real mistakes (R1, R4): `product.titel`, `item.product.vendr` in a cart loop, and `.width` on a text are reported with a sensible hint. Shown by: tests.
@@ -53,7 +53,12 @@ No store is used to settle a doubtful property. If the documentation doesn't set
 5. Turn it on, or leave it off and record why in the decisions log and the checks spec (R5, A6).
 
 ## Progress
-Built as two checks, both **off by default**. Left: the fresh count (A8). If it passes, `is_on_by_default` in `src/check/unknown_property.rs` becomes `true`, with the sentences about it in `docs/checks.md`, the checks spec and D37.
+Built as two checks, both **off by default**. Left: the fresh count (A8). If it passes, turning `UnknownProperty` on takes:
+- `is_on_by_default` in `src/check/unknown_property.rs`, and the two outputs in `tests/check_command.rs` that fail then.
+- `docs/checks.md`, the sentence in `docs/output.md` that `UndefinedSetting` is the only one on, and D37.
+- `specs/rendering.md`, the table's row for `UnknownProperty`.
+- `roadmap.md`, row 8 and the current state.
+- Here: the status, R5, A8 and the start of Progress.
 
 **The narrow form of `UnknownProperty` was chosen after seeing the results below,** so they can't prove that it's precise. That takes themes nobody has looked at yet.
 
@@ -101,7 +106,7 @@ Every report on the public themes. None of the properties is in Shopify's list o
 
 - A1, A5: tests in `src/check/property_reads.rs`. A7: `tests/own_checks.rs`. A3: the totals above; the list is in `target/scratch/private-reports.md`.
 - A2: not passed. 37 of 45 wrong in the first count, nothing to judge in the second. A test keeps the four themes at no reports. A8: not run yet.
-- A4: `corrections.json`. An entry without proof has a `doubtful` field, and such a property is unknown, so it isn't counted as checked. `form` is there as an object whose list isn't complete: any property that Shopify doesn't document is unknown.
+- A4: `corrections.json`. A missing property without proof has a `doubtful` field and is unknown, so it isn't counted as checked. `form` is there as an object whose list isn't complete: any property that Shopify doesn't document is unknown.
 - A6: with both checks on and off in turns, ten runs each, best and median: Horizon 0.75 and 0.87 s (off 0.69 and 0.73), 86 MB; Dawn 0.45 and 0.54 s (0.39 and 0.42), 76 MB; the private theme 0.89 and 0.99 s (0.73 and 0.78), 94 MB. Other work ran on the machine.
 - What it found before the split: with `title`, `price`, `handle` and `featured_image` misspelled all over copies of the four themes, it reported 263 of 563, and nothing else. That shows that it works, but not how often a report on real code is right.
 - Before the split, Shopify's newest object list (`40f966f`) gave no reports on the five themes either, and Shopify's CLI 5.2.4 gave the same findings for Horizon with and without an `UnknownProperty` block.
@@ -114,18 +119,22 @@ Calls made by the implementer:
 - A hint is at most one typing mistake away, where a swap of two letters counts as one, or `titel` wouldn't suggest `title`. Two mistakes gave `range_max` for `range_min`. The hints of `UndefinedSetting` follow the same rule. `image` still suggests `images` on a product: that's one letter, and it's a likely slip.
 - A `{string}` parameter is unknown, because Horizon passes colors in them and reads their `rgb`. That costs 14 reads on Horizon, 0 on Dawn and 15 on the private theme.
 - A boolean belongs to `UnknownProperty`, like a number. Reads from something unknown are counted there too, since they have to be counted somewhere and it's the check meant to be on.
-- `x` is unknown where Shopify's list has `x?`, and so is `empty?` on anything but the cart.
-- Tags are an object `tag` of their own, without known properties: Shopify's older documentation gives them a `total_count`, so they aren't plain texts.
+- On an object, `x` is unknown where Shopify's list has `x?`, and the other way round, and so is `empty?` on any but the cart: the code behind the objects isn't public. On a text, a number, a boolean or a list `empty?` is reported, because Liquid's `variable_lookup.rb` gives `nil` there.
+- Names that differ only in digits, such as `text_1` and `text_3`, give no hint, also in `UndefinedSetting`.
+- Tags are an object `tag` of their own, without known properties: Shopify's older documentation gives them a `total_count`, so they aren't plain texts. That's proven for articles only and assumed for the others, `current_tags` included.
 - The share is printed after the numbers of every check of ours, and the JSON has a new field, `checked`.
 - `code_line.rs` read each file to its end for every place. That made the check cost about 0.25 s, and now it's about 0.1 s. The output is the same.
 - Without Shopify's list, or with one in a form that gate doesn't know, these checks don't run and the run ends with code 2. In the second case Shopify's findings are kept.
 
 Known limits:
 - A property that Shopify's list lacks is reported in any theme that uses it. That's the main reason for keeping `UnknownObjectProperty` off.
+- Some of Shopify's lists, such as `collection.products`, may be objects of its own inside, and could then answer `empty?`. Nothing public shows it.
 - A misspelled property that is also in the corrections file as doubtful stays unseen.
 
 ## Review
-The first review, of 49a2552, wasn't ready. Fixed: `product_option_value.size`, a read that can come from two kinds of settings, "a list or a list", the text hint on `{string}`, doubtful corrections that looked proven, the message for a list in another form, and four places that had to be read twice. A test for that message had passed for another reason than it claimed, and now checks the text. Not followed: the message that the list "isn't on this computer" for a list from 2022. It takes a list folder set by hand, because Shopify's library replaces an old copy, and the message gives the real error at its end. Not reviewed since.
+The first review, of 49a2552, wasn't ready. Fixed: `product_option_value.size`, a read that can come from two kinds of settings, "a list or a list", the text hint on `{string}`, doubtful corrections that looked proven, the message for a list in another form, and four places that had to be read twice. A test for that message had passed for another reason than it claimed, and now checks the text. Not followed: the message that the list "isn't on this computer" for a list from 2022. It takes a list folder set by hand, because Shopify's library replaces an old copy, and the message gives the real error at its end.
+
+The second review, of 030761a, was close. Fixed: a hint with a variable that isn't set, the name for what `UnknownObjectProperty` counts, `empty?` on texts and lists, `current_tags`, a `doubtful` field that nothing read, two tests that no longer noticed a changed default, hints between numbered names, and the places that had to be read twice. Not reviewed since.
 
 ## References
 - `research/corpus/types.md` lists where the probe was wrong. Its own shortcuts for `form.errors`, colours, `article.image` and `recommendations.products` caused some of it, and the port shouldn't have them.
