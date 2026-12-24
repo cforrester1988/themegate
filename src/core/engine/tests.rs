@@ -1,11 +1,13 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 use super::run::Ending;
-use super::{Engine, LiquidError, RUBY_FILES, Render, Rendered, installed_folder};
+use super::store::Store;
+use super::theme_files::Assets;
+use super::translations::Translations;
+use super::{Engine, LiquidError, RUBY_FILES, Render, Rendered, Shared, installed_folder};
 use crate::core::error::Error;
 
 /// The engine that scripts/liquid_engine.py prepared.
@@ -13,15 +15,23 @@ pub fn engine() -> Engine {
     Engine::load(&installed_folder().unwrap()).unwrap()
 }
 
-fn files(files: &[(&str, &str)]) -> BTreeMap<String, String> {
-    files
-        .iter()
-        .map(|(path, text)| (path.to_string(), text.to_string()))
-        .collect()
+/// Liquid files on their own, without data.
+pub fn files(files: &[(&str, &str)]) -> Shared {
+    let files = files.iter();
+    Shared {
+        files: files
+            .map(|(path, text)| (path.to_string(), text.to_string()))
+            .collect(),
+        assets: Assets::new(),
+        translations: Translations::default(),
+        data: Store::empty(),
+        shopify_filters: Vec::new(),
+        shopify_tags: Vec::new(),
+    }
 }
 
 /// A render with strict names. `variables` has to be a JSON object.
-fn strict(name: &str, variables: Value) -> Render {
+pub fn strict(name: &str, variables: Value) -> Render {
     Render {
         name: name.to_string(),
         globals: serde_json::Map::new(),
@@ -39,7 +49,7 @@ fn render(theme: &[(&str, &str)], name: &str, variables: Value) -> Rendered {
     results.remove(0).unwrap()
 }
 
-fn error(name: &str, line: usize, message: &str) -> LiquidError {
+pub fn error(name: &str, line: usize, message: &str) -> LiquidError {
     LiquidError {
         name: name.to_string(),
         line: Some(line),
@@ -168,7 +178,8 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
                 {% when list.lsat %}{% endcase %}\n\
                 {% comment %}assign levle{% endcomment %}{{ levle }}\n\
                 {{ list.first.title.last.nope }}\n\
-                {% cycle levle, 'a' %}";
+                {% cycle levle, 'a' %}\n\
+                {% assign light = '#EA5AB9' | color_lighten: 30 %}{{ light.red.rde }}";
     let theme = [("sections/a.liquid", text)];
     let mut question = strict(
         "sections/a",
@@ -188,6 +199,7 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
         (12, "undefined variable levle"),
         (13, "undefined property nope"),
         (14, "undefined variable levle"),
+        (15, "undefined property rde"),
     ];
     let expected = expected.map(|(line, message)| error("sections/a", line, message));
     assert_eq!(checked.errors, expected);
@@ -467,15 +479,18 @@ fn a_long_loop_does_not_fill_the_memory() {
         "{{ numbers | where: 'x' }}{{ numbers | map: 'x' }}{{ numbers | uniq: 'x' }}",
         "{{ mixed | sort }}{{ prices | sort: 'x' }}",
         "{{ 'x' | date: '%Y' }}{{ 1 | divided_by: 0 }}",
+        "{% assign x = 1 | not_built %}{% if x > 1 %}{{ x | plus: 1 }}{% endif %}\
+         {% for y in x limit: x %}{% endfor %}{% capture z %}{{ x }}{% endcapture %}",
     ];
     let data = json!({
         "product": { "title": "x" }, "numbers": [1, 2], "mixed": [1, "1"], "prices": [1.5]
     });
-    let mut theme = BTreeMap::new();
+    let mut theme = files(&[]);
+    theme.shopify_filters.push("not_built".to_string());
     let mut renders = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         let text = format!("{{% for i in (1..2000) %}}{part}{{% endfor %}}");
-        theme.insert(format!("sections/{index}.liquid"), text);
+        theme.files.insert(format!("sections/{index}.liquid"), text);
         renders.push(strict(&format!("sections/{index}"), data.clone()));
     }
     let engine = engine();
@@ -583,7 +598,7 @@ fn an_engine_that_cannot_start_says_why() {
 }
 
 /// Not in /tmp, which can be too small for the engine.
-fn temporary_folder() -> PathBuf {
+pub fn temporary_folder() -> PathBuf {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tmp");
     fs::create_dir_all(&folder).unwrap();
     folder

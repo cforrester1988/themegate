@@ -9,11 +9,11 @@ gate (commands and options)
  ├─ modules: check, rename, definitions, render, test   each one a folder; they never use each other
  │
  └─ core
-     ├─ project   finds the theme or app and lists its files
+     ├─ project   finds the theme, or the app and its theme extensions, and lists the files
      ├─ shopify   the adapter: the only code that names Shopify's crates
      ├─ model     what each name is: settings, blocks, snippet parameters, types
      ├─ objects   Shopify's list of objects and filters, with our corrections
-     ├─ engine    Shopify's Ruby Liquid; its filters, page parts and the sample store come next
+     ├─ engine    Shopify's Ruby Liquid, its filters and the sample store; page parts come next
      ├─ report    findings, unchecked counts, output formats, exit codes
      └─ baseline  the accepted findings: the file, and leaving them out of a report
 ```
@@ -25,7 +25,7 @@ gate (commands and options)
 - **AR3 One report.** Every module reports through the same findings type, so text, JSON and exit codes behave the same everywhere. The contract is [findings.md](findings.md).
 - **AR4 Unknown is a value.** Anything the model can't determine is an explicit "unknown" with a reason. It's never an empty list, a missing entry or a default.
 - **AR5 No hidden state.** Nothing is cached or written outside the project, except Shopify's shared copy of its object list. If a cache is ever needed, it needs a measurement that shows why.
-- **AR6 No async code and no background process.** The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
+- **AR6 No async code and no background process.** A process that answers another program's questions and ends with it, as for tests, isn't one. The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
 - **AR7 Panics are bugs.** Bad input gives a finding or a clear error, never a crash. A crash inside Shopify's library ends the run with exit code 2 and a plain message.
 - **AR8 Ruby only prints.** The engine gets texts and finished values from Rust and gives back text and errors. It doesn't read files, fill in settings or choose what to render. Ruby files sit in the engine's folder, one family of filters or tags each, and the code rules hold for them too.
 
@@ -67,11 +67,11 @@ A module needs a plan that says who asked for it or what real work needed it, wh
 
 ## Dependencies
 
-Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. `wasmtime` (Apache-2.0 with LLVM exception) runs the Ruby engine, without its compiler and its async parts; its version is fixed together with the one in `scripts/liquid_engine.py`. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
+Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. `wasmtime` (Apache-2.0 with LLVM exception) runs the Ruby engine, without its compiler and its async parts; its version is fixed together with the one in `scripts/liquid_engine.py`. `toml` (MIT or Apache-2.0) reads an app's `shopify.app.toml` and `shopify.extension.toml`. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
 
 ## Scripts
 
-Helper scripts are Python 3 with its standard library only, typed, and one file each. Nobody should need a second scripting language to maintain this.
+Helper scripts are Python 3 with its standard library only, typed, and one file each. Nobody should need a second scripting language to maintain this. The one exception is `themegate/test`, the plain JavaScript file through which Vitest asks `gate` for HTML (D40), with its tests.
 
 ## Tests
 

@@ -31,9 +31,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Find mistakes in a theme with Shopify's rules and gate's own checks
+    /// Find mistakes in a theme or an app's theme extensions, with Shopify's rules and gate's own checks
     Check {
-        /// The theme's folder
+        /// The folder of a theme, an app or a theme app extension
         #[arg(default_value = ".")]
         path: PathBuf,
 
@@ -49,7 +49,7 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Accept the findings a theme has now, so `gate check` shows only new ones
+    /// Accept the findings a theme or an app has now, so `gate check` shows only new ones
     #[command(subcommand)]
     Baseline(BaselineCommand),
     /// Collect a store's metafield and metaobject definitions in one file
@@ -61,7 +61,7 @@ enum Command {
 enum BaselineCommand {
     /// Write the accepted findings to .themegate-baseline.json, or take out those that are gone
     Write {
-        /// The theme's folder
+        /// The folder of a theme or an app
         #[arg(default_value = ".")]
         path: PathBuf,
 

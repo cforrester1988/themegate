@@ -1,0 +1,743 @@
+{
+  "collection": {
+    "all-products": {
+      "id": 1026,
+      "title": "All products",
+      "handle": "all-products",
+      "url": "/collections/all-products",
+      "description": "",
+      "template_suffix": "",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "image": {"$handle": "all-products.jpg"},
+      "featured_image": {"$handle": "all-products.jpg"},
+      "products": [
+        {"$handle": "linen-shirt"},
+        {"$handle": "wool-blanket"},
+        {"$handle": "clay-mug"},
+        {"$handle": "straw-hat"}
+      ],
+      "products_count": 4,
+      "all_products_count": 4,
+      "all_tags": ["kitchen", "linen", "summer", "wool"],
+      "tags": ["kitchen", "linen", "summer", "wool"],
+      "all_types": ["Accessories", "Home", "Shirts"],
+      "all_vendors": ["Sample maker"],
+      "current_type": null,
+      "current_vendor": null,
+      "next_product": null,
+      "previous_product": null,
+      "filters": [
+        {
+          "$type": "filter",
+          "label": "Availability",
+          "param_name": "filter.v.availability",
+          "type": "boolean",
+          "operator": "OR",
+          "presentation": "text",
+          "active_values": [],
+          "inactive_values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/collections/all-products?filter.v.availability=1",
+              "url_to_remove": "/collections/all-products",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/collections/all-products?filter.v.availability=1",
+              "url_to_remove": "/collections/all-products",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "true_value": {
+            "label": "In stock",
+            "value": "1",
+            "param_name": "filter.v.availability",
+            "count": 4,
+            "active": false,
+            "url_to_add": "/collections/all-products?filter.v.availability=1",
+            "url_to_remove": "/collections/all-products",
+            "swatch": null,
+            "image": null
+          },
+          "false_value": {
+            "label": "Out of stock",
+            "value": "0",
+            "param_name": "filter.v.availability",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/all-products?filter.v.availability=0",
+            "url_to_remove": "/collections/all-products",
+            "swatch": null,
+            "image": null
+          },
+          "min_value": null,
+          "max_value": null,
+          "range_max": null,
+          "url_to_remove": "/collections/all-products"
+        },
+        {
+          "$type": "filter",
+          "label": "Price",
+          "param_name": "filter.v.price",
+          "type": "price_range",
+          "operator": "OR",
+          "presentation": null,
+          "active_values": [],
+          "inactive_values": [],
+          "values": [],
+          "true_value": null,
+          "false_value": null,
+          "min_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.gte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/all-products",
+            "url_to_remove": "/collections/all-products",
+            "swatch": null,
+            "image": null
+          },
+          "max_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.lte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/all-products",
+            "url_to_remove": "/collections/all-products",
+            "swatch": null,
+            "image": null
+          },
+          "range_max": 8000,
+          "url_to_remove": "/collections/all-products"
+        }
+      ],
+      "sort_by": "",
+      "default_sort_by": "manual",
+      "sort_options": [
+        {"$type": "sort_option", "name": "Featured", "value": "manual"},
+        {"$type": "sort_option", "name": "Best selling", "value": "best-selling"},
+        {"$type": "sort_option", "name": "Alphabetically, A-Z", "value": "title-ascending"},
+        {"$type": "sort_option", "name": "Price, low to high", "value": "price-ascending"},
+        {"$type": "sort_option", "name": "Price, high to low", "value": "price-descending"}
+      ],
+      "metafields": null
+    },
+    "summer": {
+      "id": 1028,
+      "title": "Summer",
+      "handle": "summer",
+      "url": "/collections/summer",
+      "description": "<p>For warm days.</p>",
+      "template_suffix": "",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "image": {"$handle": "summer.jpg"},
+      "featured_image": {"$handle": "summer.jpg"},
+      "products": [{"$handle": "linen-shirt"}, {"$handle": "straw-hat"}],
+      "products_count": 2,
+      "all_products_count": 2,
+      "all_tags": ["linen", "summer"],
+      "tags": ["linen", "summer"],
+      "all_types": ["Accessories", "Shirts"],
+      "all_vendors": ["Sample maker"],
+      "current_type": null,
+      "current_vendor": null,
+      "next_product": null,
+      "previous_product": null,
+      "filters": [
+        {
+          "$type": "filter",
+          "label": "Availability",
+          "param_name": "filter.v.availability",
+          "type": "boolean",
+          "operator": "OR",
+          "presentation": "text",
+          "active_values": [],
+          "inactive_values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/collections/summer?filter.v.availability=1",
+              "url_to_remove": "/collections/summer",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/collections/summer?filter.v.availability=1",
+              "url_to_remove": "/collections/summer",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "true_value": {
+            "label": "In stock",
+            "value": "1",
+            "param_name": "filter.v.availability",
+            "count": 4,
+            "active": false,
+            "url_to_add": "/collections/summer?filter.v.availability=1",
+            "url_to_remove": "/collections/summer",
+            "swatch": null,
+            "image": null
+          },
+          "false_value": {
+            "label": "Out of stock",
+            "value": "0",
+            "param_name": "filter.v.availability",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/summer?filter.v.availability=0",
+            "url_to_remove": "/collections/summer",
+            "swatch": null,
+            "image": null
+          },
+          "min_value": null,
+          "max_value": null,
+          "range_max": null,
+          "url_to_remove": "/collections/summer"
+        },
+        {
+          "$type": "filter",
+          "label": "Price",
+          "param_name": "filter.v.price",
+          "type": "price_range",
+          "operator": "OR",
+          "presentation": null,
+          "active_values": [],
+          "inactive_values": [],
+          "values": [],
+          "true_value": null,
+          "false_value": null,
+          "min_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.gte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/summer",
+            "url_to_remove": "/collections/summer",
+            "swatch": null,
+            "image": null
+          },
+          "max_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.lte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/summer",
+            "url_to_remove": "/collections/summer",
+            "swatch": null,
+            "image": null
+          },
+          "range_max": 8000,
+          "url_to_remove": "/collections/summer"
+        }
+      ],
+      "sort_by": "",
+      "default_sort_by": "manual",
+      "sort_options": [
+        {"$type": "sort_option", "name": "Featured", "value": "manual"},
+        {"$type": "sort_option", "name": "Best selling", "value": "best-selling"},
+        {"$type": "sort_option", "name": "Alphabetically, A-Z", "value": "title-ascending"},
+        {"$type": "sort_option", "name": "Price, low to high", "value": "price-ascending"},
+        {"$type": "sort_option", "name": "Price, high to low", "value": "price-descending"}
+      ],
+      "metafields": null
+    },
+    "winter": {
+      "id": 1030,
+      "title": "Winter",
+      "handle": "winter",
+      "url": "/collections/winter",
+      "description": "<p>For cold evenings.</p>",
+      "template_suffix": "",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "image": {"$handle": "winter.jpg"},
+      "featured_image": {"$handle": "winter.jpg"},
+      "products": [{"$handle": "wool-blanket"}, {"$handle": "clay-mug"}],
+      "products_count": 2,
+      "all_products_count": 2,
+      "all_tags": ["kitchen", "wool"],
+      "tags": ["kitchen", "wool"],
+      "all_types": ["Home"],
+      "all_vendors": ["Sample maker"],
+      "current_type": null,
+      "current_vendor": null,
+      "next_product": null,
+      "previous_product": null,
+      "filters": [
+        {
+          "$type": "filter",
+          "label": "Availability",
+          "param_name": "filter.v.availability",
+          "type": "boolean",
+          "operator": "OR",
+          "presentation": "text",
+          "active_values": [],
+          "inactive_values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/collections/winter?filter.v.availability=1",
+              "url_to_remove": "/collections/winter",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/collections/winter?filter.v.availability=1",
+              "url_to_remove": "/collections/winter",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "true_value": {
+            "label": "In stock",
+            "value": "1",
+            "param_name": "filter.v.availability",
+            "count": 4,
+            "active": false,
+            "url_to_add": "/collections/winter?filter.v.availability=1",
+            "url_to_remove": "/collections/winter",
+            "swatch": null,
+            "image": null
+          },
+          "false_value": {
+            "label": "Out of stock",
+            "value": "0",
+            "param_name": "filter.v.availability",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/winter?filter.v.availability=0",
+            "url_to_remove": "/collections/winter",
+            "swatch": null,
+            "image": null
+          },
+          "min_value": null,
+          "max_value": null,
+          "range_max": null,
+          "url_to_remove": "/collections/winter"
+        },
+        {
+          "$type": "filter",
+          "label": "Price",
+          "param_name": "filter.v.price",
+          "type": "price_range",
+          "operator": "OR",
+          "presentation": null,
+          "active_values": [],
+          "inactive_values": [],
+          "values": [],
+          "true_value": null,
+          "false_value": null,
+          "min_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.gte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/winter",
+            "url_to_remove": "/collections/winter",
+            "swatch": null,
+            "image": null
+          },
+          "max_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.lte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/collections/winter",
+            "url_to_remove": "/collections/winter",
+            "swatch": null,
+            "image": null
+          },
+          "range_max": 8000,
+          "url_to_remove": "/collections/winter"
+        }
+      ],
+      "sort_by": "",
+      "default_sort_by": "manual",
+      "sort_options": [
+        {"$type": "sort_option", "name": "Featured", "value": "manual"},
+        {"$type": "sort_option", "name": "Best selling", "value": "best-selling"},
+        {"$type": "sort_option", "name": "Alphabetically, A-Z", "value": "title-ascending"},
+        {"$type": "sort_option", "name": "Price, low to high", "value": "price-ascending"},
+        {"$type": "sort_option", "name": "Price, high to low", "value": "price-descending"}
+      ],
+      "metafields": null
+    }
+  },
+  "blog": {
+    "journal": {
+      "id": 1037,
+      "title": "Journal",
+      "handle": "journal",
+      "url": "/blogs/journal",
+      "articles": [{"$handle": "journal/washing-linen"}, {"$handle": "journal/storing-wool"}],
+      "articles_count": 2,
+      "all_tags": ["care"],
+      "tags": ["care"],
+      "comments_enabled?": true,
+      "moderated?": true,
+      "next_article": null,
+      "previous_article": null,
+      "template_suffix": "",
+      "metafields": null
+    }
+  },
+  "article": {
+    "journal/washing-linen": {
+      "id": "1033",
+      "title": "Washing linen",
+      "handle": "journal/washing-linen",
+      "url": "/blogs/journal/washing-linen",
+      "author": "Alex Writer",
+      "user": null,
+      "content": "<p>Linen gets softer with every wash.</p>",
+      "excerpt": "",
+      "excerpt_or_content": "<p>Linen gets softer with every wash.</p>",
+      "image": {"$handle": "washing-linen.jpg"},
+      "tags": ["care"],
+      "created_at": "2023-11-02 09:30:00 +0000",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "updated_at": "2023-11-02 09:30:00 +0000",
+      "template_suffix": "",
+      "comments": [
+        {
+          "id": 1032,
+          "author": "Sam Reader",
+          "email": "sam@example.com",
+          "content": "<p>Mine is ten years old.</p>",
+          "created_at": "2023-11-02 09:30:00 +0000",
+          "updated_at": "2023-11-02 09:30:00 +0000",
+          "status": "published",
+          "url": "/blogs/journal/washing-linen#1"
+        }
+      ],
+      "comments_count": 1,
+      "comments_enabled?": true,
+      "moderated?": true,
+      "comment_post_url": "/blogs/journal/washing-linen/comments",
+      "metafields": null
+    },
+    "journal/storing-wool": {
+      "id": "1035",
+      "title": "Storing wool",
+      "handle": "journal/storing-wool",
+      "url": "/blogs/journal/storing-wool",
+      "author": "Alex Writer",
+      "user": null,
+      "content": "<p>Wool likes a dry and dark place.</p>",
+      "excerpt": "",
+      "excerpt_or_content": "<p>Wool likes a dry and dark place.</p>",
+      "image": {"$handle": "storing-wool.jpg"},
+      "tags": ["care"],
+      "created_at": "2023-11-02 09:30:00 +0000",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "updated_at": "2023-11-02 09:30:00 +0000",
+      "template_suffix": "",
+      "comments": [],
+      "comments_count": 0,
+      "comments_enabled?": true,
+      "moderated?": true,
+      "comment_post_url": "/blogs/journal/storing-wool/comments",
+      "metafields": null
+    }
+  },
+  "page": {
+    "about": {
+      "id": 1038,
+      "title": "About us",
+      "handle": "about",
+      "url": "/pages/about",
+      "author": "Alex Writer",
+      "content": "<p>A small shop that was made up for testing.</p>",
+      "template_suffix": "",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "metafields": null
+    },
+    "contact": {
+      "id": 1039,
+      "title": "Contact",
+      "handle": "contact",
+      "url": "/pages/contact",
+      "author": "Alex Writer",
+      "content": "",
+      "template_suffix": "",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "metafields": null
+    }
+  },
+  "linklist": {
+    "main-menu": {
+      "title": "Main menu",
+      "handle": "main-menu",
+      "levels": 2,
+      "links": [
+        {
+          "$type": "link",
+          "title": "Home",
+          "handle": "home",
+          "url": "/",
+          "type": "frontpage_link",
+          "object": null,
+          "links": [],
+          "levels": 0,
+          "data_sharing_opt_out_icon": null
+        },
+        {
+          "$type": "link",
+          "title": "Catalog",
+          "handle": "catalog",
+          "url": "/collections/all-products",
+          "type": "collection_link",
+          "object": {"$type": "collection", "$handle": "all-products"},
+          "links": [
+            {
+              "$type": "link",
+              "title": "Summer",
+              "handle": "summer",
+              "url": "/collections/summer",
+              "type": "collection_link",
+              "object": {"$type": "collection", "$handle": "summer"},
+              "links": [],
+              "levels": 0,
+              "data_sharing_opt_out_icon": null
+            },
+            {
+              "$type": "link",
+              "title": "Winter",
+              "handle": "winter",
+              "url": "/collections/winter",
+              "type": "collection_link",
+              "object": {"$type": "collection", "$handle": "winter"},
+              "links": [],
+              "levels": 0,
+              "data_sharing_opt_out_icon": null
+            }
+          ],
+          "levels": 1,
+          "data_sharing_opt_out_icon": null
+        },
+        {
+          "$type": "link",
+          "title": "Contact",
+          "handle": "contact",
+          "url": "/pages/contact",
+          "type": "page_link",
+          "object": {"$type": "page", "$handle": "contact"},
+          "links": [],
+          "levels": 0,
+          "data_sharing_opt_out_icon": null
+        }
+      ]
+    },
+    "footer": {
+      "title": "Footer menu",
+      "handle": "footer",
+      "levels": 1,
+      "links": [
+        {
+          "$type": "link",
+          "title": "Search",
+          "handle": "search",
+          "url": "/search",
+          "type": "search_link",
+          "object": null,
+          "links": [],
+          "levels": 0,
+          "data_sharing_opt_out_icon": null
+        },
+        {
+          "$type": "link",
+          "title": "About us",
+          "handle": "about-us",
+          "url": "/pages/about",
+          "type": "page_link",
+          "object": {"$type": "page", "$handle": "about"},
+          "links": [],
+          "levels": 0,
+          "data_sharing_opt_out_icon": null
+        }
+      ]
+    }
+  },
+  "search": {
+    "sample": {
+      "terms": "linen",
+      "performed": true,
+      "results": [
+        {"$type": "product", "$handle": "linen-shirt"},
+        {"$type": "article", "$handle": "journal/washing-linen"},
+        {"$type": "page", "$handle": "about"}
+      ],
+      "results_count": 3,
+      "products_count": 1,
+      "types": ["article", "page", "product"],
+      "filters": [
+        {
+          "$type": "filter",
+          "label": "Availability",
+          "param_name": "filter.v.availability",
+          "type": "boolean",
+          "operator": "OR",
+          "presentation": "text",
+          "active_values": [],
+          "inactive_values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/search?q=linen?filter.v.availability=1",
+              "url_to_remove": "/search?q=linen",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "values": [
+            {
+              "label": "In stock",
+              "value": "1",
+              "param_name": "filter.v.availability",
+              "count": 4,
+              "active": false,
+              "url_to_add": "/search?q=linen?filter.v.availability=1",
+              "url_to_remove": "/search?q=linen",
+              "swatch": null,
+              "image": null
+            }
+          ],
+          "true_value": {
+            "label": "In stock",
+            "value": "1",
+            "param_name": "filter.v.availability",
+            "count": 4,
+            "active": false,
+            "url_to_add": "/search?q=linen?filter.v.availability=1",
+            "url_to_remove": "/search?q=linen",
+            "swatch": null,
+            "image": null
+          },
+          "false_value": {
+            "label": "Out of stock",
+            "value": "0",
+            "param_name": "filter.v.availability",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/search?q=linen?filter.v.availability=0",
+            "url_to_remove": "/search?q=linen",
+            "swatch": null,
+            "image": null
+          },
+          "min_value": null,
+          "max_value": null,
+          "range_max": null,
+          "url_to_remove": "/search?q=linen"
+        },
+        {
+          "$type": "filter",
+          "label": "Price",
+          "param_name": "filter.v.price",
+          "type": "price_range",
+          "operator": "OR",
+          "presentation": null,
+          "active_values": [],
+          "inactive_values": [],
+          "values": [],
+          "true_value": null,
+          "false_value": null,
+          "min_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.gte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/search?q=linen",
+            "url_to_remove": "/search?q=linen",
+            "swatch": null,
+            "image": null
+          },
+          "max_value": {
+            "label": null,
+            "value": null,
+            "param_name": "filter.v.price.lte",
+            "count": 0,
+            "active": false,
+            "url_to_add": "/search?q=linen",
+            "url_to_remove": "/search?q=linen",
+            "swatch": null,
+            "image": null
+          },
+          "range_max": 8000,
+          "url_to_remove": "/search?q=linen"
+        }
+      ],
+      "sort_by": "relevance",
+      "default_sort_by": "relevance",
+      "sort_options": [
+        {"$type": "sort_option", "name": "Relevance", "value": "relevance"},
+        {"$type": "sort_option", "name": "Price, low to high", "value": "price-ascending"}
+      ]
+    }
+  },
+  "gift_card": {
+    "sample": {
+      "balance": 2500,
+      "initial_value": 5000,
+      "code": "SAMP LEGI FTCA RD01",
+      "last_four_characters": "RD01",
+      "currency": "USD",
+      "enabled": true,
+      "expired": false,
+      "expires_on": "2026-12-31",
+      "url": "https://sample-shop.example/gift_cards/1/sample",
+      "qr_identifier": "shopify-giftcard-v1-SAMPLE",
+      "pass_url": null,
+      "message": null,
+      "send_on": null,
+      "template_suffix": "",
+      "customer": null,
+      "recipient": null,
+      "product": null,
+      "variant": null,
+      "properties": null
+    }
+  }
+}

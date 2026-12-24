@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::core::model::calls::renders_static_blocks;
 use crate::core::model::setting_reads::Undecided;
+use crate::core::project::FolderKind;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::liquid_file::LiquidFile;
 use crate::core::shopify::schema::NamedMetaobject;
@@ -46,6 +47,8 @@ pub struct Settings {
     scopes: BTreeMap<Scope, Defined>,
     /// The types of the blocks that each section defines itself, by the section's path.
     block_types: BTreeMap<String, Vec<String>>,
+    /// Whether they're those of a theme or of an app's extension.
+    pub kind: FolderKind,
 }
 
 impl Settings {
@@ -74,7 +77,17 @@ impl Settings {
         Settings {
             scopes,
             block_types,
+            kind: FolderKind::Theme,
         }
+    }
+
+    /// An extension has no theme settings of its own: it sees those of any theme it's added to.
+    pub fn of_extension(files: &[LiquidFile]) -> Settings {
+        let mut settings = Settings::new(None, files);
+        let theme = Defined::Unknown(Undecided::InstalledTheme);
+        settings.scopes.insert(Scope::Theme, theme);
+        settings.kind = FolderKind::Extension;
+        settings
     }
 
     /// Nothing when the theme has no such section or block.

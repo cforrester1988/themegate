@@ -1,6 +1,6 @@
 # Rename a setting (roadmap 11)
 
-Status: ready
+Status: on hold until following-values (21) is done, decided by the user on 2026-12-24
 Repository: themegate · Branch: `feature/rename-setting` from `main`
 Verified against: Shopify's documentation on settings and theme updates, and Horizon `4a79bff`, 2026-12-23
 Specs: architecture.md (AR1, AR4); a new `specs/rename.md` when it's merged
@@ -60,7 +60,11 @@ Try it only on copies of the reference themes in ignored folders, each its own G
 3. Refusals and warnings (R5, R8, R9, A5, A8, A9), then the documentation page and the spec.
 
 ## Progress
-Not started.
+Step 1, the preview, is built on `feature/rename-setting` (`534bf75`), not reviewed and not merged. That branch's copy of this plan has the details.
+
+The probe tried 24 settings of each kind on Horizon and on Dawn. No setting was missed, but on Horizon all 72 had places in R4's first group, and on Dawn 13 of 72. The cause is `settings[key]` in shared snippets, so P2 applies. [Following-values](following-values.md) works out which names such a key can hold. By a rough estimate that settles every theme setting on Horizon, but only about a quarter of the section and block settings.
+
+Next, once 21 is merged: bring the branch up to date and count again. If the numbers hold, `--write` is for theme settings only. If not, ask the user whether to keep the preview or drop the command.
 
 ## Review
 Not reviewed.

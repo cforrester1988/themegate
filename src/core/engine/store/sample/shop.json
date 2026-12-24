@@ -1,0 +1,333 @@
+{
+  "color": {
+    "sea": {
+      "red": 51, "green": 79, "blue": 180, "alpha": 1.0, "color_space": "srgb",
+      "hue": 227, "saturation": 56, "lightness": 45,
+      "rgb": "51 79 180", "rgba": "51 79 180 / 1.0"
+    }
+  },
+  "globals": {
+    "shop": {
+      "id": "1",
+      "name": "Sample shop",
+      "description": "A shop that was made up for testing themes.",
+      "email": "hello@example.com",
+      "phone": "",
+      "password_message": "",
+      "domain": "sample-shop.example",
+      "permanent_domain": "sample-shop.myshopify.com",
+      "url": "https://sample-shop.example",
+      "secure_url": "https://sample-shop.example",
+      "address": {
+        "company": "Sample shop",
+        "name": "",
+        "first_name": null,
+        "last_name": null,
+        "phone": "",
+        "address1": "1 Sample Street",
+        "address2": "",
+        "street": "1 Sample Street",
+        "city": "New York",
+        "zip": "10001",
+        "province": "New York",
+        "province_code": "NY",
+        "country": {
+          "name": "United States",
+          "iso_code": "US",
+          "unit_system": "imperial",
+          "continent": "North America",
+          "currency": {"iso_code": "USD", "symbol": "$", "name": "United States Dollar"}
+        },
+        "country_code": "US",
+        "summary": "1 Sample Street, New York, New York, United States"
+      },
+      "currency": "USD",
+      "enabled_currencies": [{"iso_code": "USD", "symbol": "$", "name": "United States Dollar"}],
+      "money_format": "${{amount}}",
+      "money_with_currency_format": "${{amount}} USD",
+      "enabled_payment_types": ["visa", "master"],
+      "customer_accounts_enabled": true,
+      "customer_accounts_optional": true,
+      "accepts_gift_cards": false,
+      "published_locales": [
+        {
+          "name": "English",
+          "endonym_name": "English",
+          "iso_code": "en",
+          "primary": true,
+          "direction": "ltr",
+          "root_url": "/"
+        },
+        {
+          "name": "French",
+          "endonym_name": "français",
+          "iso_code": "fr",
+          "primary": false,
+          "direction": "ltr",
+          "root_url": "/fr"
+        }
+      ],
+      "refund_policy": {
+        "id": "1040",
+        "title": "Refund policy",
+        "url": "/policies/refund-policy",
+        "body": "<p>The refund policy of a shop that was made up for testing.</p>"
+      },
+      "shipping_policy": {
+        "id": "1041",
+        "title": "Shipping policy",
+        "url": "/policies/shipping-policy",
+        "body": "<p>The shipping policy of a shop that was made up for testing.</p>"
+      },
+      "privacy_policy": {
+        "id": "1042",
+        "title": "Privacy policy",
+        "url": "/policies/privacy-policy",
+        "body": "<p>The privacy policy of a shop that was made up for testing.</p>"
+      },
+      "terms_of_service": {
+        "id": "1043",
+        "title": "Terms of service",
+        "url": "/policies/terms-of-service",
+        "body": "<p>The terms of service of a shop that was made up for testing.</p>"
+      },
+      "subscription_policy": null,
+      "policies": [
+        {
+          "id": "1040",
+          "title": "Refund policy",
+          "url": "/policies/refund-policy",
+          "body": "<p>The refund policy of a shop that was made up for testing.</p>"
+        },
+        {
+          "id": "1041",
+          "title": "Shipping policy",
+          "url": "/policies/shipping-policy",
+          "body": "<p>The shipping policy of a shop that was made up for testing.</p>"
+        },
+        {
+          "id": "1042",
+          "title": "Privacy policy",
+          "url": "/policies/privacy-policy",
+          "body": "<p>The privacy policy of a shop that was made up for testing.</p>"
+        },
+        {
+          "id": "1043",
+          "title": "Terms of service",
+          "url": "/policies/terms-of-service",
+          "body": "<p>The terms of service of a shop that was made up for testing.</p>"
+        }
+      ],
+      "products_count": 4,
+      "collections_count": 3,
+      "types": ["Accessories", "Home", "Shirts"],
+      "vendors": ["Sample maker"],
+      "search_types": ["article", "page", "product"],
+      "brand": null,
+      "metafields": null
+    },
+    "customer": null,
+    "cart": {
+      "items": [
+        {
+          "id": 1004,
+          "key": "1004:0001",
+          "title": "Linen shirt - Small / White",
+          "quantity": 2,
+          "product": {"$handle": "linen-shirt"},
+          "variant": {"$handle": "linen-shirt-small-white"},
+          "product_id": 1001,
+          "variant_id": 1004,
+          "vendor": "Sample maker",
+          "sku": "LIN-1004",
+          "url": "/products/linen-shirt?variant=1004",
+          "url_to_remove": "/cart/change?id=1004:0001&quantity=0",
+          "image": {"$handle": "linen-shirt-1.jpg"},
+          "final_price": 4500,
+          "final_line_price": 9000,
+          "original_price": 4500,
+          "original_line_price": 9000,
+          "line_level_total_discount": 0,
+          "line_level_discount_allocations": [],
+          "discount_allocations": [],
+          "options_with_values": [
+            {"name": "Size", "value": {"$handle": "linen-shirt-small"}},
+            {"name": "Color", "value": {"$handle": "linen-shirt-white"}}
+          ],
+          "properties": [],
+          "gift_card": false,
+          "requires_shipping": true,
+          "taxable": true,
+          "tax_lines": [],
+          "grams": 400,
+          "message": "",
+          "error_message": null,
+          "unit_price": null,
+          "unit_price_measurement": null,
+          "selling_plan_allocation": null,
+          "item_components": [],
+          "instructions": {"can_remove": true, "can_update_quantity": true},
+          "parent_relationship": null,
+          "fulfillment": null,
+          "fulfillment_service": "manual",
+          "successfully_fulfilled_quantity": 0
+        },
+        {
+          "id": 1018,
+          "key": "1018:0001",
+          "title": "Clay mug",
+          "quantity": 1,
+          "product": {"$handle": "clay-mug"},
+          "variant": {"$handle": "clay-mug-default-title"},
+          "product_id": 1016,
+          "variant_id": 1018,
+          "vendor": "Sample maker",
+          "sku": "CLA-1018",
+          "url": "/products/clay-mug?variant=1018",
+          "url_to_remove": "/cart/change?id=1018:0001&quantity=0",
+          "image": {"$handle": "clay-mug-1.jpg"},
+          "final_price": 1850,
+          "final_line_price": 1850,
+          "original_price": 1850,
+          "original_line_price": 1850,
+          "line_level_total_discount": 0,
+          "line_level_discount_allocations": [],
+          "discount_allocations": [],
+          "options_with_values": [{"name": "Title", "value": {"$handle": "clay-mug-default-title"}}],
+          "properties": [],
+          "gift_card": false,
+          "requires_shipping": true,
+          "taxable": true,
+          "tax_lines": [],
+          "grams": 400,
+          "message": "",
+          "error_message": null,
+          "unit_price": null,
+          "unit_price_measurement": null,
+          "selling_plan_allocation": null,
+          "item_components": [],
+          "instructions": {"can_remove": true, "can_update_quantity": true},
+          "parent_relationship": null,
+          "fulfillment": null,
+          "fulfillment_service": "manual",
+          "successfully_fulfilled_quantity": 0
+        }
+      ],
+      "item_count": 3,
+      "empty?": false,
+      "total_price": 10850,
+      "original_total_price": 10850,
+      "items_subtotal_price": 10850,
+      "checkout_charge_amount": 10850,
+      "total_discount": 0,
+      "total_weight": 1200,
+      "currency": {"iso_code": "USD", "symbol": "$", "name": "United States Dollar"},
+      "cart_level_discount_applications": [],
+      "discount_applications": [],
+      "note": "",
+      "attributes": null,
+      "requires_shipping": true,
+      "taxes_included": false,
+      "duties_included": false,
+      "checkout_fees_enabled": false
+    },
+    "localization": {
+      "available_countries": [
+        {
+          "name": "Canada",
+          "iso_code": "CA",
+          "unit_system": "metric",
+          "continent": "North America",
+          "currency": {"iso_code": "USD", "symbol": "$", "name": "United States Dollar"}
+        },
+        {
+          "name": "United States",
+          "iso_code": "US",
+          "unit_system": "imperial",
+          "continent": "North America",
+          "currency": {"iso_code": "USD", "symbol": "$", "name": "United States Dollar"}
+        }
+      ],
+      "country": {
+        "name": "United States",
+        "iso_code": "US",
+        "unit_system": "imperial",
+        "continent": "North America",
+        "currency": {"iso_code": "USD", "symbol": "$", "name": "United States Dollar"}
+      },
+      "available_languages": [
+        {
+          "name": "English",
+          "endonym_name": "English",
+          "iso_code": "en",
+          "primary": true,
+          "direction": "ltr",
+          "root_url": "/"
+        },
+        {
+          "name": "French",
+          "endonym_name": "français",
+          "iso_code": "fr",
+          "primary": false,
+          "direction": "ltr",
+          "root_url": "/fr"
+        }
+      ],
+      "language": {
+        "name": "English",
+        "endonym_name": "English",
+        "iso_code": "en",
+        "primary": true,
+        "direction": "ltr",
+        "root_url": "/"
+      },
+      "market": {"id": "1", "handle": "us", "metafields": null}
+    },
+    "request": {
+      "design_mode": false,
+      "visual_preview_mode": false,
+      "host": "sample-shop.example",
+      "origin": "https://sample-shop.example",
+      "path": "/",
+      "page_type": "index",
+      "locale": {
+        "name": "English",
+        "endonym_name": "English",
+        "iso_code": "en",
+        "primary": true,
+        "direction": "ltr",
+        "root_url": "/"
+      }
+    },
+    "routes": {
+      "root_url": "/",
+      "account_url": "/account",
+      "account_login_url": "/account/login",
+      "account_logout_url": "/account/logout",
+      "account_recover_url": "/account/recover",
+      "account_register_url": "/account/register",
+      "account_addresses_url": "/account/addresses",
+      "account_profile_url": "/account/profile",
+      "storefront_login_url": "/customer_authentication/login",
+      "collections_url": "/collections",
+      "all_products_collection_url": "/collections/all",
+      "search_url": "/search",
+      "predictive_search_url": "/search/suggest",
+      "cart_url": "/cart",
+      "cart_add_url": "/cart/add",
+      "cart_change_url": "/cart/change",
+      "cart_clear_url": "/cart/clear",
+      "cart_update_url": "/cart/update",
+      "product_recommendations_url": "/recommendations/products"
+    },
+    "template": {"name": "index", "suffix": null, "directory": null},
+    "theme": {"id": 1, "name": "Sample theme", "role": "main"},
+    "page_title": "Sample shop",
+    "page_description": "A shop that was made up for testing themes.",
+    "page_image": null,
+    "canonical_url": "https://sample-shop.example/",
+    "current_page": 1,
+    "current_tags": null,
+    "handle": null
+  }
+}

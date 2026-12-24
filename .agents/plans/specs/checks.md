@@ -28,6 +28,8 @@ A read of a setting that no schema defines. Liquid gives no error for it, so the
 | Layout, templates | checked | unchecked | unchecked |
 | Section | checked | against the section's own schema | against the section's own block types; fine if any of them defines `x` |
 | Theme block | checked | unchecked: it can sit in any section | against the block's own schema |
+| Theme app extension, block | unchecked: they belong to the theme the app is added to | unchecked | against the block's own schema |
+| Theme app extension, snippet | unchecked, as in its blocks | unchecked | unchecked |
 | Snippet | checked, unless it has its own `settings` | unchecked: any file can render it | unchecked |
 
 - **CK5 Its own `settings`.** A snippet has its own when a caller passes an argument called `settings` or its `{% doc %}` declares one. The same goes for a block. Any file has its own when it assigns, captures or loops over that name, or passes it to a `{% snippet %}` of its own. A tag that can't be read counts too, for each name that it seems to set or pass (`x =`, `x in`, `x:`, `as x`). In a tag that Shopify's parser doesn't know, that's every word. When none of Shopify's rules reports such a tag, the summary names it. Reads of `settings` there are unchecked.
@@ -36,7 +38,7 @@ A read of a setting that no schema defines. Liquid gives no error for it, so the
 - **CK8 Only the setting's own name.** In `settings.palette.background` only `palette` is checked.
 - **CK8a Checkout settings.** `settings.checkout_x` is unchecked when the theme doesn't define it, because Shopify can add those itself: `platform_customizations` in `settings_data.json` "contains setting values for platform-controlled settings" ([Shopify's documentation](https://shopify.dev/docs/storefronts/themes/architecture/config/settings-data-json)).
 - **CK9 Shared blocks.** In a section that accepts shared theme blocks (`@theme`) or names one, `block.settings` reads are unchecked. In one that renders a static block (`content_for 'block'`), a setting that its own blocks don't define is unchecked, because Shopify doesn't say whether `section.blocks` holds the static ones.
-- **CK10 A broken schema.** If the schema of a section or block can't be read, or `settings_schema.json` is missing, everything that depends on it is unchecked and the run isn't finished (FN5). A section or block with no schema at all simply has no settings, so a read of one is reported. Comments and trailing commas in a schema are allowed: Shopify accepts them and real themes have them.
+- **CK10 A broken schema.** If the schema of a section or block can't be read, or `settings_schema.json` is missing from a theme, everything that depends on it is unchecked and the run isn't finished (FN5). A section or block with no schema at all simply has no settings, so a read of one is reported. Comments and trailing commas in a schema are allowed: Shopify accepts them and real themes have them.
 - **CK11 Not looked at.** `visible_if` and keys in presets, which Shopify's rules cover, and Liquid inside comments, `{% raw %}` and `{% doc %}`.
 
 ## UnknownProperty and UnknownObjectProperty

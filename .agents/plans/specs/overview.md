@@ -9,7 +9,7 @@ Themegate is a command-line toolkit for Shopify theme and app developers who kee
 | Check | `gate check`, `gate baseline` | 1, 2 and 4 |
 | Definitions | `gate definitions` | 4 |
 | Render | `gate render` | 3 |
-| Test | `gate test` | 3 |
+| Test | none of its own: Vitest runs the tests and asks `gate` for the HTML | 3 |
 | Rename | `gate rename setting` | 5 |
 
 ## Who it's for, in order

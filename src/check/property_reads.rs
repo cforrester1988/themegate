@@ -190,6 +190,7 @@ mod tests {
     use crate::core::model::definitions::Definitions;
     use crate::core::model::definitions::definitions_of;
     use crate::core::model::theme::ThemeModel;
+    use crate::core::model::theme::extension_of;
     use crate::core::model::theme::read_theme;
     use crate::core::model::theme::theme_with_definitions;
     use crate::core::model::theme::typed_theme_of;
@@ -251,6 +252,25 @@ mod tests {
                 "{code}"
             );
         }
+    }
+
+    #[test]
+    fn an_extension_reports_only_what_does_not_depend_on_the_theme() {
+        let schema = r#"{% schema %}{ "settings": [{ "type": "text", "id": "own" },
+            { "type": "text", "id": "collection" }] }{% endschema %}"#;
+        let unknown = "{{ settings.logo.x }}{{ section.settings.logo.x }}{{ app.metafields.a.b.value.x }}\
+                       {{ block.id }}{{ block.shopify_attributes }}{{ section.id }}\
+                       {{ collection.products }}{{ content.x }}{{ metaobject.x }}";
+        let wrong = "{{ block.settings.own.width }}{{ product.titel }}";
+        let block = format!("{unknown}{wrong}{schema}");
+
+        assert_eq!(
+            mistakes_of(&extension_of(&[("blocks/a.liquid", &block)])),
+            [
+                mistake("width", "a text", TEXT_HINT),
+                mistake("titel", "the object `product`", "Did you mean `title`?"),
+            ]
+        );
     }
 
     #[test]

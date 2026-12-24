@@ -5,13 +5,13 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 ## A finding
 
 - **FN1 Fields.** The check's name, whether it's Shopify's or ours, severity (error, warning or info), message, an optional hint, the file, and where it starts and ends.
-- **FN2 Paths** are relative to the theme's root, with `/` between folders.
+- **FN2 Paths** are relative to the theme's root, with `/` between folders. For an app they start from the app's folder, and for a theme app extension given by its own path from that folder.
 - **FN3 Positions** are lines and columns counted from 1. Columns count UTF-16 units, as VS Code does, so an accented letter counts as one and most emoji as two. Shopify's library counts both from 0, in UTF-16 units already, so the adapter only adds 1.
 - **FN4 Order** is by file, then position, then check name. The same input always prints the same output.
 
 ## Finished or not
 
-- **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available and whole, every theme file we list was read, every schema our checks need could be read, and so could the baseline, unless `--no-baseline` leaves it aside.
+- **FN5 A run is finished** only if all of these hold: every one of our checks ran without failing, Shopify's object list was available and whole, every theme file we list was read, so was every TOML file that can lead to a theme app extension, every path or pattern in `extension_directories` fitted a folder, and every folder that can hold an extension could be opened, every schema our checks need could be read, and so could the baseline, unless `--no-baseline` leaves it aside.
 - **FN6 A file with a syntax error** counts as read. Our checks count what they'd look at in it as unchecked. Shopify's rules report the error, unless the theme's config turns them off. Without a finding about it, `unreadCode` and the text output name the place when something was left unchecked, and a schema in the file that can't be read is a problem as FN5 says. With one, the finding is enough, unless the baseline accepts it: then `unreadCode` names the place again.
 - **FN7 What can't be promised.** Shopify's library hides failures inside its own rules. The JSON says so in a field, and the documentation says so in one sentence. No output may claim that Shopify's rules all finished. One known case: the two rules for the size of remote files find nothing without a network.
 - **FN8 Unchecked** is a count per check of the places our check met and couldn't decide, with the reasons.
@@ -46,6 +46,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 | `customChecksSkipped` | Whether the theme's config loads custom JavaScript checks, which gate doesn't run. `false` too when the run stopped before the config was read. |
 | `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
 | `unchecked` | Per check: `{checked, count, reasons, unreadCode}`. `checked` is how many places the check could decide and `count` how many it couldn't. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
+| `extensions` | Only for an app: `{path, filesChecked}` for each theme app extension that was checked. Empty when there was nothing to check. |
 | `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only. The last two count findings, not entries, and `staleBaseline` is `null` when it isn't known (FN21) |
 
 - **FN15** Adding a field keeps the version. Removing one, renaming one or changing what it means raises it.
@@ -53,7 +54,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 
 ## Baseline
 
-- **FN17 File.** `.themegate-baseline.json` in the folder that is checked, beside `.theme-check.yml`, meant to be committed. That's the theme's root, unless the config's `root` points to another folder, which a build may make again each time. Sorted, one entry per line, so Git merges it well.
+- **FN17 File.** `.themegate-baseline.json` in the folder that is checked, beside `.theme-check.yml`, meant to be committed. That's the theme's root, unless the config's `root` points to another folder, which a build may make again each time. An app has one, in the app's folder, and none for a single extension. Sorted, one entry per line, so Git merges it well.
 - **FN18 Match.** The check, the path, the message, and a hash of all the marked lines, with the spaces at both ends of each removed and empty lines left out, plus how many times that combination occurs. The message is there because one line can hold two different mistakes. All the lines count because many mistakes start alike: every `<img` in Dawn is alone on its line.
   - When no marked line holds a word, as for the `{` of an object, the lines after it count too, until two with a word are in.
   - Rules that mark code which isn't the mistake go by check, path and message only, because the message names what's missing or there's one finding in a file: `AppBlockMissingSchema`, `LiquidComplexity`, `MatchingTranslations`, `MaxFileSize`, `OrphanedSnippet` and `RequiredLayoutThemeObject`.

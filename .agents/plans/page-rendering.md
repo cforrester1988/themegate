@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: draft
+Status: ready, starts when rendering-base (24) is done
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
@@ -51,10 +51,10 @@ D29, D31 to D35 from the decisions log.
 - P4 A named file that nothing uses isn't an error: a new snippet is written before its first use.
 - P5 If the 10 seconds can't be met, section groups are rendered for the home page and a product page only, before anything else is cut.
 - P6 Changed output is a folder of HTML per section and an ordinary diff (R9). Approved copies in the theme's repository would turn one edit of a shared snippet into dozens of changed files, which people then approve unread. A command of our own comes only if the diff turns out awkward. Decided by the orchestrator, unattended.
+- P7 Pages come before [theme-tests](theme-tests.md) (D39).
 
 ## Open decisions
-1. **When rendering starts.** It needs the engine and the base (15 and 24), but not the type tracking: when a page renders, each value brings its own type. Recommended: start right after the baseline (5), beside type tracking (7). You'd have it two branches earlier. The price is that the types arrive later, and misspelled properties on rendered pages aren't reported until item 8 is done. The alternative is the present order (D32), which keeps one line of work at a time.
-2. **Pages or snippet tests first.** Recommended: pages. They need nothing written, and they give snippet tests the page parts to test sections and blocks as well. In the private theme's 92 defects only a test would have caught 12, and a page render 1 by itself, so going the other way round has its reason. But those 12 count only if somebody wrote the right test first. If snippet tests go first, they cover snippets only.
+None.
 
 ## Boundaries
 The private theme is read by path and never changed. Its results stay in the local log, as `.agents/local.md` says. Nothing contacts a store.
@@ -69,7 +69,7 @@ The private theme is read by path and never changed. Its results stay in the loc
 3. Section groups, layouts, Liquid templates, unused sections, forms and pagination (R4 to R6, A1, A4).
 4. Named files, the output folder and the documentation (R2, R9, R12, A3, A9, A11), then the real themes (A6, A7).
 
-If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before snippet tests start.
+If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before [theme-tests](theme-tests.md) starts.
 
 ## Progress
 Not started.

@@ -1,0 +1,141 @@
+{
+    "product": {
+        "shirt": {
+            "id": 1, "title": "Shirt", "handle": "shirt", "selected_variant": null, "price": 1000, "featured_image": { "$handle": "shirt" }
+        },
+        "plain": { "title": "It's plain", "id": 2, "selected_variant": null },
+        "mug": {
+            "id": 7, "title": "Mug", "handle": "mug", "selected_variant": { "id": 8 }, "description": "",
+            "published_at": "2024-04-22 11:55:58 -0400", "created_at": "2024-04-22 11:55:56 -0400",
+            "vendor": "A \"good\" maker", "type": "", "tags": ["blue"],
+            "price": 5600, "price_min": 5600, "price_max": 5600, "available": false,
+            "price_varies": false, "compare_at_price": null, "compare_at_price_min": 0,
+            "compare_at_price_max": 0, "compare_at_price_varies": false,
+            "has_only_default_variant": true,
+            "variants": [{
+                "id": 8, "title": "Default Title", "sku": "", "requires_shipping": true,
+                "taxable": true, "featured_image": null, "available": false, "price": 5600,
+                "weight": 0, "compare_at_price": null, "inventory_management": "shopify",
+                "barcode": null, "requires_selling_plan": false,
+                "quantity_rule": { "min": 1, "max": null, "increment": 1 }
+            }],
+            "images": [], "featured_image": null, "options": ["Title"], "media": [],
+            "requires_selling_plan": false, "selling_plan_groups": [], "content": ""
+        }
+    },
+    "image": {
+        "partial": { "src": null, "width": null, "height": 100, "alt": "Partial" },
+        "shirt": {
+            "src": "files/shirt.jpg", "width": 4500, "height": 3000, "alt": "",
+            "presentation": { "focal_point": { "x": 50, "y": 50 } }
+        },
+        "header": {
+            "src": "files/header.png", "width": 3000, "height": 1500, "alt": "Header",
+            "presentation": { "focal_point": { "x": 1.9231, "y": 9.7917 } }
+        }
+    },
+    "country": { "canada": { "name": "Canada", "iso_code": "CA" } },
+    "color": {
+        "partial": { "red": null, "green": 79, "blue": 180, "alpha": 1.0 },
+        "blue": { "red": 51, "green": 79, "blue": 180, "alpha": 1.0 },
+        "glass": { "red": 51, "green": 79, "blue": 180, "alpha": 0.5 }
+    },
+    "cart": {
+        "two": {
+            "items": [
+                { "product_id": 7, "variant_id": 8, "quantity": 2 },
+                { "product_id": 7, "variant_id": 9, "quantity": 1 },
+                { "product_id": 1, "variant_id": 8, "quantity": 3 }
+            ]
+        },
+        "gap": { "items": [{ "variant_id": 8, "quantity": null }, { "variant_id": 9, "quantity": 1 }] },
+        "nothing": { "items": null }
+    },
+    "collection": {
+        "all": { "id": null, "products_count": 19, "all_products_count": 19 },
+        "filtered": { "id": 5, "products_count": 2, "all_products_count": 3 },
+        "no-handle": { "handle": null, "id": 5, "products_count": 2, "all_products_count": 2 },
+        "no-id": { "id": null, "products_count": 2, "all_products_count": 2 }
+    },
+    "external_video": {
+        "youtube": { "host": "youtube", "external_id": "abc_1", "alt": "Mug beats" },
+        "vimeo": { "host": "vimeo", "external_id": "12", "alt": "Mug" },
+        "without-alt": { "host": "youtube", "external_id": "abc_1", "alt": null }
+    },
+    "metafield": {
+        "boolean": { "type": "boolean", "value": false },
+        "color": {
+            "type": "color",
+            "value": { "$type": "color", "red": 255, "green": 0, "blue": 0, "alpha": 1 }
+        },
+        "date": { "type": "date", "value": "2040-01-01" },
+        "text": { "type": "single_line_text_field", "value": "Take with a meal." },
+        "html": { "type": "single_line_text_field", "value": "<b>" },
+        "number_as_text": { "type": "number_integer", "value": "3" },
+        "lines": { "type": "multi_line_text_field", "value": "Made to order.\n\nThanks!" },
+        "integer": { "type": "number_integer", "value": 3 },
+        "decimal": { "type": "number_decimal", "value": 8.4 },
+        "whole": { "type": "number_decimal", "value": 8.0 },
+        "rating": { "type": "rating", "value": { "$type": "rating", "rating": 4.5 } },
+        "url": { "type": "url", "value": "https://www.canada.ca/en/food.html" },
+        "collection": {
+            "type": "collection_reference",
+            "value": { "$type": "collection", "url": "/collections/sale", "title": "Sale" }
+        },
+        "product": {
+            "type": "product_reference",
+            "value": { "$type": "product", "url": "/products/mug", "title": "Mug" }
+        },
+        "page": {
+            "type": "page_reference",
+            "value": { "$type": "page", "url": "/pages/sizes", "title": "Sizes" }
+        },
+        "variant": {
+            "type": "variant_reference",
+            "value": { "$type": "variant", "url": "/products/mug?variant=8", "title": "S / Blue" }
+        },
+        "tiny": { "type": "number_decimal", "value": 0.00001 },
+        "long": { "type": "number_decimal", "value": 9999999999999.999 },
+        "no_such_day": { "type": "date", "value": "2040-02-30" },
+        "wrong_object": { "type": "page_reference", "value": { "$handle": "mug", "$type": "product" } },
+        "dimension": {
+            "type": "dimension", "value": { "$type": "measurement", "value": 3, "unit": "cm" }
+        },
+        "volume": {
+            "type": "volume", "value": { "$type": "measurement", "value": 500.0, "unit": "mL" }
+        },
+        "weight": {
+            "type": "weight", "value": { "$type": "measurement", "value": 2.5, "unit": "g" }
+        },
+        "exact_weight": {
+            "type": "weight", "value": { "$type": "measurement", "value": 2.505, "unit": "g" }
+        },
+        "list": { "type": "list.single_line_text_field", "value": ["Ottawa", "Toronto"] },
+        "list_with_gap": { "type": "list.single_line_text_field", "value": ["Ottawa", null] },
+        "json": { "type": "json", "value": "{}" },
+        "nothing": { "type": "boolean", "value": null }
+    },
+    "font": {
+        "assistant": {
+            "family": "Assistant", "style": "normal", "weight": 400, "system?": false,
+            "variants": [
+                { "$handle": "assistant" }, { "$handle": "assistant-bold" },
+                { "family": "Assistant", "style": "italic", "weight": 400, "system?": false }
+            ]
+        },
+        "assistant-bold": {
+            "family": "Assistant", "style": "normal", "weight": 700, "system?": false,
+            "variants": [{ "$handle": "assistant" }, { "$handle": "assistant-bold" }]
+        },
+        "two-words": {
+            "family": "\"DM Sans\"", "style": "normal", "weight": 400, "system?": false,
+            "variants": null
+        },
+        "oblique": { "family": "Futura", "style": "oblique", "weight": 400, "system?": false },
+        "arial": { "family": "Arial", "style": "normal", "weight": 400, "system?": true }
+    },
+    "globals": {
+        "shop": { "money_format": "${{amount}}", "money_with_currency_format": "${{amount}} CAD" },
+        "request": { "host": "shop.example", "locale": { "iso_code": "en" } }
+    }
+}

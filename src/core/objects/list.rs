@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use serde::Serialize;
+
 use crate::core::objects::corrections::Corrections;
 use crate::core::objects::entries::to_entries;
 use crate::core::objects::reason::Reason;
@@ -24,6 +26,17 @@ pub enum Property {
     Missing,
     /// It isn't known what the owner is, or which properties that has.
     Unknown(Reason),
+}
+
+/// All properties of an object, for the Liquid engine. It gets them in advance and gives
+/// the same answers as `ObjectList::property`.
+#[derive(Debug, Serialize)]
+pub struct PropertyNames {
+    pub documented: Vec<String>,
+    /// They may exist.
+    pub uncertain: Vec<String>,
+    /// Whether any other may exist too.
+    pub is_open: bool,
 }
 
 pub struct ObjectList {
@@ -105,6 +118,48 @@ impl ObjectList {
             Some(_) => Property::Missing,
             None => Property::Unknown(Reason::NoPropertiesInList),
         }
+    }
+
+    /// Every object with its properties.
+    pub fn all_property_names(&self) -> BTreeMap<String, PropertyNames> {
+        let objects = self.objects.iter();
+        objects
+            .map(|(name, object)| (name.clone(), self.names_in(name, object)))
+            .collect()
+    }
+
+    fn names_in(&self, name: &str, object: &Object) -> PropertyNames {
+        let mut candidates: Vec<String> = object.doubtful.iter().cloned().collect();
+        candidates.extend(["empty?", "first", "last", "size"].map(str::to_string));
+        for property in object.properties.keys() {
+            candidates.push(match property.strip_suffix('?') {
+                Some(without) => without.to_string(),
+                None => format!("{property}?"),
+            });
+        }
+        candidates
+            .retain(|candidate| matches!(self.property(name, candidate), Property::Unknown(_)));
+        // A name that no object has gets the answer for all names that aren't listed.
+        let not_listed = self.property(name, "a name that no object has");
+        let is_open = matches!(not_listed, Property::Unknown(_));
+        PropertyNames {
+            documented: object.properties.keys().cloned().collect(),
+            uncertain: if is_open { Vec::new() } else { candidates },
+            is_open,
+        }
+    }
+
+    pub fn filter_names(&self) -> Vec<String> {
+        self.filters.keys().cloned().collect()
+    }
+
+    /// The variables that Shopify gives to every file, with what they hold.
+    pub fn variables_in_every_file(&self) -> BTreeMap<&str, &Type> {
+        let objects = self.objects.iter();
+        objects
+            .filter(|(_, object)| object.is_in_every_file)
+            .map(|(name, object)| (name.as_str(), &object.variable))
+            .collect()
     }
 
     /// What a variable holds that Shopify gives to every file.
@@ -194,6 +249,37 @@ mod tests {
         ] {
             let found = list.property(object, property);
             assert_eq!(found, expected, "{object}.{property}");
+        }
+    }
+
+    #[test]
+    fn the_names_for_the_engine_give_the_same_answers() {
+        let list = reference_list();
+        let all = list.all_property_names();
+        for (object, property) in [
+            ("product", "title"),
+            ("product", "titel"),
+            ("cart", "empty?"),
+            ("cart", "total_discounts"),
+            ("recommendations", "performed"),
+            ("form_errors", "size"),
+            ("form", "context"),
+            ("metaobject", "price"),
+            ("content_for_header", "x"),
+        ] {
+            let names = &all[object];
+            let property_name = property.to_string();
+            let answer = list.property(object, property);
+            let expected = match answer {
+                Property::Exists(_) => names.documented.contains(&property_name),
+                Property::Unknown(_) => names.is_open || names.uncertain.contains(&property_name),
+                Property::Missing => {
+                    !names.is_open
+                        && !names.documented.contains(&property_name)
+                        && !names.uncertain.contains(&property_name)
+                }
+            };
+            assert!(expected, "{object}.{property}: {names:?}");
         }
     }
 

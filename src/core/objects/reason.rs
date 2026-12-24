@@ -79,6 +79,8 @@ pub enum Reason {
     SettingType,
     /// It isn't known which setting is read, for the reason in this text.
     Setting(&'static str),
+    /// Shopify documents for theme blocks that a setting is also a variable, not for app blocks.
+    AppBlockVariable,
     /// Loops in loops that would take too long to follow.
     TooManyRounds,
 }
@@ -156,6 +158,9 @@ impl Reason {
             Reason::NotAList => "it comes from a loop over something that isn't a list",
             Reason::SettingType => "Shopify doesn't say what this type of setting holds",
             Reason::Setting(text) => text,
+            Reason::AppBlockVariable => {
+                "Shopify doesn't say whether an app block's settings are also variables"
+            }
             Reason::TooManyRounds => "the file has too many loops inside each other",
         }
     }

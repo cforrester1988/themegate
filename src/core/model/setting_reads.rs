@@ -45,6 +45,8 @@ pub enum Undecided {
     StaticBlocks,
     /// `settings.checkout_x`, when the theme doesn't define it.
     CheckoutSetting,
+    /// `settings.x` in an app's extension. Each store has its own theme around it.
+    InstalledTheme,
     BrokenSchema,
     SyntaxError,
 }
@@ -58,6 +60,7 @@ impl Undecided {
             Undecided::SharedBlocks => "the section accepts blocks from the blocks folder",
             Undecided::StaticBlocks => "a static block can be among the section's blocks",
             Undecided::CheckoutSetting => "Shopify can add checkout settings by itself",
+            Undecided::InstalledTheme => "the settings are those of the theme the app is added to",
             Undecided::BrokenSchema => "the schema can't be read",
             Undecided::SyntaxError => "the code has a syntax error",
         }

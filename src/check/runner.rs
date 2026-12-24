@@ -19,9 +19,11 @@ use crate::core::error::Error;
 use crate::core::model::definitions::Definitions;
 use crate::core::model::theme::BrokenSchema;
 use crate::core::model::theme::ThemeModel;
+use crate::core::model::theme::read_extension;
 use crate::core::model::theme::read_theme;
 use crate::core::model::typing::theme_types::TypeSources;
 use crate::core::objects::list::ObjectList;
+use crate::core::project::FolderKind;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
 use crate::core::report::Source;
@@ -54,6 +56,7 @@ pub struct OwnResults {
 /// syntax error is among the findings already. `object_list` is the folder with Shopify's
 /// list. Without one, the checks that need it don't run.
 pub fn run(
+    kind: FolderKind,
     theme_root: &Path,
     config: &ThemeConfig,
     reported_files: &HashSet<String>,
@@ -84,7 +87,11 @@ pub fn run(
 
     let mut results = OwnResults::default();
     if !checks.is_empty() {
-        match catch_crash(|| read_theme(theme_root, reported_files, sources)) {
+        let read_model = match kind {
+            FolderKind::Theme => read_theme,
+            FolderKind::Extension => read_extension,
+        };
+        match catch_crash(|| read_model(theme_root, reported_files, sources)) {
             Ok(Ok(theme)) => results = run_on(&theme, &checks),
             Ok(Err(problem)) => problems.push(problem),
             Err(message) => problems.push(Problem::new(
