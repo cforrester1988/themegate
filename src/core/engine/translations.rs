@@ -10,6 +10,7 @@ use serde::Serialize;
 use crate::core::error::Error;
 use crate::core::project::files::file_names;
 use crate::core::project::files::read_text;
+use crate::core::project::schema_text::schema_text;
 use crate::core::shopify::json_text::JsonContent;
 use crate::core::shopify::json_text::JsonProperty;
 use crate::core::shopify::json_text::JsonValue;
@@ -18,7 +19,7 @@ use crate::core::shopify::source_text::SourceText;
 
 /// Texts by key, such as `products.price.sale`. One with several forms has a key for
 /// each, such as `cart.items.one`.
-type Texts = BTreeMap<String, String>;
+pub type Texts = BTreeMap<String, String>;
 
 #[derive(Default, Serialize)]
 pub struct Translations {
@@ -74,6 +75,23 @@ fn read(path: &str, text: String) -> Result<JsonValue, Error> {
         .map_err(|(line, message)| Error::new(format!("{path}:{line}: {message}")))
 }
 
+/// The texts of the theme editor, which a schema names like `t:names.title`. They're in the
+/// language that the theme has as its default.
+pub fn read_editor_texts(theme_root: &Path) -> Result<Texts, Error> {
+    let mut texts = Texts::new();
+    let names = file_names(&theme_root.join("locales"))
+        .map_err(|error| Error::new(format!("The folder locales can't be read: {error}")))?;
+    for name in names {
+        if name.ends_with(".default.schema.json") {
+            let path = format!("locales/{name}");
+            let text = read_text(theme_root, &path)
+                .map_err(|reason| Error::new(format!("{path} can't be read: {reason}")))?;
+            add_texts("", &read(&path, text)?, &mut texts);
+        }
+    }
+    Ok(texts)
+}
+
 /// Adds every text inside `value`, with the names on the way to it as its key.
 fn add_texts(key: &str, value: &JsonValue, texts: &mut Texts) {
     match &value.content {
@@ -101,42 +119,18 @@ fn add_texts_of_section(
     section: &str,
     translations: &mut Translations,
 ) -> Result<(), Error> {
-    let Some(schema) = schema_in(section) else {
+    let Some(schema) = schema_text(section) else {
         return Ok(());
     };
     let name = path.trim_start_matches("sections/");
     let key = format!("sections.{}", name.trim_end_matches(".liquid"));
     let schema = read(path, schema)?;
-    let Some(locales) = property(&schema, "locales") else {
+    let Some(locales) = schema.get("locales") else {
         return Ok(());
     };
-    if let JsonContent::Object(languages) = &locales.content {
-        for language in languages {
-            let texts = translations.by_language.entry(language.name.clone());
-            add_texts(&key, &language.value, texts.or_default());
-        }
+    for language in locales.properties() {
+        let texts = translations.by_language.entry(language.name.clone());
+        add_texts(&key, &language.value, texts.or_default());
     }
     Ok(())
-}
-
-fn property<'a>(object: &'a JsonValue, name: &str) -> Option<&'a JsonValue> {
-    let JsonContent::Object(properties) = &object.content else {
-        return None;
-    };
-    let found = properties.iter().find(|property| property.name == name)?;
-    Some(&found.value)
-}
-
-/// What stands between `{% schema %}` and `{% endschema %}`. The lines before it are
-/// empty, so that a message about the JSON has the right line.
-fn schema_in(section: &str) -> Option<String> {
-    let is_schema = |(start, _): &(usize, &str)| {
-        let tag = section[start + 2..].trim_start_matches('-').trim_start();
-        tag.starts_with("schema")
-    };
-    let (tag, _) = section.match_indices("{%").find(is_schema)?;
-    let start = tag + section[tag..].find("%}")? + 2;
-    let end = start + section[start..].find("{%")?;
-    let lines_before = section[..start].matches('\n').count();
-    Some("\n".repeat(lines_before) + &section[start..end])
 }

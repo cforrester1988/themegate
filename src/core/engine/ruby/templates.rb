@@ -15,6 +15,8 @@ class Templates
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|
     AttachedFile::NAMES.each { |name| environment.register_tag(name, AttachedFile) }
     environment.register_tag("style", StyleTag)
+    environment.register_tag("content_for", ContentForTag)
+    environment.register_tag("render", RenderTag)
     FILTERS.each { |filters| environment.register_filter(filters) }
     environment.default_resource_limits = { render_length_limit: MOST_OUTPUT_BYTES }
   end
@@ -63,7 +65,8 @@ class Templates
   # Names that a file can use although nothing has set them: the parameters in its
   # `{% doc %}`, and variables that only another branch of the file sets.
   def declared_names(name)
-    @declared_names[name] ||= names_in(@used_files[name].template)
+    # Liquid in a setting is in a JSON file, which declares nothing.
+    @declared_names[name] ||= @used_files.key?(name) ? names_in(@used_files[name].template) : []
   end
 
   def line_of(expression)

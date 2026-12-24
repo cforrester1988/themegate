@@ -18,6 +18,7 @@ use crate::core::report::Source;
 use crate::core::report::fingerprint::Fingerprint;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
+use crate::core::report::rendered::Rendered;
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -27,6 +28,10 @@ pub fn format(report: &Report) -> String {
     let mut unchecked = Map::new();
     for coverage in &report.coverage {
         unchecked.insert(coverage.check.clone(), unchecked_json(coverage));
+    }
+
+    if let Some(rendered) = &report.rendered {
+        unchecked.insert("LiquidError".to_string(), unknown_json(rendered));
     }
 
     let mut output = json!({
@@ -52,6 +57,9 @@ pub fn format(report: &Report) -> String {
     if let Some(extensions) = &report.extensions {
         output["extensions"] = extensions.iter().map(extension_json).collect();
     }
+    if let Some(rendered) = &report.rendered {
+        output["rendered"] = rendered_json(rendered);
+    }
     // The `#` spreads the object over several lines.
     format!("{output:#}\n")
 }
@@ -69,8 +77,11 @@ fn problem_json(problem: &Problem) -> Value {
         ProblemCode::BadDefinitions => "bad-definitions",
         ProblemCode::Crashed => "crashed",
         ProblemCode::NoObjectList => "no-object-list",
+        ProblemCode::NoEngine => "no-engine",
         ProblemCode::UnreadableFile => "unreadable-file",
         ProblemCode::UnreadableSchema => "unreadable-schema",
+        ProblemCode::BrokenTemplate => "broken-template",
+        ProblemCode::RenderStopped => "render-stopped",
     };
     json!({ "code": code, "message": problem.message, "path": problem.path })
 }
@@ -85,7 +96,7 @@ fn finding_json(finding: &Finding) -> Value {
         Severity::Warning => "warning",
         Severity::Info => "info",
     };
-    json!({
+    let mut json = json!({
         "check": finding.check,
         "source": source,
         "severity": severity,
@@ -96,6 +107,22 @@ fn finding_json(finding: &Finding) -> Value {
         "end": position_json(finding.place.end),
         "fingerprint": Fingerprint::of(finding).short(),
         "ambiguous": finding.ambiguous,
+    });
+    if !finding.seen_in.is_empty() {
+        json["seenIn"] = json!(finding.seen_in);
+    }
+    json
+}
+
+fn rendered_json(rendered: &Rendered) -> Value {
+    json!({
+        "templates": rendered.templates,
+        "sections": rendered.sections,
+        "outputs": rendered.outputs,
+        "knownOutputs": rendered.known_outputs,
+        "undecided": rendered.undecided,
+        "standIns": rendered.stand_ins,
+        "leftOut": rendered.left_out,
     })
 }
 
@@ -106,6 +133,16 @@ fn unchecked_json(coverage: &Coverage) -> Value {
         "count": coverage.unchecked.values().sum::<usize>(),
         "reasons": coverage.unchecked,
         "unreadCode": unread_code,
+    })
+}
+
+/// An error in a tag with an unknown value isn't reported, because the value can be why.
+fn unknown_json(rendered: &Rendered) -> Value {
+    json!({
+        "checked": rendered.known_outputs,
+        "count": rendered.unknown.values().sum::<usize>(),
+        "reasons": rendered.unknown,
+        "unreadCode": [],
     })
 }
 

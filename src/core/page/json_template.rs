@@ -1,0 +1,203 @@
+//! Reads a JSON template: its sections with their blocks, in the order of the page.
+//! <https://shopify.dev/docs/storefronts/themes/architecture/templates/json-templates>
+
+use serde_json::Value;
+use serde_json::json;
+
+use crate::core::engine::part::Part;
+use crate::core::page::markers::unknown;
+use crate::core::page::part_schemas::PartSchemas;
+use crate::core::page::setting_values::ReadSettings;
+use crate::core::page::setting_values::SettingValues;
+use crate::core::shopify::json_text::JsonValue;
+
+/// The sections that Shopify adds to a theme which doesn't have them.
+const SHOPIFYS_SECTIONS: [&str; 2] = ["_blocks", "apps"];
+
+/// Starts the ID of each section. The real one has a long number here.
+const ID_START: &str = "template--1__";
+
+/// One section of a template.
+pub enum Content {
+    /// With its name in the template, such as `main`.
+    Section(String, Box<Part>),
+    /// Its schema can't be read.
+    Unreadable,
+    /// What it is. That's no mistake of the theme.
+    LeftOut(String),
+    /// Why the template can't work on Shopify.
+    Broken(String),
+}
+
+/// Reads the parts of one template.
+pub struct TemplateReader<'a> {
+    /// Such as `templates/index.json`.
+    pub path: &'a str,
+    pub schemas: &'a PartSchemas,
+    pub values: &'a mut SettingValues,
+    /// Gets the parts of a section that can't be rendered.
+    pub left_out: &'a mut Vec<String>,
+}
+
+impl TemplateReader<'_> {
+    /// `template` is the whole file. The error says what's wrong with it.
+    pub fn sections(&mut self, template: &JsonValue) -> Result<Vec<Content>, String> {
+        let sections = template.get("sections").ok_or("it has no `sections`")?;
+        let order = template.get("order").ok_or("it has no `order`")?;
+        let mut placed = Vec::new();
+        let mut index0 = 0;
+        let mut follows_hidden = false;
+        for name in order.items().iter().filter_map(JsonValue::as_text) {
+            let Some(section) = sections.get(name) else {
+                return Err(format!(
+                    "its `order` has the section {name}, which isn't in `sections`"
+                ));
+            };
+            if is_hidden(section) {
+                follows_hidden = true;
+                continue;
+            }
+            let mut content = self.section(name, section);
+            if let Content::Section(_, part) = &mut content {
+                add_index(part, index0, follows_hidden);
+            }
+            index0 += 1;
+            placed.push(content);
+        }
+        Ok(placed)
+    }
+
+    fn section(&mut self, name: &str, section: &JsonValue) -> Content {
+        let Some(section_type) = section.get("type").and_then(JsonValue::as_text) else {
+            return Content::Broken(format!("the section {name} has no `type`"));
+        };
+        let file = format!("sections/{section_type}");
+        let Some(schema) = self.schemas.get(&file) else {
+            if self.schemas.is_broken(&file) {
+                return Content::Unreadable;
+            }
+            if SHOPIFYS_SECTIONS.contains(&section_type) {
+                return Content::LeftOut(format!("Shopify's own section {section_type}"));
+            }
+            return Content::Broken(format!(
+                "the section {name} needs the file {file}.liquid, which isn't there"
+            ));
+        };
+        if section
+            .get("custom_css")
+            .is_some_and(|css| !css.items().is_empty())
+        {
+            self.left_out
+                .push("custom CSS from the theme editor".to_string());
+        }
+        let saved = section.get("settings");
+        let settings = self
+            .values
+            .read_all(&schema.settings, &file, saved, self.path);
+        let mut part = Part {
+            name: format!("{ID_START}{name}"),
+            element: schema.element.clone(),
+            settings: settings.values,
+            resources: settings.resources,
+            ..Part::default()
+        };
+        part.properties
+            .insert("location".to_string(), json!("template"));
+        self.add_blocks(&mut part, section, &file);
+        part.file = Some(file);
+        Content::Section(name.to_string(), Box::new(part))
+    }
+
+    /// `written` is the section or block in the template that `part` was made from, and
+    /// `section` the file of the section around it.
+    fn add_blocks(&mut self, part: &mut Part, written: &JsonValue, section: &str) {
+        let blocks = written.get("blocks").map_or(&[][..], JsonValue::properties);
+        let order = written.get("block_order");
+        let mut placed = Vec::new();
+        for block in blocks {
+            let read = self.block(&block.name, &block.value, section);
+            if block.value.get("static").is_some_and(JsonValue::is_true) {
+                part.static_blocks.insert(block.name.clone(), read);
+            } else {
+                placed.push(read);
+            }
+        }
+        // Without an order, they're in that of the file.
+        if let Some(order) = order {
+            let names: Vec<&str> = order
+                .items()
+                .iter()
+                .filter_map(JsonValue::as_text)
+                .collect();
+            placed.retain(|block| names.contains(&block.name.as_str()));
+            placed.sort_by_key(|block| names.iter().position(|name| *name == block.name));
+        }
+        part.blocks = placed;
+    }
+
+    fn block(&mut self, name: &str, written: &JsonValue, section: &str) -> Part {
+        let written_type = written.get("type").and_then(JsonValue::as_text);
+        let block_type = written_type.unwrap_or_default();
+        let saved = written.get("settings");
+        let own = self.schemas.get(section);
+        let own = own.and_then(|section| section.own_blocks.get(block_type));
+        let file = format!("blocks/{block_type}");
+        let mut part = Part {
+            name: name.to_string(),
+            hidden: is_hidden(written),
+            ..Part::default()
+        };
+        let mut settings = ReadSettings::default();
+        if let Some(definitions) = own {
+            settings = self.values.read_all(definitions, section, saved, self.path);
+        } else if let Some(schema) = self.schemas.get(&file) {
+            settings = self
+                .values
+                .read_all(&schema.settings, &file, saved, self.path);
+            part.element = schema.element.clone();
+            part.file = Some(file);
+        }
+        part.settings = settings.values;
+        part.resources = settings.resources;
+        // A section finds the blocks of all apps under this name.
+        let of_app = block_type.strip_prefix("shopify://apps/");
+        let read_as = if of_app.is_some() { "@app" } else { block_type };
+        part.cause_without_file = match of_app {
+            Some(name) => format!("the app block {}", name_of_app_block(name)),
+            None => format!("the block {block_type}"),
+        };
+        part.properties.insert("type".to_string(), json!(read_as));
+        // "No value is returned outside the theme editor."
+        let attributes = "shopify_attributes".to_string();
+        part.properties.insert(attributes, Value::Null);
+        self.add_blocks(&mut part, written, section);
+        part
+    }
+}
+
+/// `reviews/blocks/stars/0190a7b2-...` ends with a number that says nothing to people.
+fn name_of_app_block(path: &str) -> String {
+    let parts: Vec<&str> = path.split('/').collect();
+    match parts[..] {
+        [app, "blocks", block, ..] => format!("{app}/{block}"),
+        _ => path.to_string(),
+    }
+}
+
+fn is_hidden(part: &JsonValue) -> bool {
+    part.get("disabled").is_some_and(JsonValue::is_true)
+}
+
+/// Whether a hidden section before this one counts isn't documented.
+fn add_index(part: &mut Part, index0: usize, follows_hidden: bool) {
+    let known = |index: usize| -> Value {
+        if follows_hidden {
+            unknown("the index of a section after a hidden one")
+        } else {
+            json!(index)
+        }
+    };
+    let index = known(index0 + 1);
+    part.properties.insert("index".to_string(), index);
+    part.properties.insert("index0".to_string(), known(index0));
+}

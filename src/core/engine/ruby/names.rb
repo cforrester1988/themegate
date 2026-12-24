@@ -23,7 +23,7 @@ class Names
     name = path.name
     # The name itself can be computed, and is checked where it's evaluated.
     return unless name.is_a?(String)
-    return report("undefined variable #{name}", context, line) unless variable?(name, context)
+    return report("undefined variable #{name}", "variable", context, line) unless variable?(name, context)
 
     object = context.find_variable(name)
     path.lookups.each_index do |place|
@@ -38,7 +38,7 @@ class Names
         object = command_result(object, part)
       else
         # A computed name without a value is checked by itself.
-        report("undefined property #{part}", context, line) unless part.nil?
+        report_property(part, object, context, line) unless part.nil?
         return
       end
     end
@@ -51,7 +51,7 @@ class Names
     Liquid::StandardFilters::InputIterator.new(input, context).each do |item|
       next if item.nil? || property?(item, property, context)
 
-      report("undefined property #{property}", context, context.line_number)
+      report_property(property, item, context, context.line_number)
     end
   end
 
@@ -66,8 +66,10 @@ class Names
   def property?(object, name, context)
     case object
     when Hash then object.key?(name)
+    when ChosenList, AddressInSetting then name.is_a?(Integer) || object.key?(name)
     when Array then name.is_a?(Integer)
-    when Unknown, PartlyKnown, ObjectsByHandle then true
+    # A setting that no schema defines is for the check `UndefinedSetting`.
+    when Unknown, PartlyKnown, ObjectsByHandle, Settings, Closest, ClosestMetaobjects then true
     when ThemeObject then object.property?(name)
     # `self.title` is another way to write the variable `title`.
     when Liquid::SelfDrop then variable?(name, context)
@@ -89,11 +91,30 @@ class Names
     name == "first" ? object[0].to_s : object[-1].to_s
   end
 
-  def report(message, context, line)
+  def report_property(name, owner, context, line)
+    report("undefined property #{name}", { property: describe_owner(owner) }, context, line)
+  end
+
+  # As `gate check` names them.
+  def describe_owner(owner)
+    case owner
+    when String then "a text"
+    when Numeric then "a number"
+    when true, false then "a boolean"
+    when Array then "a list"
+    when ThemeObject then "the object `#{owner.type_name}`"
+    when Liquid::ForloopDrop then "the object `forloop`"
+    when Liquid::TablerowloopDrop then "the object `tablerowloop`"
+    else "this value"
+    end
+  end
+
+  # `kind` goes to gate with the error.
+  def report(message, kind, context, line)
     # A loop comes here again on each turn.
     return unless @reported.add?([context.template_name, line, message])
 
-    context.handle_error(Liquid::UndefinedVariable.new(message), line)
+    context.handle_error(UndefinedName.new(message, kind), line)
   end
 end
 

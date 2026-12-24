@@ -71,7 +71,7 @@ Built by [page-rendering](../page-rendering.md); [rendering.md](rendering.md) sa
 
 - **FN27 A rendered finding** has the fields of FN1 and points to the Liquid file, or to the template when the mistake is in a setting. The engine knows only the line, so the whole line is marked. `seenIn` lists the template, section, language and state of each place it was found.
 - **FN28 Finished** for `gate render` means that every section asked for was rendered to its end or stopped by a reported error, and that every schema, template and data file it needed could be read. A section stopped by a limit isn't finished.
-- **FN29 Unknown values** are counted under `unchecked` by cause, and never change the exit code. `rendered` holds `{sections, outputs, knownOutputs, standIns}`.
+- **FN29 Unknown values** are counted under `unchecked` by cause, and never change the exit code. They stand under `LiquidError`, because an error in a tag with such a value isn't reported. `rendered` holds `{templates, sections, outputs, knownOutputs, undecided, standIns, leftOut}`.
 
 ## Configuration
 

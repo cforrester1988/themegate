@@ -5,6 +5,16 @@
 # Each says which method it is, what goes wrong without it, and which test shows it. The
 # tests are in unknown_tests.rs and tests.rs.
 
+# A variable or property that doesn't exist (names.rb). `kind` tells gate which.
+class UndefinedName < Liquid::UndefinedVariable
+  attr_reader :kind
+
+  def initialize(message, kind)
+    super(message)
+    @kind = kind
+  end
+end
+
 # Stands in for methods in context.rb. The gem makes one context for each file:
 # - `evaluate` gives the value of a name or a text. It notes who asked, so that errors and
 #   unknown values get the right file and line.
@@ -27,7 +37,9 @@ class RenderContext < Liquid::Context
   end
 
   # The line of what is evaluated now.
-  attr_accessor :line_number
+  attr_reader :line_number
+  # The section or block (page_parts.rb) that is being rendered. nil for a file on its own.
+  attr_accessor :part
   # The last unknown value that was read since the tag began which runs now, if any.
   attr_accessor :unknown_in_tag
   # For the condition that is worked out now: the answers taken for its unknown parts.
@@ -69,8 +81,9 @@ class RenderContext < Liquid::Context
     registers[:undecided_places] << { name: template_name, line: line_number }
   end
 
-  def mistake(message)
-    registers[:mistakes] << { name: template_name, line: line_number, message: message }
+  # `kind` says to gate what sort of mistake it is.
+  def mistake(kind, message)
+    registers[:mistakes] << { kind: kind, name: template_name, line: line_number, message: message }
   end
 
   def path_of_page
@@ -91,21 +104,42 @@ class RenderContext < Liquid::Context
   end
 
   def find_variable(name, **options)
-    missing_global?(name) ? unknown("#{name} isn't in the data") : super
+    return unknown("#{name} isn't in the data") if missing_global?(name)
+
+    UnknownInData.known(super)
   end
 
-  # The gem leaves this setting out.
+  # The gem leaves the first setting out.
   def new_isolated_subcontext
-    super.tap { |inner| inner.strict_filters = strict_filters }
+    super.tap do |inner|
+      inner.strict_filters = strict_filters
+      inner.part = part
+    end
+  end
+
+  # For the file of another part, or for a setting of it. All that goes wrong in a setting is
+  # on the `line` of the template that has it, because JSON has no line breaks in a text.
+  def subcontext_of(other_part, file, line: nil)
+    new_isolated_subcontext.tap do |inner|
+      inner.become(other_part, line)
+      inner.template_name = file
+    end
+  end
+
+  def line_number=(line)
+    @line_number = @only_line || line
   end
 
   # Mistakes also in a tag that has read an unknown value. Any other error in such a tag
   # may come from that value.
-  NAME_ERRORS = [Liquid::UndefinedVariable, Liquid::UndefinedFilter].freeze
+  NAME_ERRORS = [UndefinedName, Liquid::UndefinedFilter].freeze
 
   # The gem prints what this gives back.
   def handle_error(error, line = nil)
-    text = super
+    if @only_line && error.is_a?(Liquid::Error) && [nil, template_name].include?(error.template_name)
+      error.line_number = @only_line
+    end
+    text = super(error, @only_line || line)
     raise OutputTooLong if error.is_a?(Liquid::MemoryError)
 
     if unknown_in_tag && !NAME_ERRORS.include?(error.class)
@@ -120,6 +154,20 @@ class RenderContext < Liquid::Context
     errors.clear
     text
   end
+
+  # For the share of output tags with a known value.
+  def count_output(is_known)
+    registers[:outputs][is_known ? :known : :unknown] += 1
+  end
+
+  protected
+
+  def become(part, line)
+    self.part = part
+    @static_environments = [part.variables].freeze
+    @only_line = line
+    self.line_number = line
+  end
 end
 
 def describe(error)
@@ -127,7 +175,8 @@ def describe(error)
   # The gem says only "internal" when Ruby code failed.
   cause = error.cause if error.is_a?(Liquid::InternalError)
   message = "#{message} (#{cause.class}: #{cause.message})" if cause
-  { name: error.template_name, line: error.line_number, message: message }
+  kind = error.is_a?(UndefinedName) ? error.kind : "liquid"
+  { kind: kind, name: error.template_name, line: error.line_number, message: message }
 end
 
 # Not a StandardError, because the gem would catch that and go on.
@@ -140,20 +189,29 @@ end
 # Stands in for `render_node` in block_body.rb, which renders one tag or output, and
 # catches its error. Without the first line, an unknown value read by one tag would hide the
 # errors of all tags after it. Test: mistakes_beside_an_unknown_value_are_reported
+# It also counts the outputs. Test: output_tags_are_counted
 # For the frames see early_exits.rb.
 class ThemeBlockBody < Liquid::BlockBody
   # They can contain others, and only about 65 frames fit inside each other.
-  NESTED = [Liquid::Block, Liquid::Render, Liquid::Include].freeze
+  NESTED = [Liquid::Block, Liquid::Render, Liquid::Include, ContentForTag].freeze
 
   private
 
   def render_node(context, output, node)
     context.unknown_in_tag = nil
-    if NESTED.any? { |type| node.is_a?(type) }
-      super
-    else
-      in_own_frame { super }
+    return super if NESTED.any? { |type| node.is_a?(type) }
+
+    start = output.bytesize
+    result = in_own_frame { super }
+    # Not `any?`, which would leave its block early.
+    case node
+    when Liquid::Variable, Liquid::Echo
+      # Not `byteslice`: it shares its bytes with the output, and then the next text that is
+      # added makes a copy of the whole page.
+      printed = output.unpack1("a*", offset: start)
+      context.count_output(!printed.include?(Unknown::MARK))
     end
+    result
   end
 end
 

@@ -4,6 +4,7 @@ mod check;
 mod core;
 mod definitions;
 mod rename;
+mod render;
 mod test;
 
 use std::env;
@@ -40,6 +41,20 @@ enum Command {
         /// Also show the findings that the baseline accepts
         #[arg(long)]
         no_baseline: bool,
+
+        /// The least serious finding that ends the run with code 1
+        #[arg(long, value_enum, default_value_t = Severity::Error)]
+        fail_level: Severity,
+
+        /// How to print the result
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+    /// Render the sections of a theme's pages and find what prints an error
+    Render {
+        /// The folder of a theme
+        #[arg(default_value = ".")]
+        path: PathBuf,
 
         /// The least serious finding that ends the run with code 1
         #[arg(long, value_enum, default_value_t = Severity::Error)]
@@ -87,13 +102,12 @@ fn main() -> ExitCode {
             no_baseline,
             fail_level,
             format,
-        } => match check::run(&path, !no_baseline, fail_level, format) {
-            Ok((text, code)) => print_result(&text, ExitCode::from(code)),
-            Err(problem) => {
-                print_message(&format!("Error: {}", problem.message));
-                print_result(&format_stopped(problem, format), ExitCode::from(2))
-            }
-        },
+        } => end_with_report(check::run(&path, !no_baseline, fail_level, format), format),
+        Command::Render {
+            path,
+            fail_level,
+            format,
+        } => end_with_report(render::run(&path, fail_level, format), format),
         Command::Baseline(BaselineCommand::Write { path, accept_new }) => {
             match check::write_baseline(&path, accept_new) {
                 Ok((text, code)) => print_result(&text, ExitCode::from(code)),
@@ -110,6 +124,17 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
+    }
+}
+
+/// `result` has the text to print and the code to end with, or why nothing was looked at.
+fn end_with_report(result: Result<(String, u8), Problem>, format: Format) -> ExitCode {
+    match result {
+        Ok((text, code)) => print_result(&text, ExitCode::from(code)),
+        Err(problem) => {
+            print_message(&format!("Error: {}", problem.message));
+            print_result(&format_stopped(problem, format), ExitCode::from(2))
+        }
     }
 }
 

@@ -38,6 +38,7 @@ module UnknownInConditions
 
   # nil when neither side is unknown, and the gem can answer.
   def answer_for_unknown(left, right, operator, context)
+    return answer_for_nothing_chosen(left, nil, "!=") if left.is_a?(NothingChosen) && operator.nil?
     return (left if left.is_a?(Unknown)) if operator.nil?
     return answer_for_absent(right, left, operator) if ABSENT.include?(left)
     return answer_for_absent(left, right, operator) if ABSENT.include?(right)
@@ -57,11 +58,22 @@ module UnknownInConditions
   # that's there.
   def answer_for_absent(value, absent, operator)
     return ["!=", "<>"].include?(operator) if value.is_a?(Unknown)
+    return answer_for_nothing_chosen(value, absent, operator) if value.is_a?(NothingChosen)
 
     # `cart == empty`, when the data doesn't say whether the cart is empty. For `cart == nil`
     # that doesn't matter.
     is_empty = value.empty? if value.is_a?(ThemeObject) && !absent.nil?
     is_empty if is_empty.is_a?(Unknown)
+  end
+
+  # A setting where nothing is chosen is `blank`. Whether it's `nil` too, and so skips the
+  # code in `{% if section.settings.product %}`, isn't documented. It's taken for `nil`, unlike
+  # other unknown values: the code would find no product, and its errors would be wrong.
+  def answer_for_nothing_chosen(value, absent, operator)
+    return unless absent.nil?
+
+    value.to_unknown
+    !["!=", "<>"].include?(operator)
   end
 end
 Liquid::Condition.prepend(UnknownInConditions)
@@ -97,7 +109,7 @@ Liquid::Case.prepend(UnknownInCases)
 # conditions_and_loops_that_an_unknown_value_decides_are_listed
 module UnknownInLoops
   def render_to_output_buffer(context, output)
-    list = Unknown.of(context.evaluate(collection_name))
+    list = Unknown.of_list(context.evaluate(collection_name))
     # An unknown `limit` or `offset` fails in the gem. That it was unknown has to be noted
     # before, or the theme gets the blame.
     [limit, from].each { |value| Unknown.of(context.evaluate(value)) }
@@ -121,7 +133,7 @@ Liquid::For.prepend(UnknownInLoops)
 # The same for tags/table_row.rb.
 module UnknownInTableRows
   def render_to_output_buffer(context, output)
-    list = Unknown.of(context.evaluate(collection_name))
+    list = Unknown.of_list(context.evaluate(collection_name))
     # As in the loops above, and for `cols`.
     attributes.each_value { |value| Unknown.of(context.evaluate(value)) }
     return super if list.nil?
@@ -144,7 +156,7 @@ module UnknownInSnippetLoops
   def render_to_output_buffer(context, output)
     # `include` also goes through a list that is given as `with list`.
     may_loop = variable_name_expr && (for_loop? || is_a?(Liquid::Include))
-    context.note_undecided if may_loop && Unknown.of(context.evaluate(variable_name_expr))
+    context.note_undecided if may_loop && Unknown.of_list(context.evaluate(variable_name_expr))
     super
   end
 end

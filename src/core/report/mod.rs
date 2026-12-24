@@ -6,6 +6,7 @@ mod github;
 mod json;
 mod merge;
 pub mod problem;
+pub mod rendered;
 mod text;
 
 use std::collections::BTreeMap;
@@ -15,6 +16,7 @@ use std::path::PathBuf;
 
 use crate::core::report::code::Code;
 use crate::core::report::problem::Problem;
+use crate::core::report::rendered::Rendered;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Format {
@@ -67,6 +69,8 @@ pub struct Finding {
     pub severity: Severity,
     pub message: String,
     pub hint: Option<String>,
+    /// Only for `gate render`: the templates with their section where the mistake came up.
+    pub seen_in: Vec<String>,
     pub place: Place,
     /// Whether it's about code that can't be read, so other mistakes in the same
     /// file can go unseen. The baseline never accepts such a finding.
@@ -114,6 +118,8 @@ pub struct Report {
     /// The files that Shopify's rules checked.
     pub files: Vec<String>,
     pub coverage: Vec<Coverage>,
+    /// Only for `gate render`.
+    pub rendered: Option<Rendered>,
     /// Whether the config loads checks written in JavaScript, which gate can't run.
     pub custom_checks_skipped: bool,
     /// How many findings were left out because the baseline accepts them.

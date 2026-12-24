@@ -6,6 +6,7 @@ pub mod extension_folders;
 pub mod files;
 pub mod find_extensions;
 pub mod replace_file;
+pub mod schema_text;
 mod toml_file;
 
 use std::fs;

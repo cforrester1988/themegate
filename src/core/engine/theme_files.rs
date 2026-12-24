@@ -7,6 +7,7 @@ use std::io;
 use std::path::Path;
 
 use serde::Deserialize;
+use serde_json::Map;
 
 use super::Shared;
 use super::store::Store;
@@ -52,6 +53,8 @@ pub fn read_theme(
         files,
         assets,
         data,
+        settings: Map::new(),
+        theme_blocks: BTreeMap::new(),
         shopify_filters: list.filter_names(),
         shopify_tags: read_tag_names(&list_folder.join("tags.json"))?,
     })

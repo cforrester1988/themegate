@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::store::DataMistake;
 use super::store::Store;
-use super::tests::{engine, error, files, strict};
+use super::tests::{engine, error, files, missing_property, strict};
 use super::{Rendered, Shared, UnknownValue};
 use crate::core::objects::list::ObjectList;
 use crate::core::shopify::source_text::SourceText;
@@ -317,8 +317,8 @@ fn a_property_is_misspelled_or_only_left_out_of_the_data() {
     ];
     let rendered = render(&theme, SHIRT);
     let expected = [
-        error("snippets/b", 1, "undefined property titel"),
-        error("snippets/c", 3, "undefined property pirce"),
+        missing_property("snippets/b", 1, "titel", "the object `product`"),
+        missing_property("snippets/c", 3, "pirce", "the object `product`"),
     ];
     assert_eq!(rendered.errors, expected);
     let expected = [

@@ -354,17 +354,15 @@ fn addresses_of_images() {
             address("quality=80&v=1&width=450"),
         ),
     ]);
-    assert_errors(&[
-        (
-            "{{ 5 | image_url: width: 100 }}",
-            "image_url needs an image, not integer",
-        ),
+    assert_errors(&[(
+        "{{ 5 | image_url: width: 100 }}",
+        "image_url needs an image, not integer",
+    )]);
+    assert_unknown(&[
         (
             "{{ nil | image_url: width: 100 }}",
-            "image_url needs an image, not nothing",
+            "image_url with nothing",
         ),
-    ]);
-    assert_unknown(&[
         (
             "{{ product | image_url: width: 5000 }}",
             "image_url with a width larger than the picture",

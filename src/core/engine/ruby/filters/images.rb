@@ -91,6 +91,9 @@ module ImageFilters
 
   def picture_of(input)
     return unknown("image_url with a text") if input.is_a?(String)
+    # No page says whether that's an error. Horizon does it for each variant without a picture
+    # (snippets/add-to-cart-button.liquid), so it can hardly print one.
+    return unknown("image_url with nothing") if input.nil?
     return input if input.is_a?(ThemeObject) && input.type_name == "image"
 
     property = PICTURES[input.type_name] if input.is_a?(ThemeObject)

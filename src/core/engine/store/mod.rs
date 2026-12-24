@@ -16,6 +16,7 @@
 //! list doesn't. `globals` are the variables that every file can read.
 
 pub mod sample;
+mod stand_ins;
 mod typed_values;
 
 use std::collections::BTreeMap;
@@ -46,6 +47,9 @@ pub struct Store {
     types: BTreeMap<String, PropertyNames>,
     /// By kind and handle, such as `product/linen-shirt`.
     objects: BTreeMap<String, Value>,
+    /// The same for objects that only the real store has. `collections` and the like leave
+    /// them out.
+    stand_ins: BTreeMap<String, Value>,
     globals: Map<String, Value>,
     /// The variables that aren't a mistake when they have no value here.
     global_names: Vec<String>,
@@ -79,6 +83,7 @@ impl Store {
         Store {
             types: BTreeMap::new(),
             objects: BTreeMap::new(),
+            stand_ins: BTreeMap::new(),
             globals: Map::new(),
             global_names: Vec::new(),
         }
@@ -99,6 +104,7 @@ impl Store {
         let mut store = Store {
             types: list.all_property_names(),
             objects: BTreeMap::new(),
+            stand_ins: BTreeMap::new(),
             globals: lists_of_everything(list),
             global_names: names_without_mistake(list),
         };
@@ -138,6 +144,16 @@ impl Store {
         }
     }
 
+    /// A variable that every file can read, such as `request`.
+    pub fn global(&self, name: &str) -> Option<&Value> {
+        self.globals.get(name)
+    }
+
+    /// Adds an object that belongs to the theme and not to the store, such as a color scheme.
+    pub fn add_object(&mut self, id: String, object: Value) {
+        self.objects.insert(id, object);
+    }
+
     /// The value to pass to a render for one of the store's objects. Nothing when the
     /// store doesn't have it.
     pub fn object(&self, kind: &str, handle: &str) -> Option<Value> {
@@ -152,7 +168,8 @@ impl Entry {
     }
 }
 
-fn reference(id: &str) -> Value {
+/// `id` has the kind and the handle, such as `product/linen-shirt`.
+pub fn reference(id: &str) -> Value {
     json!({ "$object": id })
 }
 
