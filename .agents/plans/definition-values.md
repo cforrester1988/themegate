@@ -71,13 +71,17 @@ With all five checks that use types on, and a definitions file written by hand f
 
 | Theme | Reports | Checked | Unchecked |
 | --- | --- | --- | --- |
-| Horizon | 0 | 1 | 6: 4 after a filter, 2 compared with another variable |
-| Dawn | 0 | 3 | 0 |
+| Horizon | 0 | 2 | 11: 9 after a filter or in another text, 2 compared with another variable |
+| Dawn | 0 | 5 | 4 after a filter or in another text |
 | Skeleton | 0 | 0 | 0 |
 | KS BootShop | 0 | 0 | 0 |
-| The private theme, definitions from its store | 0 | 99 | 29: 13 compared with another variable, 8 of a type like JSON, 7 after a filter, 1 parameter |
+| The private theme, definitions from its store | 0 | 119 | 66: 30 after a filter or in another text, 26 compared with another variable, 8 of a type like JSON, 1 parameter, 1 that can also be something else |
 
-The 4 that were checked are all tests for `blank`. No public theme compares a metafield with something written out, so A5 shows nothing about how precise the check is. The other four checks give the same reports as before.
+The 7 that were checked are all tests for `blank`. No public theme compares a metafield with something written out, so A5 shows nothing about how precise the check is. The other four checks give the same reports as before.
+
+The review found that values vanished without being counted once they went through a filter like `first`, into `append` or into a `{% capture %}`. Before that was fixed, Horizon had 1 checked and 6 unchecked, Dawn 3 and 0, and the private theme 99 and 29. No report came with it.
+
+A name that a layout doesn't always set is unknown now for every check that uses types, because a Liquid template can have set it. `UnknownProperty` and `UnknownObjectProperty` still check as many reads as before, on the private theme and on all four public ones.
 
 Trials on a copy of the private theme:
 - Each of 73 choices removed in turn: 9 reports for 5 choices, and none about anything else. A text search for the choices found 82 other lines. Read one by one, they compare something else, or something that a snippet gets as an `{object}` parameter, that went through `default`, or that stands behind a computed name.
@@ -85,12 +89,13 @@ Trials on a copy of the private theme:
 
 ### Shown by
 - A1 to A3: tests in `src/check/metafield_value.rs`, and through the command, alone and with the other checks, in `tests/own_checks.rs`. A5: the table. A4: `target/scratch/private-reports.md`.
-- 35 places were broken on purpose, one at a time, each against the whole `cargo test`. 20 were caught at once. The other 15 needed better tests or didn't compile as first written, and were repeated after that. All 35 are caught now.
+- 35 places were broken on purpose, one at a time, each against the whole `cargo test`. 20 were caught at once. The other 15 needed better tests or didn't compile as first written, and were repeated after that. All 35 are caught now. After the review's fixes, the 20 that were caught at first and 19 breaks of the fixes went through the same tests. Two of those 19 needed a test more and one didn't compile as first written; all are caught now.
 
 ### Calls made by the implementer
 - `MetafieldValue` now reports `product.metafields.custom.maker.name` instead of `UnknownObjectProperty`. So with only the latter on, it isn't reported any more. A property that the value doesn't surely have, such as one of JSON, stays where it was.
 - A comparison with a text that isn't a choice is reported without `.value` too, and so is a text or number compared with a boolean. Whether Shopify compares the object or its text there, neither can be equal.
 - `append: ''` and `prepend: ''` leave a text as it is, so its choices still count. Themes write that to turn `nil` into a text. After any other filter nothing is concluded.
+- Any filter's first argument counts as part of the result, and so does everything that a `{% capture %}` prints. Such a value is unchecked, and so is a loop over it.
 - `contains` is checked on lists and texts, and `<` and `>` for their kind, because the gem settles both.
 - A comparison with `''` is unchecked, though Liquid's `nil` doesn't equal it: Shopify doesn't say what an empty metafield holds.
 - A property mistake counts as checked, but the many right reads don't: `UnknownObjectProperty` counts those.
@@ -99,9 +104,9 @@ Trials on a copy of the private theme:
 ### Known limits
 - **A store can hold a value that isn't a choice any more,** and Shopify has [a status](https://shopify.dev/docs/api/admin-graphql/latest/enums/MetafieldDefinitionValidationStatus) for a definition with such values. Metafields [can be translated](https://shopify.dev/docs/apps/build/markets/manage-translated-content) as well, and nothing says whether a translation has to be a choice. Settle that before the check goes on by default.
 - What a snippet gets as a parameter isn't followed, unless its `{% doc %}` gives a type that leads to a metafield, and not counted. In the private theme that's most of the comparisons with choices. [Following-values](following-values.md) is about that.
-- Nor are values after a filter whose result Shopify's list doesn't describe, such as `first`, counted.
+- A property that is read from a changed or unsure value isn't counted: after `assign o = product.metafields.custom.data.value | first`, neither is `o.kind == 'x'`. And after `{% increment x %}` in a layout, `x` is a number, also when the template had set it.
 - `{% if x.value %}` on a boolean, a number or an empty list isn't a comparison, so it isn't looked at.
-- When two files have different choices, nothing says that they aren't used.
+- When two files give different choices, or only one gives any, every comparison with that metafield is unchecked, also in a theme that lists `.shopify/metafields.json` beside a full file.
 
 ## Review
 Not reviewed.
