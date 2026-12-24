@@ -84,12 +84,12 @@ mod tests {
     use std::path::Path;
 
     use super::format_finding;
-    use crate::core::report::CodeLine;
     use crate::core::report::Finding;
     use crate::core::report::Place;
     use crate::core::report::Position;
     use crate::core::report::Severity;
     use crate::core::report::Source;
+    use crate::core::report::code::Code;
 
     fn annotation(start: (usize, usize), end: (usize, usize)) -> String {
         let to_position = |(line, column)| Position { line, column };
@@ -103,11 +103,7 @@ mod tests {
                 path: "snippets/a, 5%: b.liquid".to_string(),
                 start: to_position(start),
                 end: to_position(end),
-                code: CodeLine {
-                    text: String::new(),
-                    marked: 0..0,
-                    all_lines: String::new(),
-                },
+                code: Code::new(&"".into(), 0, 0),
             },
             hides_others: false,
             ambiguous: false,

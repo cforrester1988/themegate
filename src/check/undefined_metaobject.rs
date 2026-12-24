@@ -466,7 +466,7 @@ mod tests {
             let mut found = Vec::new();
             for looked in run(&theme) {
                 let code = looked.place.code;
-                marked.push(code.text[code.marked].to_string());
+                marked.push(code.first_line()[code.marked()].to_string());
                 found.push(match looked.verdict {
                     Verdict::Mistake { message, hint } => format!("{message} {}", hint.unwrap()),
                     Verdict::Fine => "fine".to_string(),

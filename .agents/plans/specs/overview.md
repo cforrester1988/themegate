@@ -54,6 +54,8 @@ Measured on one 8-core machine with a throwaway probe, 2026-12-23. The last colu
 | Dawn | 4 s or more, 420 MB (TypeScript library) | 0.44 s, 76 MB | 1 s, 120 MB |
 | Private theme, about 380 Liquid files | 10.3 s, 706 MB | 0.74 s, 95 MB | 1.5 s, 150 MB |
 
+A public theme with 1,102 Liquid files, many of them written by a page builder in lines of up to 207 KB, has 13,959 findings. On 2026-12-24 `gate` took 11 s and 712 MB for it, and Shopify's CLI 5.2.4 97 s and 2.4 GB. There's no limit for such a theme, but memory may not grow with findings times the length of their lines. A test in `tests/check_command.rs` guards that.
+
 ## Risks to watch
 
 - **Shopify ships the same thing.** On 2026-12-23 none of its 92 checks, and none of its 111 public branches, reported undefined settings in Liquid, undefined metafields or unknown properties.
