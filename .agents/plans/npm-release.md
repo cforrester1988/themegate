@@ -13,7 +13,7 @@ A theme developer runs `npm install --save-dev themegate` and has a working `gat
 - R1 Packages: `themegate`, a small wrapper with the commands `gate` and `themegate`, and one package per system: Linux x64 and arm64 (static), macOS x64 and arm64. The wrapper asks for them as optional dependencies. No package has an install script. The wrapper also holds `themegate/test`, the JavaScript file for tests in Vitest (D40), once [theme-tests](theme-tests.md) is done.
 - R2 On a system without a package, Windows included, the command says that it isn't supported yet and suggests WSL, with code 2.
 - R3 The wrapper passes on arguments, output, exit code and Ctrl+C unchanged.
-- R4 Contents: each package holds the licence and the third-party notices, and each system package the program and the Liquid engine's three files in `liquid-engine/` beside it: `ruby.cwasm`, `library` and `made-by`.
+- R4 Contents: each package holds both licences and the third-party notices, says where the source of exactly that version is, because the AGPL asks for it (D7), and each system package the program and the Liquid engine's three files in `liquid-engine/` beside it: `ruby.cwasm`, `library` and `made-by`.
 - R5 Workflow: a version tag builds all four, tests each on its own system, and stops before publishing until a person approves.
 - R6 Versions: the wrapper and the system packages always have the same version, and the wrapper asks for exactly that one.
 - R7 Documentation: what it does, how to install it, its checks, its JSON format, the baseline, what it can't see, a changelog, and how to report a wrong finding. It says that it isn't affiliated with Shopify.
