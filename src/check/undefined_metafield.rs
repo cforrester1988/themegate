@@ -392,7 +392,7 @@ mod tests {
         let theme = theme_with_definitions(&[("templates/product.json", template)], store());
         let marked = run(&theme, &[]).into_iter().map(|looked| {
             let code = looked.place.code;
-            code.text[code.marked].to_string()
+            code.first_line()[code.marked()].to_string()
         });
         let marked: Vec<String> = marked.collect();
         // The whole value where the JSON writes it in another way than Liquid sees it.

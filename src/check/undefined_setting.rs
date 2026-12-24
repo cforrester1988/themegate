@@ -588,8 +588,8 @@ mod tests {
                 panic!("{code} is decided");
             };
             assert_eq!(found.as_deref(), name, "{code}");
-            let line = &read.place.code;
-            assert_eq!(&line.text[line.marked.clone()], shown, "{code}");
+            let code_read = &read.place.code;
+            assert_eq!(&code_read.first_line()[code_read.marked()], shown, "{code}");
         }
     }
 

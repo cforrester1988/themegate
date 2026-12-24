@@ -32,15 +32,15 @@ impl Fingerprint {
     pub fn of(finding: &Finding) -> Fingerprint {
         let check = finding.check.as_str();
         let code = if RULES_WITHOUT_A_PLACE_OF_THEIR_OWN.contains(&check) {
-            ""
+            String::new()
         } else {
-            &finding.place.code.all_lines
+            finding.place.code.all_lines()
         };
         Fingerprint {
             path: finding.place.path.clone(),
             check: finding.check.clone(),
             message: without_line_number(&finding.message),
-            code_hash: hash(code),
+            code_hash: hash(&code),
         }
     }
 

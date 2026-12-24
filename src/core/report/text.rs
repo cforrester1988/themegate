@@ -3,6 +3,8 @@
 //! The first line of a finding keeps one form, because `scripts/parity.py` and
 //! `tests/reference_themes.rs` read it: `path:line:column: severity[Check]: message`.
 
+use std::ops::Range;
+
 use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
 
 use crate::core::report::AMBIGUOUS;
@@ -11,6 +13,10 @@ use crate::core::report::Finding;
 use crate::core::report::Place;
 use crate::core::report::Report;
 use crate::core::report::Severity;
+
+/// In bytes. Several times the 140 characters that the renderer shows, so that it still
+/// sees that the line goes on and writes `...` there.
+const NEAR: usize = 1_000;
 
 pub fn format(report: &Report, colour: bool) -> String {
     let renderer = if colour {
@@ -46,9 +52,10 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
     let Place {
         path, start, code, ..
     } = &finding.place;
-    let shown_code = Snippet::source(code.text.as_str())
+    let (near_code, marked) = cut_far_away(code.first_line(), code.marked());
+    let shown_code = Snippet::source(near_code)
         .line_start(start.line)
-        .annotation(AnnotationKind::Primary.span(code.marked.clone()));
+        .annotation(AnnotationKind::Primary.span(marked));
 
     let mut parts = level
         .primary_title(finding.message.as_str())
@@ -65,6 +72,15 @@ fn format_finding(finding: &Finding, renderer: &Renderer) -> String {
     // characters where VS Code counts UTF-16 units.
     let rendered = renderer.render(&[parts]);
     format!("{path}:{}:{}: {rendered}", start.line, start.column)
+}
+
+/// Leaves out what's far away from the marked part of a line. The renderer shows only what
+/// is near it too, but first goes through the whole line, for every finding in it. On a
+/// theme with long lines from a page builder, that took most of the run.
+fn cut_far_away(line: &str, marked: Range<usize>) -> (&str, Range<usize>) {
+    let from = line.floor_char_boundary(marked.start.saturating_sub(NEAR));
+    let to = line.floor_char_boundary(marked.end + NEAR);
+    (&line[from..to], marked.start - from..marked.end - from)
 }
 
 fn format_summary(report: &Report) -> String {
@@ -120,11 +136,32 @@ fn format_coverage(coverage: &Coverage) -> String {
 }
 
 fn format_code(place: &Place) -> String {
-    let code = place.code.text.get(place.code.marked.clone()).unwrap_or("");
+    let code = &place.code.first_line()[place.code.marked()];
     format!("{}:{}: {code}", place.path, place.start.line)
 }
 
 fn count(number: usize, word: &str) -> String {
     let ending = if number == 1 { "" } else { "s" };
     format!("{number} {word}{ending}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NEAR;
+    use super::cut_far_away;
+
+    #[test]
+    fn keeps_the_mark_and_what_is_near_it() {
+        // Characters of two bytes, and one lies across each place to cut at.
+        let around = "é".repeat(NEAR);
+        let line = format!("{around}x{{{{ a }}}}x{around}");
+        let start = around.len() + 1;
+
+        let (near_code, marked) = cut_far_away(&line, start..start + 7);
+
+        assert_eq!(&near_code[marked.clone()], "{{ a }}");
+        assert!(marked.start >= NEAR && near_code.len() - marked.end >= NEAR - 1);
+        assert!(near_code.len() < 2 * NEAR + 10);
+        assert_eq!(cut_far_away("{{ a }}", 3..4), ("{{ a }}", 3..4));
+    }
 }

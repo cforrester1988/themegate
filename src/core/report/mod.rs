@@ -1,5 +1,6 @@
 //! What a run found, in the one form that every module reports in.
 
+pub mod code;
 pub mod fingerprint;
 mod github;
 mod json;
@@ -9,9 +10,9 @@ mod text;
 use std::collections::BTreeMap;
 use std::env;
 use std::io::{self, IsTerminal};
-use std::ops::Range;
 use std::path::PathBuf;
 
+use crate::core::report::code::Code;
 use crate::core::report::problem::Problem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -40,17 +41,6 @@ pub struct Position {
     pub column: usize,
 }
 
-/// The first line of a place.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CodeLine {
-    pub text: String,
-    /// The part that belongs to the place, in bytes of `text`.
-    pub marked: Range<usize>,
-    /// What tells this code from other code: every line of the place, also those
-    /// after the first, without the spaces at both ends of each.
-    pub all_lines: String,
-}
-
 /// A piece of code in one of the theme's files.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Place {
@@ -58,7 +48,7 @@ pub struct Place {
     pub path: String,
     pub start: Position,
     pub end: Position,
-    pub code: CodeLine,
+    pub code: Code,
 }
 
 /// Whose check it is.
