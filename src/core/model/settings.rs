@@ -90,6 +90,12 @@ impl Settings {
         self.scopes.get(scope)
     }
 
+    /// Whether they're those of an app's extension and not of a theme.
+    pub fn are_of_extension(&self) -> bool {
+        let theme = self.scopes.get(&Scope::Theme);
+        matches!(theme, Some(Defined::Unknown(Undecided::InstalledTheme)))
+    }
+
     /// The type of metaobject that each setting picks from, for the settings that do.
     pub fn named_metaobjects(&self) -> Vec<NamedMetaobject> {
         let mut types = Vec::new();

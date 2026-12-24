@@ -84,6 +84,12 @@ fn is_known_elsewhere(name: &str) -> bool {
 /// A theme block's settings are also variables in its file, and so is `content`, the
 /// text between `{% block %}` and `{% endblock %}`. They win over a `{% doc %}`.
 fn block_variable(name: &str, context: &Context) -> Option<Type> {
+    if context.settings.are_of_extension() {
+        // An app block with a text setting `product` can still mean the product of the page.
+        let setting = property_of_settings(SettingsOf::Block, name, context);
+        let is_missing = matches!(setting, Property::Missing);
+        return (!is_missing).then_some(Type::Unknown(Reason::AppBlockVariable));
+    }
     if name == "content" {
         return Some(Type::Text);
     }

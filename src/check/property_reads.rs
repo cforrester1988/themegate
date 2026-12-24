@@ -255,10 +255,11 @@ mod tests {
 
     #[test]
     fn an_extension_reports_only_what_does_not_depend_on_the_theme() {
-        let schema =
-            r#"{% schema %}{ "settings": [{ "type": "text", "id": "own" }] }{% endschema %}"#;
+        let schema = r#"{% schema %}{ "settings": [{ "type": "text", "id": "own" },
+            { "type": "text", "id": "collection" }] }{% endschema %}"#;
         let unknown = "{{ settings.logo.x }}{{ section.settings.logo.x }}{{ app.metafields.a.b.value.x }}\
-                       {{ block.id }}{{ block.shopify_attributes }}{{ section.id }}";
+                       {{ block.id }}{{ block.shopify_attributes }}{{ section.id }}\
+                       {{ collection.products }}{{ content.x }}{{ metaobject.x }}";
         let wrong = "{{ block.settings.own.width }}{{ product.titel }}";
         let block = format!("{unknown}{wrong}{schema}");
 
