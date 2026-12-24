@@ -928,7 +928,7 @@ fn a_value_is_followed_into_the_snippet_that_gets_it() {
     let snippet = "\
 {% if fit == 'regulr' %}{{ other.title }}{% endif %}
 {% assign text = fit | append: '' %}{% case text %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
-{% if large %}{% if fit == 'large' %}{% endif %}{% endif %}
+{% if large %}{% if fit == 'large' %}{% endif %}{% endif %}{% if fit == true %}{% endif %}
 {% for size in sizes %}{{ size.width }}{% endfor %}";
     let section = "\
 {% assign fit = product.metafields.custom.fit.value %}
@@ -969,9 +969,9 @@ snippets/fit.liquid:1:14: warning[MetafieldValue]: `regulr` isn't one of the cho
     let output: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
     assert_eq!(output["unclearArguments"][0]["path"], "sections/fit.liquid");
     let unchecked = &output["unchecked"]["MetafieldValue"]["reasons"];
-    let may_not_run =
-        "it doesn't work with what other files pass now, but it may only run for something else";
-    assert_eq!(unchecked[may_not_run], 1, "{unchecked}");
+    let for_something_else =
+        "it doesn't work with what other files pass now, but it may be meant for something else";
+    assert_eq!(unchecked[for_something_else], 2, "{unchecked}");
 
     // A template that can't be opened, here because it's a folder, can pass anything.
     let config = format!("{config}ignore: [templates/old.json]\n");

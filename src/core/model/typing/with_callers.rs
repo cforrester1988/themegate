@@ -19,7 +19,7 @@ use crate::core::report::Place;
 pub struct FromCallers {
     /// The parameters it's made from, each with a place that passes it.
     pub arguments: Vec<(String, Place)>,
-    /// Whether the code surely runs with what those files pass.
+    /// Whether the code surely uses what those files pass, and doesn't only ask if it's there.
     pub is_sure: bool,
 }
 
@@ -53,6 +53,9 @@ pub fn find_uses_with_callers(context: &Context) -> AllUses {
 
     // Both times the same steps are followed, so the uses are in the same order.
     let with_callers = find_uses(context);
+    debug_assert_eq!(alone.reads.len(), with_callers.reads.len());
+    debug_assert_eq!(alone.comparisons.len(), with_callers.comparisons.len());
+    debug_assert_eq!(alone.loops.len(), with_callers.loops.len());
     for (alone, passed) in alone.reads.into_iter().zip(with_callers.reads) {
         all.reads.push(choose_read(alone, passed, context));
     }

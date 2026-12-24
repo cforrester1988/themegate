@@ -32,7 +32,9 @@ fn steps_inside(step: &Step) -> Vec<&[Step]> {
         Step::Capture { body, .. } | Step::WithObject { body, .. } => vec![body],
         Step::Loop(a_loop) => vec![&a_loop.body, &a_loop.when_empty],
         Step::Branches { branches, .. } => branches.iter().map(Vec::as_slice).collect(),
-        Step::Read(_) | Step::ReadInSnippet(_) | Step::Compare(_) | Step::Set { .. } => Vec::new(),
+        Step::Read { .. } | Step::ReadInSnippet(_) | Step::Compare(_) | Step::Set { .. } => {
+            Vec::new()
+        }
         Step::Print(_) | Step::Count(_) | Step::LeaveLoop | Step::Render(_) => Vec::new(),
     }
 }

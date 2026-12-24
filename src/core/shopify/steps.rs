@@ -1,9 +1,13 @@
 //! Reads what a file's Liquid does as a list of steps, in the order in which it runs.
 //! Type tracking follows these instead of the syntax tree.
 
+use std::collections::BTreeSet;
+
+use theme_check::ast::Comparison as ComparisonNode;
 use theme_check::ast::Document;
 use theme_check::ast::LiquidBranch;
 use theme_check::ast::LiquidTag;
+use theme_check::ast::LiquidVariable;
 use theme_check::ast::LogicalExpression;
 use theme_check::ast::Markup;
 use theme_check::ast::Node;
@@ -23,7 +27,11 @@ use crate::core::shopify::render_tag::read_render_tag;
 #[derive(Debug)]
 pub enum Step {
     /// Something is read from a variable, as in `product.title`.
-    Read(Lookup),
+    Read {
+        lookup: Lookup,
+        /// Whether the code only asks if there's a value, as `{% if item.author %}` does.
+        is_question: bool,
+    },
     /// The same inside `{% snippet %}`, where names mean something else.
     ReadInSnippet(Lookup),
     /// `a == b`, and each value after a `{% when %}`.
@@ -63,6 +71,8 @@ pub struct Comparison {
     /// `==`, `!=`, `<`, `<=`, `>`, `>=` or `contains`
     pub operator: &'static str,
     pub right: Operand,
+    /// Whether it only asks if there's a value, as `a == blank` does.
+    pub is_question: bool,
     /// Whether it's inside `{% snippet %}`, where names mean something else.
     pub is_in_snippet: bool,
 }
@@ -97,8 +107,17 @@ pub fn read_steps(document: &Document, text: &str) -> Vec<Step> {
     let mut reader = StepReader {
         text,
         in_inline_snippet: false,
+        in_question: false,
+        names_asked_about: BTreeSet::new(),
     };
-    reader.steps_in(NodeRef::Document(document))
+    loop {
+        let asked_before = reader.names_asked_about.len();
+        let steps = reader.steps_in(NodeRef::Document(document));
+        // The question can come after the `assign`, so then the file is read once more.
+        if reader.names_asked_about.len() == asked_before {
+            return steps;
+        }
+    }
 }
 
 struct StepReader<'a> {
@@ -106,6 +125,10 @@ struct StepReader<'a> {
     /// Shopify's parser doesn't know `{% snippet %}`, so what's in it isn't inside the
     /// tag but after it.
     in_inline_snippet: bool,
+    /// Whether this part of the code only asks if there's a value.
+    in_question: bool,
+    /// `x` in `{% assign x = item.author %}{% if x %}`, which asks for the author that way.
+    names_asked_about: BTreeSet<String>,
 }
 
 impl StepReader<'_> {
@@ -128,15 +151,29 @@ impl StepReader<'_> {
         let mut steps = match node {
             NodeRef::LiquidTag(tag) => return self.steps_of_tag(tag),
             NodeRef::LogicalExpression(both) => return self.steps_of_logic(both),
+            NodeRef::Comparison(comparison) => return self.steps_of_comparison(comparison),
+            NodeRef::LiquidVariable(variable) => return self.steps_of_variable(variable),
+            NodeRef::AssignMarkup(assign) => {
+                let is_question = self.names_asked_about.contains(assign.name.as_ref());
+                self.maybe_asking(is_question, |this| this.steps_in(node))
+            }
             _ => self.steps_in(node),
         };
+        if let NodeRef::VariableLookup(lookup) = node
+            && self.in_question
+        {
+            self.names_asked_about.insert(to_lookup(lookup).variable);
+        }
         match node {
             NodeRef::VariableLookup(lookup) if !lookup.lookups.is_empty() => {
                 let lookup = to_lookup(lookup);
                 steps.push(if self.in_inline_snippet {
                     Step::ReadInSnippet(lookup)
                 } else {
-                    Step::Read(lookup)
+                    Step::Read {
+                        lookup,
+                        is_question: self.in_question,
+                    }
                 });
             }
             NodeRef::AssignMarkup(assign) => {
@@ -148,9 +185,6 @@ impl StepReader<'_> {
                 }
             }
             NodeRef::LiquidVariableOutput(output) => self.print(&mut steps, &output.markup),
-            NodeRef::Comparison(comparison) => {
-                steps.push(self.compare(&comparison.left, comparison.comparator, &comparison.right))
-            }
             _ => {}
         }
         steps
@@ -158,14 +192,58 @@ impl StepReader<'_> {
 
     /// In `a and b`, the first one decides whether Liquid looks at the second.
     fn steps_of_logic(&mut self, both: &LogicalExpression) -> Vec<Step> {
-        let mut steps = self.steps_of(both.left.to_ref());
-        let second = self.steps_of(both.right.to_ref());
+        let mut steps = self.steps_of_condition(&both.left);
+        let second = self.steps_of_condition(&both.right);
         if !second.is_empty() {
             steps.push(Step::Branches {
                 branches: vec![second],
                 one_always_runs: false,
             });
         }
+        steps
+    }
+
+    /// `{% if item.author %}` asks for the author. The parts of a longer condition decide for
+    /// themselves.
+    fn steps_of_condition(&mut self, condition: &Node) -> Vec<Step> {
+        let is_question = matches!(condition, Node::VariableLookup(_));
+        self.maybe_asking(is_question, |this| this.steps_of(condition.to_ref()))
+    }
+
+    fn steps_of_comparison(&mut self, comparison: &ComparisonNode) -> Vec<Step> {
+        let (left, right) = (&comparison.left, &comparison.right);
+        let mut steps = self.maybe_asking(is_question(left, right), |this| {
+            this.steps_in(NodeRef::Comparison(comparison))
+        });
+        steps.push(self.compare(left, comparison.comparator, right));
+        steps
+    }
+
+    /// `item.image | default: item.logo` asks for both, because either can be the one that's
+    /// there.
+    fn steps_of_variable(&mut self, variable: &LiquidVariable) -> Vec<Step> {
+        let has_default = variable.filters.iter().any(|one| one.name == "default");
+        let mut steps = self.maybe_asking(has_default, |this| {
+            this.steps_of(variable.expression.to_ref())
+        });
+        for filter in &variable.filters {
+            steps.extend(self.maybe_asking(filter.name == "default", |this| {
+                this.steps_in(NodeRef::LiquidFilter(filter))
+            }));
+        }
+        steps
+    }
+
+    /// Reads a part of the code, which can be such a question itself or be inside one.
+    fn maybe_asking(
+        &mut self,
+        is_question: bool,
+        read: impl FnOnce(&mut Self) -> Vec<Step>,
+    ) -> Vec<Step> {
+        let around_it = self.in_question;
+        self.in_question = around_it || is_question;
+        let steps = read(self);
+        self.in_question = around_it;
         steps
     }
 
@@ -227,6 +305,7 @@ impl StepReader<'_> {
             left: to_operand(left),
             operator,
             right: to_operand(right),
+            is_question: is_question(left, right),
             is_in_snippet: self.in_inline_snippet,
         })
     }
@@ -243,7 +322,14 @@ impl StepReader<'_> {
     }
 
     fn branches(&mut self, tag: &LiquidTag) -> Vec<Step> {
-        let mut steps = self.steps_of_markup(&tag.markup);
+        let mut steps = if tag.name == "case" {
+            let is_question = branches_of(tag)
+                .into_iter()
+                .any(|when| has_answer(&when.markup));
+            self.maybe_asking(is_question, |this| this.steps_of_markup(&tag.markup))
+        } else {
+            self.steps_of_condition_in(&tag.markup)
+        };
         let mut branches = Vec::new();
         let mut one_always_runs = false;
         for branch in branches_of(tag) {
@@ -252,13 +338,15 @@ impl StepReader<'_> {
                 continue;
             }
             let mut in_branch = Vec::new();
-            let condition = self.steps_of_markup(&branch.markup);
             if tag.name == "case" {
                 // Liquid compares with every `{% when %}`, also after one that fits.
-                steps.extend(condition);
+                let is_question = has_answer(&tag.markup);
+                steps.extend(
+                    self.maybe_asking(is_question, |this| this.steps_of_markup(&branch.markup)),
+                );
                 steps.extend(self.compare_with_case(&tag.markup, &branch.markup));
             } else {
-                in_branch.extend(condition);
+                in_branch.extend(self.steps_of_condition_in(&branch.markup));
             }
             in_branch.extend(self.steps_of_nodes(&branch.children));
             branches.push(in_branch);
@@ -269,6 +357,14 @@ impl StepReader<'_> {
             one_always_runs,
         });
         steps
+    }
+
+    /// What stands after `if`, `unless` and `elsif`.
+    fn steps_of_condition_in(&mut self, markup: &Markup) -> Vec<Step> {
+        match markup {
+            Markup::Node(condition) => self.steps_of_condition(condition),
+            _ => self.steps_of_markup(markup),
+        }
     }
 
     fn loop_over(&mut self, tag: &LiquidTag, loop_object: &'static str) -> Vec<Step> {
@@ -327,6 +423,27 @@ impl StepReader<'_> {
             steps.extend(self.steps_of(node.to_ref()));
         }
         steps
+    }
+}
+
+fn is_question(left: &Node, right: &Node) -> bool {
+    is_answer(left) || is_answer(right)
+}
+
+/// Whether comparing with it only tells if there's a value: `blank`, `nil`, `true` or `''`.
+fn is_answer(node: &Node) -> bool {
+    match node {
+        Node::LiquidLiteral(_) => true,
+        Node::String(text) => text.value.is_empty(),
+        _ => false,
+    }
+}
+
+fn has_answer(markup: &Markup) -> bool {
+    match markup {
+        Markup::Node(node) => is_answer(node),
+        Markup::Nodes(nodes) => nodes.iter().any(is_answer),
+        Markup::Str(_) | Markup::None => false,
     }
 }
 

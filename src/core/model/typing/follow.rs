@@ -106,8 +106,14 @@ impl Follower<'_> {
     fn follow(&mut self, steps: &[Step], mut names: KnownNames) -> KnownNames {
         for step in steps {
             match step {
-                Step::Read(lookup) => {
-                    let (reads, _) = self.look_up(lookup, &names);
+                Step::Read {
+                    lookup,
+                    is_question,
+                } => {
+                    let (mut reads, _) = self.look_up(lookup, &names);
+                    for read in &mut reads {
+                        read.basis.is_sure &= !is_question;
+                    }
                     self.uses.reads.extend(reads);
                 }
                 Step::ReadInSnippet(lookup) => {
@@ -304,11 +310,14 @@ impl Follower<'_> {
 
     fn compare(&mut self, comparison: &Comparison, names: &KnownNames) {
         let is_in_snippet = comparison.is_in_snippet;
-        let typed = TypedComparison {
+        let mut typed = TypedComparison {
             left: self.type_operand(&comparison.left, is_in_snippet, names),
             operator: comparison.operator,
             right: self.type_operand(&comparison.right, is_in_snippet, names),
         };
+        for side in [&mut typed.left, &mut typed.right] {
+            side.basis.is_sure &= !comparison.is_question;
+        }
         self.uses.comparisons.push(typed);
     }
 

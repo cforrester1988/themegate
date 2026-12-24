@@ -4,17 +4,18 @@ use crate::check::own_check::Verdict;
 use crate::core::model::typing::with_callers::FromCallers;
 
 /// `{% if type == 'article' %}{{ item.author }}{% endif %}` isn't wrong when every file passes a
-/// product today: it waits for one that passes an article.
-const MAY_NOT_RUN: &str =
-    "it doesn't work with what other files pass now, but it may only run for something else";
+/// product today: it waits for one that passes an article. `{% if item.author %}` can ask which
+/// of the two it is.
+const FOR_SOMETHING_ELSE: &str =
+    "it doesn't work with what other files pass now, but it may be meant for something else";
 
-/// Leaves a mistake unchecked when it isn't sure that the code runs like that. Otherwise the
+/// Leaves a mistake unchecked when it isn't sure that the code counts on such a value. Otherwise the
 /// hint tells which files pass the values, because the snippet doesn't show it. The baseline
 /// knows a finding by its message, so that can't have a line number.
 pub fn with_callers(verdict: Verdict, callers: Option<&FromCallers>) -> Verdict {
     match (verdict, callers) {
         (Verdict::Mistake { .. }, Some(callers)) if !callers.is_sure => {
-            Verdict::Unchecked(MAY_NOT_RUN)
+            Verdict::Unchecked(FOR_SOMETHING_ELSE)
         }
         (Verdict::Mistake { message, hint }, Some(callers)) => {
             let origin = describe_origin(callers);
@@ -70,7 +71,9 @@ mod tests {
                 }
                 verdicts.push(match looked.verdict {
                     Verdict::Fine => "fine".to_string(),
-                    Verdict::Unchecked(super::MAY_NOT_RUN) => "may not run".to_string(),
+                    Verdict::Unchecked(super::FOR_SOMETHING_ELSE) => {
+                        "for something else".to_string()
+                    }
                     Verdict::Unchecked(reason) => reason.to_string(),
                     Verdict::Mistake { hint, .. } => {
                         let hint = hint.unwrap_or_default();
@@ -166,8 +169,8 @@ mod tests {
             "{% if type == 'product' %}{% else %}{{ item.author }}{% endif %}",
             "{% unless type == 'product' %}{{ item.author }}{% endunless %}",
             "{% case type %}{% when 'article' %}{{ item.author }}{% endcase %}",
-            "{% if type == 'article' and item.author %}{% endif %}",
-            "{% if type == 'product' %}{% elsif item.author %}{% endif %}",
+            "{% if type == 'article' and item.author == 'x' %}{% endif %}",
+            "{% if type == 'product' %}{% elsif item.author == 'x' %}{% endif %}",
             "{% for x in list %}{{ item.author }}{% endfor %}",
             "{% for x in list %}{% else %}{{ item.author }}{% endfor %}",
             "{% if type == 'product' %}{% break %}{% endif %}{{ item.author }}",
@@ -186,11 +189,16 @@ mod tests {
         ] {
             let mut found = verdicts(snippet, &[PRODUCT]);
             found.retain(|verdict| verdict != "fine");
-            assert_eq!(found, ["may not run"], "{snippet}");
+            assert_eq!(found, ["for something else"], "{snippet}");
         }
         // These always run.
         for snippet in [
-            "{% if item.author %}{% endif %}{% if type == 'article' %}{% endif %}",
+            "{% if item.author == 'x' %}{% endif %}{% if type == 'article' %}{% endif %}",
+            "{% if item.author == 'x' and type %}{% endif %}",
+            "{% if item.author != type %}{% endif %}",
+            "{% assign x = item.author | escape %}{{ x }}",
+            "{% assign x = item.author %}{% if x == 'x' %}{% endif %}",
+            "{% render 'other', x: item.author %}",
             "{% case item.author %}{% when 'x' %}{% endcase %}",
             "{% case type %}{% when 'x' %}{% when item.author %}{% endcase %}",
             "{% for x in list %}{% if x %}{% break %}{% endif %}{% endfor %}{{ item.author }}",
@@ -199,6 +207,48 @@ mod tests {
         ] {
             assert_eq!(verdicts(snippet, &[PRODUCT]), [ITEM], "{snippet}");
         }
+    }
+
+    /// The snippet looks which kind of thing it got.
+    #[test]
+    fn a_question_whether_there_is_a_value_is_not_a_mistake() {
+        for snippet in [
+            "{% if item.author %}{% endif %}",
+            "{% unless item.author %}{% endunless %}",
+            "{% if item.author and type == 'x' %}{% endif %}",
+            "{% if item.author == blank %}{% endif %}",
+            "{% unless empty != item.author %}{% endunless %}",
+            "{% if item.author == nil or type == 'x' %}{% endif %}",
+            "{% if item.author == '' %}{% endif %}",
+            "{% if item.author == true %}{% endif %}",
+            "{% case item.author %}{% when 'x' %}{% when blank %}{% endcase %}",
+            "{% case true %}{% when item.author %}{% endcase %}",
+            "{% assign image = item.author | default: item.title %}",
+            "{{ item.author | escape | default: 'x' }}",
+            "{% echo item.title | default: item.author %}",
+            "{{ item.title | default: 'x', allow_false: item.author }}",
+            "{% if item.title and item.author %}{% endif %}",
+            "{% assign x = item.author %}{% if x %}{% endif %}",
+            "{% assign x = item.author %}{% assign y = x %}{{ y | default: 'x' }}",
+        ] {
+            let mut found = verdicts(snippet, &[PRODUCT]);
+            found.retain(|verdict| verdict != "fine");
+            assert_eq!(found, ["for something else"], "{snippet}");
+        }
+        // The question is about all of it.
+        let longer = "{% if item.zzz.name %}{% endif %}";
+        let found = verdicts(longer, &[PRODUCT]);
+        assert!(
+            found.contains(&"for something else".to_string()),
+            "{found:?}"
+        );
+        // What's read further down doesn't ask any more.
+        let inside = "{% if item.author %}{% endif %}{{ item.author }}";
+        assert_eq!(verdicts(inside, &[PRODUCT]), ["for something else", ITEM]);
+        let declared =
+            "{% doc %}\n @param {product} item\n{% enddoc %}{% if item.titel %}{% endif %}";
+        let hint = "alone: Did you mean `title`?";
+        assert_eq!(verdicts(declared, &[PRODUCT]), [hint]);
     }
 
     #[test]
@@ -228,7 +278,7 @@ mod tests {
             "{% render 'a', item: product %}",
             "{% render 'a', key: 'zzz' %}",
         );
-        assert_eq!(verdicts(snippet, &[owner, key]), ["may not run"]);
+        assert_eq!(verdicts(snippet, &[owner, key]), ["for something else"]);
         let through_another = [
             ("snippets/a.liquid", snippet),
             ("snippets/b.liquid", "{% render 'a', item: i, key: k %}"),
@@ -237,7 +287,7 @@ mod tests {
                 "{% render 'b', i: product %}{% render 'b', k: 'zzz' %}",
             ),
         ];
-        assert_eq!(verdicts_in(&through_another), ["may not run"]);
+        assert_eq!(verdicts_in(&through_another), ["for something else"]);
     }
 
     /// `b` renders `a` for an article, but it only ever gets a product.
@@ -253,7 +303,7 @@ mod tests {
         };
         let snippet = "{{ item.author }}";
         let guarded = "{% if type == 'article' %}{% render 'a', item: item %}{% endif %}";
-        assert_eq!(with_call(guarded, snippet, ""), ["may not run"]);
+        assert_eq!(with_call(guarded, snippet, ""), ["for something else"]);
         assert_eq!(with_call(guarded, snippet, PRODUCT), [ITEM]);
         let always = "{% render 'a', item: item %}";
         let origin = "`item` (as in snippets/b.liquid:1).";
@@ -282,6 +332,6 @@ mod tests {
                 "{% render 'c', item: product, type: 'product' %}",
             ),
         ]);
-        assert_eq!(twice, ["may not run"]);
+        assert_eq!(twice, ["for something else"]);
     }
 }
