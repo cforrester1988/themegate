@@ -1,6 +1,6 @@
 # Definition sources (roadmap 18)
 
-Status: done, merged in 1e830c6. One comparison with a store's admin is open (A3)
+Status: done, merged in 1e830c6
 Repository: themegate · Branch: `feature/definition-sources` from `main`
 Verified against: `shopify store execute --help` in CLI 5.2.1, and the Admin API 2026-10 documentation, 2026-12-23. No store was contacted
 Specs: overview.md (Principles), architecture.md (Dependencies), checks.md (DF1 to DF6)
@@ -23,7 +23,7 @@ The checks on metafields and metaobjects are only as good as the definitions the
 ## Acceptance criteria
 - [x] A1 Round trip (R1, R3): the saved query result and Shopify's metafield file each import to the expected file, twice with no diff. Shown by: tests.
 - [x] A2 Failed imports (R3, R8): a missing second page, a permission error in the result, another shape and broken JSON each leave the old file untouched. Shown by: tests.
-- [ ] A3 A real result (R2), after the merge: a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
+- [x] A3 A real result (R2), after the merge: a result the user saved imports, and matches the definitions the store's admin shows for one owner kind and one metaobject. Shown by: a run logged locally.
 - [x] A4 Several sources (R4, R5): agreeing, conflicting and missing files. Shown by: tests.
 - [x] A5 Coverage (R6, R7): unread, empty and reduced are three different answers, and an app's file says nothing about names outside its own namespaces. Shown by: tests.
 - [ ] A7 Shopify's CLI (R5), moved to [metafield-definitions](metafield-definitions.md) as its A10: `shopify theme check` still runs on a theme with the block, with the same findings as without it. Shown by: one run of the CLI.
@@ -64,7 +64,9 @@ Steps 1 and 2 are built. The format is documented in `docs/definitions.md`.
   - The definition that both pages share had the same cursor and content in both, 17 hours apart, and `hasPreviousPage` was right after a cursor. Joining the pages relies on both.
   - A page cost 267 points before it ran and 94 and 78 after, of 2,000.
   - The login could read every kind, so what a missing scope looks like hasn't been seen.
-- Open: A3's comparison with the store's admin, the scopes each kind needs at the least, and whether the list queries leave out definitions that other apps own. The result has no `app--` name, which doesn't show whether the store has any.
+  - A3: the user compared it with the store's admin. The lists for variants and collections and one metaobject with its choices are the same, and so is the number of definitions for products.
+  - The list queries leave out what another app owns. The admin's overview counts one definition more for variants and one more for collections than its own lists and the result have. The store's own app has exactly one on each, in its `app--` namespace with admin access `MERCHANT_READ`, which Shopify describes as "No other apps have access". So DF3 is right to call a missing `app--` name unknown. That these are the two is concluded from the numbers: the overview doesn't name them.
+- Open: the scopes each kind needs at the least.
 - New dependency: `serde` with its derive feature (MIT or Apache-2.0), beside the `serde_json` the architecture names (same licences).
 
 Choices the plan left open:
@@ -83,7 +85,7 @@ Choices the plan left open:
 Reviewed twice, the second time up to `54e66d0`. Everything found is fixed.
 
 - An old result beside a new one hid new definitions: fixed.
-- Definitions that other apps hide were reported as missing: fixed. Whether the list queries leave them out is still open.
+- Definitions that other apps hide were reported as missing: fixed. Step 3 showed that the list queries leave them out.
 - Missing tests for a full and a reduced file together, the query's page and rule fields, a failed write and an unreadable rule: added.
 - Messages that didn't say what to do next: fixed.
 - Documentation on replacing the file, required fields and an app's namespaces: added.

@@ -2,7 +2,7 @@
 
 Checks on metafields and metaobjects compare a theme's code with the definitions in a store. Gate reads those from files in the project and never contacts a store, so a check gives the same result on every machine and in CI.
 
-Importing has been tried on the definitions of one real store, saved as two pages with Shopify's CLI 5.2.9. Two things are still open: which scopes a login needs at the least, and whether Shopify's answer leaves out definitions that belong to an app.
+Importing has been tried on the definitions of one real store, saved as two pages with Shopify's CLI 5.2.9. It isn't known yet which scopes a login needs at the least.
 
 No check uses the definitions yet.
 
@@ -47,7 +47,7 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 
 ## Definitions that apps own
 
-An app can keep its definitions from being read by other logins, and Shopify then answers as if they don't exist. So a missing metafield in a namespace that starts with `app--`, or a missing metaobject type that starts with it, is unknown and not a mistake. There are two exceptions: a namespace that a file lists under `read.namespaces`, and a field of a metaobject type that is in a file.
+An app can keep its definitions from being read by other logins, and Shopify then answers as if they don't exist. In the store's admin, the overview of custom data can count them although the list behind it doesn't show them. So a missing metafield in a namespace that starts with `app--`, or a missing metaobject type that starts with it, is unknown and not a mistake. There are two exceptions: a namespace that a file lists under `read.namespaces`, and a field of a metaobject type that is in a file.
 
 ## From an app
 
