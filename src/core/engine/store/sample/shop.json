@@ -1,4 +1,11 @@
 {
+  "color": {
+    "sea": {
+      "red": 51, "green": 79, "blue": 180, "alpha": 1.0, "color_space": "srgb",
+      "hue": 227, "saturation": 56, "lightness": 45,
+      "rgb": "51 79 180", "rgba": "51 79 180 / 1.0"
+    }
+  },
   "globals": {
     "shop": {
       "id": "1",

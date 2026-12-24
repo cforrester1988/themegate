@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::store::Store;
 use super::tests::{engine, files, strict};
@@ -11,58 +11,12 @@ use super::unknown_tests::reference_list;
 use super::{Rendered, Shared};
 use crate::core::shopify::source_text::SourceText;
 
-const DATA: &str = r##"{
-    "product": {
-        "shirt": {
-            "id": 1, "title": "Shirt", "price": 1000, "featured_image": { "$handle": "shirt" }
-        },
-        "plain": { "title": "Plain" },
-        "mug": {
-            "id": 7, "title": "Mug", "handle": "mug", "description": "",
-            "published_at": "2024-04-22 11:55:58 -0400", "created_at": "2024-04-22 11:55:56 -0400",
-            "vendor": "A \"good\" maker", "type": "", "tags": ["blue"],
-            "price": 5600, "price_min": 5600, "price_max": 5600, "available": false,
-            "price_varies": false, "compare_at_price": null, "compare_at_price_min": 0,
-            "compare_at_price_max": 0, "compare_at_price_varies": false,
-            "has_only_default_variant": true,
-            "variants": [{
-                "id": 8, "title": "Default Title", "sku": "", "requires_shipping": true,
-                "taxable": true, "featured_image": null, "available": false, "price": 5600,
-                "weight": 0, "compare_at_price": null, "inventory_management": "shopify",
-                "barcode": null, "requires_selling_plan": false,
-                "quantity_rule": { "min": 1, "max": null, "increment": 1 }
-            }],
-            "images": [], "featured_image": null, "options": ["Title"], "media": [],
-            "requires_selling_plan": false, "selling_plan_groups": [], "content": ""
-        }
-    },
-    "image": {
-        "partial": { "src": null, "width": null, "height": 100, "alt": "Partial" },
-        "shirt": {
-            "src": "files/shirt.jpg", "width": 4500, "height": 3000, "alt": "",
-            "presentation": { "focal_point": { "x": 50, "y": 50 } }
-        },
-        "header": {
-            "src": "files/header.png", "width": 3000, "height": 1500, "alt": "Header",
-            "presentation": { "focal_point": { "x": 1.9231, "y": 9.7917 } }
-        }
-    },
-    "country": { "canada": { "name": "Canada", "iso_code": "CA" } },
-    "color": {
-        "partial": { "red": null, "green": 79, "blue": 180, "alpha": 1.0 },
-        "blue": { "red": 51, "green": 79, "blue": 180, "alpha": 1.0 },
-        "glass": { "red": 51, "green": 79, "blue": 180, "alpha": 0.5 }
-    },
-    "globals": {
-        "shop": { "money_format": "${{amount}}" },
-        "request": { "host": "shop.example", "locale": { "iso_code": "en" } }
-    }
-}"##;
+const DATA: &str = include_str!("filter_tests_data.json");
 
 const IMAGE: &str = "//shop.example/cdn/shop/files/shirt.jpg";
 
 /// Renders each text on its own, with `shirt` as `product`.
-fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
+pub fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
     let names: Vec<String> = (0..texts.len()).map(|i| format!("sections/{i}")).collect();
     let mut shared = files(&[]);
     for (name, text) in names.iter().zip(texts) {
@@ -92,7 +46,15 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
             .insert(name.to_string(), Some("a".repeat(size)));
     }
     change(&mut shared);
-    let object = |kind, handle| shared.data.object(kind, handle).unwrap();
+    let object = |kind: &str, handle: &str| shared.data.object(kind, handle).unwrap();
+    let data: Value = serde_json::from_str(DATA).unwrap();
+    // Every object of a kind, by its handle.
+    let all = |kind: &str| -> Value {
+        let handles = data[kind].as_object().unwrap().keys();
+        handles
+            .map(|handle| (handle.clone(), object(kind, handle)))
+            .collect()
+    };
     let questions: Vec<_> = names
         .iter()
         .map(|name| {
@@ -109,6 +71,14 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
                 ("glass".to_string(), object("color", "glass")),
                 ("partial".to_string(), object("image", "partial")),
                 ("partial_color".to_string(), object("color", "partial")),
+                ("font".to_string(), object("font", "assistant")),
+                ("two_words".to_string(), object("font", "two-words")),
+                ("oblique".to_string(), object("font", "oblique")),
+                ("arial".to_string(), object("font", "arial")),
+                ("carts".to_string(), all("cart")),
+                ("lists".to_string(), all("collection")),
+                ("videos".to_string(), all("external_video")),
+                ("metafields".to_string(), all("metafield")),
             ]);
             question
         })
@@ -118,7 +88,7 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
 }
 
 /// Each case is a text and what Shopify prints for it.
-fn assert_prints(cases: &[(&str, String)]) {
+pub fn assert_prints(cases: &[(&str, String)]) {
     let texts: Vec<&str> = cases.iter().map(|(text, _)| *text).collect();
     for (rendered, (text, expected)) in render_each(&texts, |_| {}).iter().zip(cases) {
         assert_eq!(rendered.text, *expected, "{text}");
@@ -128,7 +98,7 @@ fn assert_prints(cases: &[(&str, String)]) {
 }
 
 /// Each case is a text and the cause of its unknown value.
-fn assert_unknown(cases: &[(&str, &str)]) {
+pub fn assert_unknown(cases: &[(&str, &str)]) {
     let texts: Vec<&str> = cases.iter().map(|(text, _)| *text).collect();
     for (rendered, (text, cause)) in render_each(&texts, |_| {}).iter().zip(cases) {
         let causes: Vec<&str> = rendered
@@ -143,7 +113,7 @@ fn assert_unknown(cases: &[(&str, &str)]) {
 }
 
 /// Each case is a text and the message of its error.
-fn assert_errors(cases: &[(&str, &str)]) {
+pub fn assert_errors(cases: &[(&str, &str)]) {
     let texts: Vec<&str> = cases.iter().map(|(text, _)| *text).collect();
     for (rendered, (text, message)) in render_each(&texts, |_| {}).iter().zip(cases) {
         let messages: Vec<&str> = rendered
@@ -165,6 +135,16 @@ fn prices_handles_and_styles() {
         (
             "{{ 1905 | money }} {{ 100100 | money }} {{ 123456789 | money }}",
             text("$19.05 $1,001.00 $1,234,567.89"),
+        ),
+        // https://shopify.dev/docs/api/liquid/filters/money_with_currency
+        (
+            "{{ product.price | money_with_currency }} {{ 100100 | money_with_currency }}",
+            text("$10.00 CAD $1,001.00 CAD"),
+        ),
+        // https://shopify.dev/docs/api/liquid/filters/money_without_currency
+        (
+            "{{ product.price | money_without_currency }} {{ 100100 | money_without_currency }}",
+            text("10.00 1,001.00"),
         ),
         // https://shopify.dev/docs/api/liquid/objects/color#color-referencing-color-settings-directly
         ("{{ blue }}", text("#334fb4")),
@@ -191,6 +171,14 @@ fn prices_handles_and_styles() {
         ("{{ nil | money }}", "money with nothing"),
         ("{{ '10' | money }}", "money with string"),
         (
+            "{{ product | money_with_currency }}",
+            "money_with_currency with product",
+        ),
+        (
+            "{{ 1.5 | money_without_currency }}",
+            "money_without_currency with float",
+        ),
+        (
             "{{ \"It's\" | handle }}",
             "handleize with special characters",
         ),
@@ -204,6 +192,69 @@ fn prices_handles_and_styles() {
             "{{ '2024-04-14' | date: format: 'abbreviated_date' }}",
             "date with the format abbreviated_date",
         ),
+    ]);
+}
+
+/// <https://shopify.dev/docs/api/liquid/filters/time_tag>
+/// The page's example with `abbreviated_date` can't match, because it shows only one date in
+/// that format.
+#[test]
+fn tags_for_times() {
+    let tag = |datetime: &str| format!("<time datetime=\"{datetime}\">April 14, 2022</time>");
+    let time = "{{ '2022-04-14 16:56:02 -0400' | time_tag:";
+    let cases = [
+        ("'%B %d, %Y' }}", tag("2022-04-14T20:56:02Z")),
+        ("'%B %d, %Y', datetime: '%Y-%m-%d' }}", tag("2022-04-14")),
+        // The same as the input.
+        (
+            "'%Y-%m-%d %H:%M:%S %z' }}",
+            "<time datetime=\"2022-04-14T20:56:02Z\">2022-04-14 16:56:02 -0400</time>".to_string(),
+        ),
+    ];
+    let cases = cases.map(|(options, expected)| (format!("{time} {options}"), expected));
+    let cases: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(text, expected)| (text.as_str(), expected.clone()))
+        .collect();
+    assert_prints(&cases);
+
+    let options = "time_tag with these options";
+    let no_zone = "time_tag with a time without a time zone";
+    assert_unknown(&[
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: format: 'abbreviated_date' }}",
+            "date with the format abbreviated_date",
+        ),
+        ("{{ '2022-04-14 16:56:02 -0400' | time_tag }}", options),
+        ("{{ '2022-04-14 16:56:02 -0400' | time_tag: 5 }}", options),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%Y', class: 'a' }}",
+            options,
+        ),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%Y', datetime: '%H' }}",
+            "the time zone of time_tag's datetime",
+        ),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '<b>%Y</b>' }}",
+            "time_tag with special characters",
+        ),
+        ("{{ '2022-04-14' | time_tag: '%Y' }}", no_zone),
+        (
+            "{{ '2022-14-14 99:56:02 -0400' | time_tag: '%Y' }}",
+            "time_tag with a time that doesn't exist",
+        ),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '' }}",
+            "time_tag without a format",
+        ),
+        (
+            "{{ '2022-04-14T16:56:02.987Z' | time_tag: '%Y' }}",
+            "time_tag with fractions of a second",
+        ),
+        ("{{ 1650000000 | time_tag: '%Y' }}", no_zone),
+        ("{{ nil | time_tag: '%Y' }}", no_zone),
+        ("{{ product | time_tag: '%Y' }}", no_zone),
     ]);
 }
 
@@ -556,6 +607,13 @@ fn values_as_json() {
     ]);
 }
 
+fn owned(texts: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let texts = texts.iter();
+    texts
+        .map(|(key, text)| (key.to_string(), text.to_string()))
+        .collect()
+}
+
 /// The rules are from
 /// <https://shopify.dev/docs/storefronts/themes/architecture/locales/storefront-locale-files>,
 /// and those for numbers from
@@ -576,6 +634,10 @@ fn texts_in_two_languages() {
         // https://shopify.dev/docs/api/liquid/filters/date#date-setting-format-options-in-locale-files
         "{{ '2022-04-14 16:56:02 -0400' | date: format: 'month_day_year' }}",
         "{{ '2022-04-14' | date: format: 'only_english' }}",
+        // https://shopify.dev/docs/api/liquid/filters/time_tag#time_tag-setting-format-options-in-locale-files
+        "{{ '2022-04-14 16:56:02 -0400' | time_tag: format: 'month_day_year' }}",
+        "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%B' }}",
+        "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%Y', datetime: '%B' }}",
     ];
     let render_in = |language: &str| {
         render_each(&texts, |shared| {
@@ -604,12 +666,6 @@ fn texts_in_two_languages() {
                 ("bar", "C'est <b>gratuit</b>"),
                 ("bar_html", "C'est <b>gratuit</b>"),
             ];
-            let owned = |texts: &[(&str, &str)]| -> BTreeMap<String, String> {
-                let texts = texts.iter();
-                texts
-                    .map(|(key, text)| (key.to_string(), text.to_string()))
-                    .collect()
-            };
             let translations = &mut shared.translations;
             translations
                 .by_language
@@ -636,6 +692,9 @@ fn texts_in_two_languages() {
         "<a href=\"/a\">Go</a> [unknown: whether t escapes a value in the text of link_html]",
         "April 14, 2022",
         "2022",
+        "<time datetime=\"2022-04-14T20:56:02Z\">April 14, 2022</time>",
+        "<time datetime=\"2022-04-14T20:56:02Z\">April</time>",
+        "<time datetime=\"April\">2022</time>",
     ];
     assert_eq!(printed(&english), expected);
     assert!(english.iter().all(|one| one.errors.is_empty()));
@@ -658,8 +717,10 @@ fn texts_in_two_languages() {
         "Shopify's own text shopify.checkout.pay in fr"
     );
     // The page has the names of months only in English.
-    let cause = &french[8].unknown_values[0].cause;
-    assert_eq!(cause, "the words of a date in fr");
+    for place in [8, 10, 11, 12] {
+        let cause = &french[place].unknown_values[0].cause;
+        assert_eq!(cause, "the words of a date in fr");
+    }
     let message = &french[9].errors[0].message;
     assert_eq!(message, "the date format only_english is missing in fr");
 }

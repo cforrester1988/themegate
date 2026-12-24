@@ -178,7 +178,8 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
                 {% when list.lsat %}{% endcase %}\n\
                 {% comment %}assign levle{% endcomment %}{{ levle }}\n\
                 {{ list.first.title.last.nope }}\n\
-                {% cycle levle, 'a' %}";
+                {% cycle levle, 'a' %}\n\
+                {% assign light = '#EA5AB9' | color_lighten: 30 %}{{ light.red.rde }}";
     let theme = [("sections/a.liquid", text)];
     let mut question = strict(
         "sections/a",
@@ -198,6 +199,7 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
         (12, "undefined variable levle"),
         (13, "undefined property nope"),
         (14, "undefined variable levle"),
+        (15, "undefined property rde"),
     ];
     let expected = expected.map(|(line, message)| error("sections/a", line, message));
     assert_eq!(checked.errors, expected);

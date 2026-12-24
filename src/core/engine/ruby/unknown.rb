@@ -8,10 +8,19 @@
 class Unknown
   MARK = "[unknown: "
 
-  # The unknown value itself, or the first one inside a list.
+  # The unknown value itself, or one in place of a result that is known only in other places
+  # (partly_known.rb). nil for any other value.
+  def self.of(value)
+    case value
+    when Unknown then value
+    when PartlyKnown then value.to_unknown
+    end
+  end
+
+  # The same, or the first one inside a list.
   def self.in(value)
     case value
-    when Unknown then return value
+    when Unknown, PartlyKnown then return self.of(value)
     when Hash then return self.in(value.values)
     when Array
       value.each do |item|

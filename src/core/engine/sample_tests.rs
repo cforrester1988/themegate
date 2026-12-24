@@ -180,6 +180,7 @@ fn argument(shared: &Shared, kind: &str, name: &str) -> Value {
             "collection" => return object("collection", "summer"),
             "article" => return object("article", "journal/washing-linen"),
             "image" | "media" => return object("image", "linen-shirt-1.jpg"),
+            _ if word == "color" || word.ends_with("_color") => return object("color", "sea"),
             _ => {}
         }
     }
