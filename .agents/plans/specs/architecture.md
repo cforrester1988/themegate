@@ -9,7 +9,7 @@ gate (commands and options)
  ├─ modules: check, rename, definitions, render, test   each one a folder; they never use each other
  │
  └─ core
-     ├─ project   finds the theme or app and lists its files
+     ├─ project   finds the theme, or the app and its theme extensions, and lists the files
      ├─ shopify   the adapter: the only code that names Shopify's crates
      ├─ model     what each name is: settings, blocks, snippet parameters, types
      ├─ objects   Shopify's list of objects and filters, with our corrections

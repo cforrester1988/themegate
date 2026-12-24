@@ -10,6 +10,8 @@ Reports a read of a setting that no schema defines, such as `{{ settings.button_
 - When it can't tell which schema counts, it reports nothing. That's so for `section.settings.x` in a snippet, for `settings[name]`, for `settings.x` in a snippet that is given its own `settings`, and for settings that a snippet gets under any other name, such as `block_settings`. The end of the output says how many reads weren't checked. When a tag that Shopify's parser can't read may be the cause, and no finding mentions it, the line after that names the tag.
 - When a schema can't be read, the run ends with code 2 and says which one.
 
+In a theme app extension, `block.settings.x` in a block is compared with the block's own schema. `settings.x` and `section.settings.x` belong to whichever theme the app is added to, so they're counted as not checked. That goes for the checks below too: what is read from such a setting isn't known.
+
 ## UndefinedMetafield
 
 Reports a metafield that has no definition, such as `{{ product.metafields.custom.lead_tme }}`. Liquid gives no error for it and prints nothing. It's a warning and **off by default**:
