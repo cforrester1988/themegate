@@ -373,9 +373,10 @@ mod tests {
             "metafields": { "product": { "custom": {
                 "text": { "type": "single_line_text_field" },
                 "other": { "type": "product_reference" },
-                "author": { "type": "metaobject_reference" }
+                "author": { "type": "metaobject_reference", "metaobjects": ["author"] },
+                "authors": { "type": "list.metaobject_reference", "metaobjects": ["author"] }
             } } },
-            "metaobjects": {}
+            "metaobjects": { "author": { "name": { "type": "single_line_text_field" } } }
         }"#;
         for (code, expected) in [
             (
@@ -396,7 +397,30 @@ mod tests {
                     mistake("vlaue", "the object `metafield`", "Did you mean `value`?"),
                 ],
             ),
-            ("author.value.nme", [vec![], vec![]]),
+            (
+                "author.value.name.value.width",
+                [mistake("width", "a text", TEXT_HINT), vec![]],
+            ),
+            (
+                "author.value.system.handel",
+                [
+                    vec![],
+                    mistake(
+                        "handel",
+                        "the object `metaobject_system`",
+                        "Did you mean `handle`?",
+                    ),
+                ],
+            ),
+            // `UndefinedMetaobject` reports this one.
+            ("author.value.nme.value", [vec![], vec![]]),
+            // A list of references isn't a plain list.
+            (
+                "authors.value.count.width",
+                [mistake("width", "a number", ""), vec![]],
+            ),
+            ("authors.value.size.width", [vec![], vec![]]),
+            ("authors.value.name", [vec![], vec![]]),
             // `UndefinedMetafield` reports this one.
             ("txt.value.width", [vec![], vec![]]),
         ] {

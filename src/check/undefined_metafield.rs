@@ -405,5 +405,8 @@ mod tests {
         let broken = template.replace("\"order\"", "order\"");
         let found = verdicts("templates/product.json", &broken, store());
         assert_eq!(found, ["the JSON can't be read"]);
+        // The check on metaobjects counts this one.
+        let other = r#"{ "sections": "{{ closest.metaobject.author.x }}" "#;
+        assert!(verdicts("templates/product.json", other, store()).is_empty());
     }
 }
