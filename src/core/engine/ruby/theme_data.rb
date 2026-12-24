@@ -73,7 +73,7 @@ class ThemeData
     elsif value.key?("$setting")
       read_setting(value["$setting"], value["value"])
     elsif value.key?("$rendered_apart")
-      RenderedApart.new(value["$rendered_apart"], value["around"])
+      RenderedApart.new(value["$rendered_apart"], value["before"], value["after"])
     elsif value.key?("$unknown")
       UnknownInData.new(value["$unknown"])
     elsif value.key?("$type")

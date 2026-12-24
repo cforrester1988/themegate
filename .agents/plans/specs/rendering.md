@@ -22,15 +22,17 @@ What `gate render` and tests in Vitest (D40) share: what gets rendered, with whi
 
 | Part | Shopify's documentation | Here |
 | --- | --- | --- |
-| JSON templates, section groups, `disabled`, `wrapper` | exact | rendered |
+| JSON templates, section groups, `disabled`, `wrapper` | exact | rendered; a `wrapper` in a form the page doesn't show is unknown |
+| Layouts and the sections they place | exact | rendered once for each kind of page and layout, with the page's own sections apart |
+| A section that an unknown value puts on the page | - | rendered, its errors counted and not reported |
 | Wrapper around sections and blocks | element and class exact, IDs only by example | rendered, with steady IDs |
 | Theme blocks, nested and static, and values passed to them | rules | rendered |
 | `closest` | rules, with their order | rendered |
 | Settings without a value | rules for each type | rendered |
 | Settings that hold Liquid or a dynamic source | rules | rendered; a metafield turned into rich text is unknown |
-| Presets | rules | used only for sections that no template places |
-| `{% form %}` | exact for all types | rendered, without errors in the form |
-| `{% paginate %}`, `default_pagination` | rules for the first, exact for the second | rendered, first page |
+| Presets | rules | the first one, only for sections that no page has. They're rendered on the page their schema names, or on the home page if a merchant can add them there. For the others everything about the page is unknown |
+| `{% form %}` | exact for all types but an existing address | rendered, without errors in the form |
+| `{% paginate %}`, `default_pagination` | rules for the first, exact for the second | rendered, first page; the links are unknown for one page, for more than four, and with `window_size` |
 | `{% style %}` | exact | rendered |
 | Translations | rules for plurals, escaping and `_html` | rendered, Shopify's own strings from its published list |
 | `content_for_header`, app blocks, payment buttons | not described, or not to be relied on | unknown |

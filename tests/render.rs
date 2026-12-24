@@ -159,6 +159,8 @@ fn unknown_parts_are_named_and_the_rest_renders() {
         ("sections/a.liquid", section),
         ("templates/index.json", index),
         ("templates/index.context.canada.json", "{}"),
+        ("sections/header-group.context.canada.json", "{}"),
+        ("sections/header-group.context.b2b.json", "{}"),
     ];
     let theme = theme("unknown-parts", &files);
 
@@ -167,27 +169,30 @@ fn unknown_parts_are_named_and_the_rest_renders() {
     let report = json_of(&run);
     let expected = json!({
         "templates": 1,
+        "layouts": 1,
         "sections": 1,
-        "outputs": 2,
-        "knownOutputs": 1,
+        "unusedSections": 0,
+        "outputs": 4,
+        "knownOutputs": 2,
         "undecided": 1,
         "standIns": 1,
         "leftOut": {
             "Shopify's own section apps": 1,
             "a template's changes for one market": 1,
             "custom CSS from the theme editor": 1,
+            "the section group header-group for one market": 2,
         },
     });
     assert_eq!(report["rendered"], expected);
     let expected =
-        json!({ "content_for_header isn't in the data": 2, "the app block reviews/stars": 1 });
+        json!({ "content_for_header isn't in the data": 3, "the app block reviews/stars": 1 });
     assert_eq!(report["unchecked"]["LiquidError"]["reasons"], expected);
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
 
     let text = gate_render("unknown-parts", &theme, &[]).stdout;
     for line in [
-        "Rendered 1 section of 1 template: 1 error, 0 warnings, 0 infos",
-        "Known values: 1 of 2 outputs (50%)",
+        "Rendered 1 template, 1 layout, 1 section and 0 unused sections: 1 error, 0 warnings, 0 infos",
+        "Known values: 2 of 4 outputs (50%)",
         "     1  the app block reviews/stars",
         "Left out: Shopify's own section apps (1)",
     ] {
@@ -271,6 +276,76 @@ fn the_exit_code_says_how_the_run_ended() {
         assert_eq!(code, problem, "{name}: {problems:?}");
         assert_eq!(report["finished"], json!(problem.is_none()), "{name}");
     }
+}
+
+#[test]
+fn a_section_behind_a_condition_counts_only_when_it_is_on_the_page() {
+    let mistake = "{{ 1 | divided_by: 0 }}";
+    let layout = "{% if template.name == 'index' %}{% section 'home' %}{% endif %}\
+        {% if template.name == 'cart' %}{% section 'nowhere' %}{% endif %}\
+        {% if content_for_header contains 'x' %}{% section 'maybe' %}{% endif %}";
+    let empty = r#"{ "sections": {}, "order": [] }"#;
+    let files = [
+        ("layout/theme.liquid", layout),
+        ("sections/home.liquid", mistake),
+        ("sections/nowhere.liquid", mistake),
+        ("sections/maybe.liquid", mistake),
+        ("templates/index.json", empty),
+        ("templates/page.json", empty),
+    ];
+    let theme = theme("behind-a-condition", &files);
+
+    let run = gate_render("behind-a-condition", &theme, &["--format", "json"]);
+
+    let report = json_of(&run);
+    let findings = report["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    let place = "sections/home.liquid (static) on templates/index.json";
+    assert_eq!(findings[0]["seenIn"], json!([place]));
+    let rendered = &report["rendered"];
+    assert_eq!(rendered["sections"], 2);
+    let left_out = "sections/nowhere.liquid (static), which no page asks for with these settings";
+    assert_eq!(rendered["leftOut"], json!({ left_out: 1 }));
+    let doubtful = "an error in a section that an unknown value put on the page";
+    assert_eq!(report["unchecked"]["LiquidError"]["reasons"][doubtful], 1);
+}
+
+#[test]
+fn a_layout_or_group_that_is_missing_or_broken_leaves_the_run_unfinished() {
+    let page =
+        |layout: &str| format!(r#"{{ "layout": "{layout}", "sections": {{}}, "order": [] }}"#);
+    let files = [
+        (
+            "layout/theme.liquid",
+            "{% sections 'broken' %}{% sections 'partly' %}",
+        ),
+        (
+            "layout/other.liquid",
+            "{% section 'gone' %}{% sections 'gone' %}",
+        ),
+        ("sections/broken.json", "{ 1 }"),
+        (
+            "sections/partly.json",
+            r#"{ "type": "footer", "sections": { "a": { "type": "gone" } }, "order": ["a"] }"#,
+        ),
+        ("templates/index.json", &page("theme")),
+        ("templates/page.json", &page("other")),
+        ("templates/cart.json", &page("nowhere")),
+    ];
+    let theme = theme("render-broken-layouts", &files);
+    let run = gate_render("render-broken-layouts", &theme, &["--format", "json"]);
+    assert_eq!(run.code, Some(2));
+    let report = json_of(&run);
+    let problems = report["problems"].as_array().unwrap().iter();
+    let paths: Vec<&str> = problems.map(|one| one["path"].as_str().unwrap()).collect();
+    let expected = [
+        "templates/cart.json",
+        "sections/broken.json",
+        "sections/partly.json",
+        "sections/gone.json",
+        "sections/gone.liquid",
+    ];
+    assert_eq!(paths, expected, "{}", run.stderr);
 }
 
 #[test]

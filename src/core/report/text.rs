@@ -124,9 +124,11 @@ fn seen_in(places: &[String]) -> String {
 fn format_summary(report: &Report) -> String {
     let looked_at = match &report.rendered {
         Some(rendered) => format!(
-            "Rendered {} of {}",
+            "Rendered {}, {}, {} and {}",
+            count(rendered.templates, "template"),
+            count(rendered.layouts, "layout"),
             count(rendered.sections, "section"),
-            count(rendered.templates, "template")
+            count(rendered.unused_sections, "unused section"),
         ),
         None => format!("Checked {}", count(report.files.len(), "file")),
     };
@@ -182,9 +184,7 @@ fn format_rendered(rendered: &Rendered) -> String {
         text.push_str(&format!("Left out: {what} ({times})\n"));
     }
     text.push_str(
-        "Not rendered yet: layouts, section groups, Liquid templates, and sections that no \
-         template uses\n\
-         gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
+        "gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
     );
     text
 }

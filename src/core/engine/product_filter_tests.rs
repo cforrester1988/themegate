@@ -163,6 +163,11 @@ fn data_for_events() {
             "{{ carts.two | standard_event_data: 'view' }}",
             "standard_event_data of the cart",
         ),
+        // Such as the articles that a search finds.
+        (
+            "{{ header | standard_event_data: 'view' }}",
+            "standard_event_data of image",
+        ),
         (
             "{{ nil | standard_event_data: 'view' }}",
             "standard_event_data with nothing",

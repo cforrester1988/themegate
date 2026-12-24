@@ -36,6 +36,7 @@ const DATA: &str = r##"{
 pub fn write_theme(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let theme = temporary_folder().join(name);
     let settings = [
+        ("layout/theme.liquid", ""),
         ("config/settings_schema.json", SETTINGS),
         ("config/settings_data.json", DATA),
     ];
@@ -47,7 +48,7 @@ pub fn write_theme(name: &str, files: &[(&str, &str)]) -> PathBuf {
     theme
 }
 
-fn read(name: &str, files: &[(&str, &str)]) -> ThemePages {
+pub fn read(name: &str, files: &[(&str, &str)]) -> ThemePages {
     let list = reference_list();
     let list_folder =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes/theme-liquid-docs/data");
@@ -58,14 +59,10 @@ fn read(name: &str, files: &[(&str, &str)]) -> ThemePages {
         .unwrap()
 }
 
-fn render(name: &str, files: &[(&str, &str)]) -> Vec<Rendered> {
+pub fn render(name: &str, files: &[(&str, &str)]) -> Vec<Rendered> {
     let pages = read(name, files);
     assert_eq!(pages.problems, []);
-    let renders: Vec<_> = pages
-        .sections
-        .iter()
-        .map(|one| one.render.clone())
-        .collect();
+    let renders: Vec<_> = pages.parts.iter().map(|one| one.render.clone()).collect();
     let results = engine().render_all(&pages.shared, &renders).unwrap();
     results.into_iter().map(Result::unwrap).collect()
 }
@@ -259,7 +256,7 @@ fn closest_and_dynamic_sources_find_the_nearest_product() {
         ("templates/product.gift.json", template.as_str()),
     ];
     // The second product template shows the same product.
-    for rendered in render("closest", &files) {
+    for rendered in &render("closest", &files)[..2] {
         let expected = [
             "<Linen shirt>=Linen shirt;",
             "<Straw hat>=Straw hat;",

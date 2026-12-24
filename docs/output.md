@@ -53,7 +53,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `unreadable-file` | A file or folder can't be read. That can also be one of an app's TOML files, a path or pattern in `extension_directories` that no folder fits, or a link that leaves the app: an extension can be missing from the report then. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
 | `crashed` | A check, or all of Shopify's, crashed. For `gate render`, gate or Liquid itself failed at a tag, which is rarely a mistake in the theme. |
-| `broken-template` | Only for `gate render`, as the next two: a JSON template can't be read, or names a section that isn't there. One problem lists all that's wrong in a template. |
+| `broken-template` | Only for `gate render`, as the next two: a JSON template or section group can't be read or names a section that isn't there, or the layout, section or group that a file asks for isn't there. One problem lists all that's wrong in a template. |
 | `render-stopped` | A section ran for too long or printed too much. The message names it. The others are still rendered. |
 | `no-engine` | The Liquid engine that is installed beside gate is missing or can't be used |
 
@@ -224,7 +224,13 @@ A section with a mistake in its schema.
 
 ## A render
 
-`gate render` renders every section of the theme's JSON templates with its settings and blocks, and with the products and collections of a small invented shop. It finds what `gate check` can't see in the files alone:
+`gate render` renders a theme's pages with their settings and blocks, and with the products and collections of a small invented shop:
+
+- the sections of each JSON template, and each Liquid template
+- each layout with its section groups and other sections, once for each kind of page that uses it
+- each section that no page has, once, with the settings and blocks of its first preset
+
+It finds what `gate check` can't see in the files alone:
 
 | Check | Severity | What it finds |
 | --- | --- | --- |
@@ -251,14 +257,14 @@ sections/grid.liquid:2:1: error[LiquidError]: Liquid error: divided by 0
   |
   = note: seen in templates/collection.json (main), templates/page.json (main)
 
-Rendered 2 sections of 2 templates: 1 error, 1 warning, 0 infos
-Known values: 2 of 4 outputs (50%)
+Rendered 3 templates, 1 layout, 2 sections and 0 unused sections: 1 error, 1 warning, 0 infos
+Known values: 5 of 10 outputs (50%)
 Unknown, with the number of places in the theme:
      1  an error behind a condition or loop that an unknown value decided
      1  canonical_url of a collection page
      1  canonical_url of a page page
+     1  content_for_header isn't in the data
 An unknown value decides what runs in 1 place, so other code can run there on Shopify
-Not rendered yet: layouts, section groups, Liquid templates, and sections that no template uses
 gate finds some mistakes. Only Shopify's preview shows whether a page is right
 ```
 
@@ -266,16 +272,17 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 
 - `unchecked` has the entry `LiquidError`. Its `reasons` say what was unknown and in how many places of the theme.
 - An error or a missing text behind a condition or loop that an unknown value decided isn't a finding, because Shopify may never get there on that page. It's among the `reasons` as `an error behind a condition or loop that an unknown value decided`, or with `a missing translation` in place of `an error`. The same goes for what follows a `break` or `continue` behind such a condition, up to the end of the loop. A misspelled filter and a file that is missing or can't be parsed are reported anyway, since no value changes that.
-- `rendered` has the number of `templates` and `sections`, how many output tags such as `{{ title }}` ran (`outputs`), and how many of them had a known value (`knownOutputs`). One in a loop counts on each turn.
+- An error in a section that the layout places behind such a condition isn't a finding either. It's among the `reasons` as `an error in a section that an unknown value put on the page`.
+- `rendered` has the number of `templates`, `layouts`, `sections` and `unusedSections`. The header counts as one section, although it's rendered for each kind of page. It also says how many output tags such as `{{ title }}` ran (`outputs`), and how many of them had a known value (`knownOutputs`). One in a loop counts on each turn.
 - `undecided` is the number of conditions and loops where an unknown value decided what ran. Other code can run there on Shopify. A condition also counts when it reads a variable that was set behind another such condition in the same file.
 - `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
-- `leftOut` names other parts that weren't rendered, such as a template's changes for one market.
+- `leftOut` names other parts that weren't rendered, such as a template's or section group's changes for one market, and a section that the layout asks for only with other settings.
 
-A finding has one more field, `seenIn`: the templates, with the section, where the mistake came up. The same mistake on several pages is one finding. It marks a whole line, because the engine doesn't know the column. A mistake in a setting has the place of the setting in the JSON template.
+A section that no page has is rendered on the page that its `enabled_on` names, or on the home page if it can be added there. For one without a preset gate can't tell, so there everything about the page is unknown, such as `product`.
 
-`filesChecked` is the number of section files that were rendered.
+A finding has one more field, `seenIn`: the templates, with the section, where the mistake came up. For a layout and its sections it's the file and one template for each kind of page, such as `sections/header-group.json (header) on templates/index.json`. The same mistake on several pages is one finding. It marks a whole line, because the engine doesn't know the column. A mistake in a setting has the place of the setting in the JSON file.
 
-Layouts, section groups, Liquid templates, and sections that no template uses aren't rendered yet.
+`filesChecked` is the number of layouts, Liquid templates and section files that were rendered.
 
 ## An app
 

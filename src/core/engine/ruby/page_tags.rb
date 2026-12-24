@@ -18,10 +18,10 @@ class SectionTag < Liquid::Tag
     return output << context.unknown("#{tag_name} without a plain name").to_s if @file.nil?
     return output << context.unknown("#{tag_name} inside of a section").to_s if context.part
 
-    file = "sections/#{@file}"
+    file = "sections/#{@file}.#{tag_name == "section" ? "liquid" : "json"}"
     asked_for = context.registers[:asked_for]
     asked_for[file] = asked_for.fetch(file, true) && !!context.behind_undecided
-    output << RenderedApart.new(file).to_s
+    output << RenderedApart.new(file).text_in(context)
   end
 end
 
@@ -42,10 +42,11 @@ end
 class RenderedApart
   include PartlyKnown
 
-  # `around` is the HTML for the template's `wrapper`, with a place for the comment.
-  def initialize(what, around = "%s")
+  # `before` and `after` are the element that the template has in its `wrapper`.
+  def initialize(what, before = "", after = "")
     @what = what
-    @around = around
+    @before = before
+    @after = after
   end
 
   def cause
@@ -53,8 +54,13 @@ class RenderedApart
   end
 
   def to_s
-    return to_unknown.to_s if RenderContext.running.captured_in
+    text_in(RenderContext.running)
+  end
 
-    @around.sub("%s") { "<!-- #{@what} -->" }
+  # The theme can look into what it captures, so that has no comment in it.
+  def text_in(context)
+    return context.unknown(cause).to_s if context.captured_in
+
+    "#{@before}<!-- #{@what} -->#{@after}"
   end
 end

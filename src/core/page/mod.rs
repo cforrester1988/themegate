@@ -3,24 +3,30 @@
 //! will tests of a theme's code.
 
 mod addresses;
+mod asked_files;
 mod colors;
 mod fonts;
-mod json_template;
 mod liquid_in_settings;
 mod markers;
+mod page_builder;
 mod page_objects;
 mod part_schemas;
 mod resources;
 mod schema;
+mod section_reader;
 mod setting_values;
 mod theme_settings;
+mod unused_sections;
+mod wrapper;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod whole_page_tests;
 
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
-
-use serde_json::Map;
 
 use crate::core::engine::Render;
 use crate::core::engine::Shared;
@@ -29,23 +35,19 @@ use crate::core::engine::theme_files::read_theme;
 use crate::core::engine::translations::default_language;
 use crate::core::engine::translations::read_editor_texts;
 use crate::core::objects::list::ObjectList;
-use crate::core::page::json_template::Content;
-use crate::core::page::json_template::TemplateReader;
-use crate::core::page::page_objects::page_objects;
+use crate::core::page::page_builder::PageBuilder;
 use crate::core::page::part_schemas::PartSchemas;
-use crate::core::page::setting_values::SettingValues;
 use crate::core::page::theme_settings::read_theme_settings;
 use crate::core::project::files::list_json_files;
-use crate::core::project::files::read_text;
 use crate::core::report::problem::Problem;
-use crate::core::report::problem::ProblemCode;
-use crate::core::shopify::json_text::read_json;
-use crate::core::shopify::source_text::SourceText;
 
-/// The sections of all JSON templates, ready for the engine.
+/// What a run renders, ready for the engine.
 pub struct ThemePages {
     pub shared: Shared,
-    pub sections: Vec<PlacedSection>,
+    pub parts: Vec<PlacedPart>,
+    /// The files that the layouts and Liquid templates ask for and that are there, such as
+    /// `sections/header-group.json`.
+    pub asked_files: BTreeSet<String>,
     /// Parts that can't be rendered here, each in words. That's no mistake.
     pub left_out: Vec<String>,
     /// How many of the objects that settings pick are copies of the sample store's.
@@ -54,12 +56,46 @@ pub struct ThemePages {
     pub problems: Vec<Problem>,
 }
 
-pub struct PlacedSection {
-    /// Such as `templates/index.json`.
-    pub template: String,
-    /// What the template calls it, such as `main`.
-    pub name: String,
+/// One file to render in its place on a page.
+pub struct PlacedPart {
+    pub kind: PartKind,
+    /// Such as `templates/index.json (main)` for a section, or the file itself.
+    pub written_in: String,
+    /// The template of the page. Nothing for a section that no page has.
+    pub page: Option<String>,
+    pub asked_by: Option<AskedBy>,
     pub render: Render,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PartKind {
+    Section,
+    /// One that no page has.
+    UnusedSection,
+    Layout,
+    /// A Liquid template.
+    Template,
+}
+
+/// The part with the tag `section` or `sections` that places this one. The part is only on the
+/// page when that tag runs, which the engine knows afterwards.
+pub struct AskedBy {
+    /// Its place in the list of parts.
+    pub part: usize,
+    /// What the tag names, such as `sections/header-group.json`.
+    pub file: String,
+}
+
+impl PlacedPart {
+    /// In words for the user.
+    pub fn place(&self) -> String {
+        match &self.page {
+            Some(page) if !self.written_in.starts_with(page) => {
+                format!("{} on {page}", self.written_in)
+            }
+            _ => self.written_in.clone(),
+        }
+    }
 }
 
 /// `list_folder` is the one with Shopify's list, and `list` what it says. The error means
@@ -80,99 +116,61 @@ pub fn read_pages(
     if let Some(language) = store.language() {
         shared.translations.keep_only(language);
     }
-    let (settings, mut values) = read_theme_settings(theme_root, store, editor_texts)?;
+    let mut settings = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
+    let theme_blocks = schemas.unchanged_blocks(&mut settings.for_parts);
 
-    let mut pages = ThemePages {
-        sections: Vec::new(),
+    let mut builder = PageBuilder {
+        theme_root,
+        files: &shared.files,
+        schemas: &schemas,
+        values: &mut settings.for_parts,
+        static_sections: settings.static_sections,
+        strict_names,
+        parts: Vec::new(),
         left_out: Vec::new(),
-        stand_ins: 0,
         problems: schemas.problems(),
-        shared: Shared {
-            settings,
-            theme_blocks: schemas.unchanged_blocks(&mut values),
-            ..shared
-        },
+        asked_files: BTreeMap::new(),
+        with_layout: Vec::new(),
     };
     for path in list_json_files(theme_root)? {
-        if !path.starts_with("templates/") {
-            continue;
-        }
         // Such as `templates/index.context.canada.json`.
-        if path.contains(".context.") {
-            pages
-                .left_out
-                .push("a template's changes for one market".to_string());
-            continue;
-        }
-        pages.add_template(theme_root, &path, &schemas, &mut values, strict_names);
-    }
-    pages.stand_ins = values.store.stand_in_count();
-    pages.shared.data = values.store;
-    Ok(pages)
-}
-
-impl ThemePages {
-    fn add_template(
-        &mut self,
-        theme_root: &Path,
-        path: &str,
-        schemas: &PartSchemas,
-        values: &mut SettingValues,
-        strict_names: bool,
-    ) {
-        let mut reader = TemplateReader {
-            path,
-            schemas,
-            values,
-            left_out: &mut self.left_out,
-        };
-        let read = read_text(theme_root, path)
-            .and_then(|text| {
-                read_json(&SourceText::new(path, text))
-                    .map_err(|(line, reason)| format!("line {line}: {reason}"))
-            })
-            .and_then(|template| reader.sections(&template));
-        let sections = match read {
-            Ok(sections) => sections,
-            Err(reason) => {
-                self.add_problem(path, &format!("{path} can't be rendered: {reason}"));
-                return;
-            }
-        };
-
-        let globals = page_objects(path.trim_end_matches(".json"), &values.store);
-        let mut broken = Vec::new();
-        for content in sections {
-            match content {
-                Content::Section(name, part) => self.sections.push(PlacedSection {
-                    template: path.to_string(),
-                    name,
-                    render: Render {
-                        name: part.file.clone().unwrap_or_default(),
-                        section: Some(*part),
-                        globals: globals.clone(),
-                        variables: Map::new(),
-                        strict_names,
-                    },
-                }),
-                Content::LeftOut(reason) => self.left_out.push(reason),
-                // The problem with its schema says so already.
-                Content::Unreadable => {}
-                Content::Broken(reason) => broken.push(reason),
-            }
-        }
-        // One problem for a file, however much is wrong in it.
-        if !broken.is_empty() {
-            let reasons = broken.join(", and ");
-            self.add_problem(path, &format!("{path} isn't rendered in full: {reasons}"));
+        if let Some((parent, _)) = path.split_once(".context.") {
+            let left_out = match parent.strip_prefix("sections/") {
+                Some(group) => format!("the section group {group} for one market"),
+                None => "a template's changes for one market".to_string(),
+            };
+            builder.left_out.push(left_out);
+        } else if path.starts_with("templates/") {
+            builder.add_json_template(&path);
         }
     }
-
-    fn add_problem(&mut self, path: &str, message: &str) {
-        self.problems.push(Problem {
-            path: Some(path.to_string()),
-            ..Problem::new(ProblemCode::BrokenTemplate, message)
-        });
+    let templates = shared.files.keys();
+    for path in templates.filter(|path| path.starts_with("templates/")) {
+        builder.add_liquid_template(path);
     }
+    builder.add_layouts();
+    builder.add_unused_sections();
+
+    let PageBuilder {
+        parts,
+        left_out,
+        problems,
+        asked_files,
+        ..
+    } = builder;
+    let stand_ins = settings.for_parts.store.stand_in_count();
+    Ok(ThemePages {
+        parts,
+        asked_files: asked_files.into_keys().collect(),
+        left_out,
+        stand_ins,
+        problems,
+        shared: Shared {
+            settings: settings.values,
+            theme_blocks,
+            data: settings.for_parts.store,
+            ..shared
+        },
+    })
 }

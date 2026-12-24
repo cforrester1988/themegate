@@ -117,7 +117,9 @@ fn finding_json(finding: &Finding) -> Value {
 fn rendered_json(rendered: &Rendered) -> Value {
     json!({
         "templates": rendered.templates,
+        "layouts": rendered.layouts,
         "sections": rendered.sections,
+        "unusedSections": rendered.unused_sections,
         "outputs": rendered.outputs,
         "knownOutputs": rendered.known_outputs,
         "undecided": rendered.undecided,

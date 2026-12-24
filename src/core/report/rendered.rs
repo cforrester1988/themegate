@@ -4,8 +4,13 @@ use std::collections::BTreeMap;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Rendered {
+    /// Those of the pages that were rendered, JSON and Liquid.
     pub templates: usize,
+    pub layouts: usize,
+    /// Those of the templates and of the layouts.
     pub sections: usize,
+    /// Those that no page has.
+    pub unused_sections: usize,
     /// How many output tags such as `{{ title }}` ran. One in a loop counts on each turn.
     pub outputs: usize,
     /// Those of them with a value that is the same on Shopify, as far as gate can tell.

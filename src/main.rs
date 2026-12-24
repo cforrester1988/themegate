@@ -50,7 +50,7 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Render the sections of a theme's pages and find what prints an error
+    /// Render a theme's pages and find what prints an error
     Render {
         /// The folder of a theme
         #[arg(default_value = ".")]
