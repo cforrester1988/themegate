@@ -58,6 +58,7 @@ fn problem_json(problem: &Problem) -> Value {
         ProblemCode::NoTheme => "no-theme",
         ProblemCode::BadConfig => "bad-config",
         ProblemCode::BadBaseline => "bad-baseline",
+        ProblemCode::BadDefinitions => "bad-definitions",
         ProblemCode::Crashed => "crashed",
         ProblemCode::NoObjectList => "no-object-list",
         ProblemCode::UnreadableFile => "unreadable-file",

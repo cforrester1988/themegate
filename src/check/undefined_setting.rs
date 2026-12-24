@@ -17,7 +17,7 @@ pub const CHECK: OwnCheck = OwnCheck {
     is_on_by_default: true,
     uses_types: false,
     looks_at: "settings reads",
-    run,
+    run: |theme, _| run(theme),
 };
 
 fn run(theme: &ThemeModel) -> Vec<Looked> {

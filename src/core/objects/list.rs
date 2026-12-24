@@ -13,13 +13,7 @@ use crate::core::shopify::docset::read_docset;
 
 /// What these hold is defined in each store, so only a store's definitions can tell
 /// what's missing from them.
-const DEFINED_IN_STORE: [&str; 5] = [
-    "metafield",
-    "metafield_namespace",
-    "metafields",
-    "metaobject",
-    "metaobjects",
-];
+const DEFINED_IN_STORE: [&str; 3] = ["metafield_namespace", "metafields", "metaobjects"];
 
 /// The answer to "what is `product.title`?"
 #[derive(Clone, Debug, PartialEq)]
@@ -82,12 +76,19 @@ impl ObjectList {
         }
     }
 
+    pub fn has_property(&self, object: &str, property: &str) -> bool {
+        self.property_names(object).contains(&property)
+    }
+
     pub fn property(&self, object: &str, property: &str) -> Property {
         let known = self.objects.get(object);
         if let Some(known) = known
             && let Some(property) = known.properties.get(property)
         {
             return Property::Exists(property.clone());
+        }
+        if object == "metaobject" {
+            return Property::Unknown(Reason::MetaobjectField);
         }
         if DEFINED_IN_STORE.contains(&object) {
             return Property::Unknown(Reason::StoreDefinition);
@@ -182,7 +183,7 @@ mod tests {
             (
                 "metaobject",
                 "price",
-                Property::Unknown(Reason::StoreDefinition),
+                Property::Unknown(Reason::MetaobjectField),
             ),
             ("form", "context", Property::Unknown(Reason::Undocumented)),
             ("order", "currency", Property::Unknown(Reason::Undocumented)),

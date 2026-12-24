@@ -13,5 +13,5 @@ pub const CHECK: OwnCheck = OwnCheck {
     is_on_by_default: false,
     uses_types: true,
     looks_at: "property reads",
-    run: |theme| look_at_reads(theme, Owners::WellKnown),
+    run: |theme, _| look_at_reads(theme, Owners::WellKnown),
 };

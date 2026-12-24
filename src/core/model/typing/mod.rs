@@ -10,6 +10,7 @@ mod expression;
 mod first_type;
 pub mod follow;
 mod known_names;
+mod metafields;
 mod property;
 pub mod theme_types;
 

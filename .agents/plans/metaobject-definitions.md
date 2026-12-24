@@ -50,3 +50,8 @@ Not started.
 
 ## Review
 Not reviewed.
+
+## References
+- `Type::Metafield` drops a definition's targets and choices. This item and [definition-values](definition-values.md) extend it.
+- In a real result, a metafield's allowed targets name `shopify--…` metaobject types that aren't among the metaobject definitions, so a missing `shopify--` type has to be unknown, like `app--`.
+- `Definitions::conflicts` leaves out metaobjects, because no check read them. This item has to add them (DF2).

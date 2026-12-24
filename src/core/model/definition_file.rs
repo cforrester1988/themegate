@@ -2,7 +2,6 @@
 //! docs/definitions.md describes the format for apps that write it themselves.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -108,23 +107,18 @@ impl DefinitionFile {
         }
     }
 
-    pub fn from_path(path: &Path) -> Result<DefinitionFile, Error> {
-        let name = path.display();
-        let text = fs::read_to_string(path).map_err(|error| {
-            Error::new(format!("Can't read the definitions in {name}: {error}"))
-        })?;
-        let not_ours = |error| Error::new(format!("{name} isn't a definitions file: {error}"));
+    pub fn from_text(text: &str) -> Result<DefinitionFile, Error> {
+        let not_ours = |error| Error::new(format!("it isn't a definitions file: {error}"));
 
-        let found: VersionOnly = serde_json::from_str(&text).map_err(not_ours)?;
+        let found: VersionOnly = serde_json::from_str(text).map_err(not_ours)?;
         if found.version != VERSION {
             return Err(Error::new(format!(
-                "{name} has format version {}, and this version of gate reads version {VERSION}",
+                "it has format version {}, and this version of gate reads version {VERSION}",
                 found.version
             )));
         }
-        let file: DefinitionFile = serde_json::from_str(&text).map_err(not_ours)?;
-        file.check()
-            .map_err(|error| Error::new(format!("{name}: {error}")))?;
+        let file: DefinitionFile = serde_json::from_str(text).map_err(not_ours)?;
+        file.check()?;
         Ok(file)
     }
 
@@ -149,18 +143,23 @@ impl DefinitionFile {
     }
 
     /// Every definition with the name it has in Liquid, or close to it.
-    pub fn named_definitions(&self) -> Vec<(String, &Definition)> {
+    fn named_definitions(&self) -> Vec<(String, &Definition)> {
+        let mut named = self.named_metafields();
+        for (metaobject, fields) in &self.metaobjects {
+            for (field, definition) in fields {
+                named.push((format!("metaobjects.{metaobject}: {field}"), definition));
+            }
+        }
+        named
+    }
+
+    pub fn named_metafields(&self) -> Vec<(String, &Definition)> {
         let mut named = Vec::new();
         for (kind, namespaces) in &self.metafields {
             for (namespace, keys) in namespaces {
                 for (key, definition) in keys {
                     named.push((format!("{kind}.metafields.{namespace}.{key}"), definition));
                 }
-            }
-        }
-        for (metaobject, fields) in &self.metaobjects {
-            for (field, definition) in fields {
-                named.push((format!("metaobjects.{metaobject}: {field}"), definition));
             }
         }
         named
@@ -170,7 +169,7 @@ impl DefinitionFile {
     /// Shopify adds new types.
     fn check(&self) -> Result<(), Error> {
         for kind in self.read.metafields.iter().chain(self.metafields.keys()) {
-            if !OWNER_KINDS.contains(&kind.as_str()) {
+            if !is_owner_kind(kind) {
                 return Err(Error::new(format!(
                     "`{kind}` isn't a kind of metafield owner. Use one of: {}",
                     OWNER_KINDS.join(", ")
@@ -184,4 +183,8 @@ impl DefinitionFile {
         }
         Ok(())
     }
+}
+
+pub fn is_owner_kind(kind: &str) -> bool {
+    OWNER_KINDS.contains(&kind)
 }

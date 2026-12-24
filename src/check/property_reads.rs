@@ -46,12 +46,16 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
 /// Whether a property is read, and not something else that looks like one.
 fn is_counted(placed: &PlacedRead) -> bool {
     let read = &placed.read;
-    // `UndefinedSetting` counts what is read from settings.
-    let is_setting = possible_types(&read.owner)
-        .iter()
-        .any(|one| matches!(one, Type::Settings(_)));
+    // `UndefinedSetting` counts what is read from settings, and `UndefinedMetafield` which
+    // metafield is read.
+    let has_own_check = possible_types(&read.owner).iter().any(|one| {
+        matches!(
+            one,
+            Type::Settings(_) | Type::Metafields(_) | Type::MetafieldNamespace { .. }
+        )
+    });
     // There's nothing to read from `nil`.
-    !is_item_of_list(read) && !is_setting && read.owner != Type::Nothing
+    !is_item_of_list(read) && !has_own_check && read.owner != Type::Nothing
 }
 
 /// Such as `images[0]` or `images[index]`.
@@ -66,6 +70,7 @@ fn is_item_of_list(read: &PropertyRead) -> bool {
 fn owners_of(owner: &Type) -> Owners {
     let is_other_object = |one: &Type| match one {
         Type::Object(name) => !WELL_KNOWN_OBJECTS.contains(&name.as_str()),
+        Type::Metafield(_) => true,
         _ => false,
     };
     if possible_types(owner).iter().any(is_other_object) {
@@ -76,7 +81,7 @@ fn owners_of(owner: &Type) -> Owners {
 }
 
 /// The types in a `OneOf`, or else the owner alone.
-fn possible_types(owner: &Type) -> Vec<Type> {
+pub fn possible_types(owner: &Type) -> Vec<Type> {
     match owner {
         Type::OneOf(types) => types.clone(),
         _ => vec![owner.clone()],
@@ -105,6 +110,7 @@ fn describe(owner: &Type) -> String {
     for one in possible_types(owner) {
         let description = match one {
             Type::Object(name) => format!("the object `{name}`"),
+            Type::Metafield(_) => "the object `metafield`".to_string(),
             Type::Text => "a text".to_string(),
             Type::Number => "a number".to_string(),
             Type::Boolean => "a boolean".to_string(),
@@ -146,6 +152,7 @@ fn hint(name: &str, owner: &Type, objects: &ObjectList) -> Option<String> {
     for one in &types {
         match one {
             Type::Object(object) => names.extend(objects.property_names(object)),
+            Type::Metafield(_) => names.extend(objects.property_names("metafield")),
             Type::Text | Type::List(_) => names.extend(["first", "last", "size"]),
             _ => {}
         }
@@ -172,11 +179,15 @@ mod tests {
     use super::Owners::WellKnown;
     use super::look_at_reads;
     use crate::check::own_check::Verdict;
+    use crate::core::model::definitions::Definitions;
+    use crate::core::model::definitions::definitions_of;
     use crate::core::model::theme::ThemeModel;
     use crate::core::model::theme::read_theme;
+    use crate::core::model::theme::theme_with_definitions;
     use crate::core::model::theme::typed_theme_of;
     use crate::core::model::typing::test_themes::reference_folder;
     use crate::core::model::typing::test_themes::reference_objects;
+    use crate::core::model::typing::theme_types::TypeSources;
     use crate::core::objects::reason::Reason;
 
     const TEXT_HINT: &str = "A text only has `first`, `last` and `size`.";
@@ -348,6 +359,50 @@ mod tests {
     }
 
     #[test]
+    fn beyond_the_value_of_a_metafield() {
+        let definitions = r#"{
+            "version": 1, "source": null, "reduced": false,
+            "read": { "metafields": ["product"], "metaobjects": false },
+            "metafields": { "product": { "custom": {
+                "text": { "type": "single_line_text_field" },
+                "other": { "type": "product_reference" },
+                "author": { "type": "metaobject_reference" }
+            } } },
+            "metaobjects": {}
+        }"#;
+        for (code, expected) in [
+            (
+                "text.value.width",
+                [mistake("width", "a text", TEXT_HINT), vec![]],
+            ),
+            (
+                "other.value.titel",
+                [
+                    vec![],
+                    mistake("titel", "the object `product`", "Did you mean `title`?"),
+                ],
+            ),
+            (
+                "text.vlaue",
+                [
+                    vec![],
+                    mistake("vlaue", "the object `metafield`", "Did you mean `value`?"),
+                ],
+            ),
+            ("author.value.nme", [vec![], vec![]]),
+            // `UndefinedMetafield` reports this one.
+            ("txt.value.width", [vec![], vec![]]),
+        ] {
+            let code = format!("{{{{ product.metafields.custom.{code} }}}}");
+            let theme = theme_with_definitions(
+                &[("sections/a.liquid", &code)],
+                definitions_of(&[("definitions.json", definitions)]),
+            );
+            assert_eq!(mistakes_of(&theme), expected, "{code}");
+        }
+    }
+
+    #[test]
     fn what_may_exist_is_not_reported() {
         let code = "{% doc %}\n  @param {string} tint\n  @param {string[]} tints\n{% enddoc %}\
                     {{ tint.rgb }}{% for c in tints %}{{ c.rgb }}{% endfor %}\
@@ -366,7 +421,11 @@ mod tests {
     fn nothing_is_reported_in_the_reference_themes() {
         for theme in ["horizon", "dawn", "skeleton", "bootshop"] {
             let folder = reference_folder().join(theme);
-            let model = read_theme(&folder, &HashSet::new(), Some(reference_objects()));
+            let sources = TypeSources {
+                objects: reference_objects(),
+                definitions: Definitions::default(),
+            };
+            let model = read_theme(&folder, &HashSet::new(), Some(sources));
             assert_eq!(mistakes_of(&model.ok().unwrap()), [[], []], "{theme}");
         }
     }
@@ -381,6 +440,7 @@ mod tests {
         let not_counted = "{% assign x = nil %}{{ x.titel }}{{ card[0] }}";
         // `card` could be anything.
         let well_known = "{{ product.title.size }}{{ card.title.size }}{{ card[key] }}";
+        // `UndefinedMetafield` counts which metafield it is.
         let other_objects = "{{ product.titel }}{{ product.images[index] }}{{ product[key] }}\
                              {{ product.metafields.custom[key] }}";
         let theme = typed_theme_of(&[(
@@ -400,14 +460,10 @@ mod tests {
             (checked, unchecked)
         };
         let from_card = (Reason::MaybePassed.text(), 3);
-        let below_metafields = (Reason::StoreDefinition.text(), 1);
         // `.settings` itself is read three times, and then there's `size`.
-        assert_eq!(count(WellKnown), (4, [from_card, below_metafields].into()));
+        assert_eq!(count(WellKnown), (4, [from_card].into()));
         // `product.title`, `titel`, `images` and `metafields`.
         let computed = (Reason::ComputedName.text(), 1);
-        assert_eq!(
-            count(OtherObjects),
-            (4, [computed, below_metafields].into())
-        );
+        assert_eq!(count(OtherObjects), (4, [computed].into()));
     }
 }

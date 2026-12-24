@@ -46,7 +46,7 @@ No store, no app deploys, and no reading of other private projects on this machi
 
 ## Steps
 1. Collect the documented forms and look for them in public app repositories (P1, A4).
-2. Read the definitions in the TOML file into the model from [metafield-definitions](metafield-definitions.md) (R1, R4, R5, R7, A2, A3, A5, A6).
+2. Read the definitions in the TOML file into the model from [metafield-definitions](metafield-definitions.done.md) (R1, R4, R5, R7, A2, A3, A5, A6).
 3. The check, its message and the real app (R2, R3, R6, A1, A4).
 
 ## Progress

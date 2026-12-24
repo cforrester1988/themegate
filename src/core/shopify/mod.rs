@@ -4,6 +4,7 @@
 
 pub mod broken_files;
 pub mod config;
+pub mod connected_settings;
 pub mod docset;
 mod effects;
 pub mod expressions;
@@ -111,6 +112,7 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
             .map(|uri| relative_path(uri, &theme_root))
             .collect(),
         config: ThemeConfig {
+            folder: folder.to_path_buf(),
             file: config,
             ignore,
             theme_root: theme_root.clone(),
