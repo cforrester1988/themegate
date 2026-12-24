@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: ready, starts when rendering-base (24) is done
+Status: steps 1 and 2 in review on `feature/page-rendering`; steps 3 and 4 follow on `feature/whole-pages`
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
@@ -72,7 +72,45 @@ The private theme is read by path and never changed. Its results stay in the loc
 If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before [theme-tests](theme-tests.md) starts.
 
 ## Progress
-Not started.
+Steps 1 and 2 are built: `gate render` renders every section of the JSON templates. Shopify still has no local renderer of its own.
+
+- A1, the part for JSON templates: `src/core/page/tests.rs`. Section groups, Liquid templates, forms and pagination are step 3.
+- A2, A10, and the app block and `content_for_header` of A5: `tests/render.rs`. A market's own section group is step 3.
+- A6, so far: no findings on Horizon, Dawn and the private theme.
+
+| Theme | Sections | Templates | Output tags with a known value | Undecided conditions and loops |
+| --- | --- | --- | --- | --- |
+| Horizon | 19 | 12 | 3016 of 3304, 91% | 71 |
+| Dawn | 18 | 12 | 1529 of 1674, 91% | 51 |
+| The private theme | 52 | 23 | 14323 of 15335, 93% | 170 |
+
+- A8, for JSON templates only: the private theme took 8.5 seconds on a quiet machine with an earlier state of the branch. The final state was only timed beside other builds: 9 to 13 seconds at best, 45 at worst. Horizon takes about 4 and Dawn 3. The slowest section alone takes 1.4 seconds with the engine's start. The 10 seconds leave no room for step 3, which adds layouts, section groups and unused sections. Sections are rendered one after the other on one core, so sharing them out over several engines is the first thing to try, before P5.
+
+- `gate check` prints the same as before on Horizon and Dawn, as text and as JSON, in the same time.
+- Most of what's unknown is the tags `form` and `paginate`, which step 3 builds, `line_item.index`, and the filter `applicable_disclosures`.
+
+Where Shopify's documentation is silent, the value is unknown:
+- A setting whose saved value is of the wrong kind, a `select` with a value that isn't one of its options, and a saved setting that the schema doesn't have.
+- A resource setting with nothing chosen is `blank`, prints nothing and is an empty loop. As a condition on its own it's listed as undecided and counts as missing.
+- Liquid in a setting beyond a plain path, Liquid in the theme's own settings, chosen videos and metaobjects, and `settings`, `section.settings`, `closest` and a color palette by themselves.
+- Fonts with more than one word in their family name and whether a font is the system's, the alpha of a color with eight digits, the hue of a gray.
+- A section's `index` behind a hidden one, `page_title`, `page_description` and `canonical_url` outside of the home page, `customer` and `order`.
+
+Calls made by the implementer:
+- `image_url` of nothing is unknown. It was an error before, in `filter_tests.rs`. The page doesn't mention the case, and Horizon itself does it for each variant without a picture (`snippets/add-to-cart-button.liquid`), so the error was a false finding there.
+- Objects of another kind of page, such as `product` in a cart, are nothing.
+- Search results have an `object_type`, as documented, although Shopify's list doesn't name it.
+- IDs are made of the names in the template, `template--1__main`, so that two runs give the same. A static block in a loop has the same ID on each turn.
+- What was unknown stands in `unchecked` under `LiquidError`, like a check's own gaps.
+- A schema that can't be read makes the run unfinished, also when no template uses the file.
+- A block file that isn't there, custom CSS and a template's changes for one market are left out and counted by name.
+- `{% render block %}` is built for app blocks, because Dawn uses it.
+
+Known limits, for `feature/whole-pages`:
+- `wrapper` and `layout` of a JSON template aren't read yet.
+- `gate render` takes a theme's folder only, no files (R2), and its help says so.
+- A `{% if block %}` in a snippet is unknown when the section has blocks.
+- The engine gives a line and no column, so a finding marks the whole line.
 
 ## Review
 Not reviewed.
