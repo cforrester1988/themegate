@@ -1,6 +1,6 @@
 # Theme app extensions (roadmap 12)
 
-Status: in progress, waits for the open decision
+Status: in review
 Repository: themegate · Branch: `feature/app-extensions` from `main`
 Verified against: Shopify's documentation on theme app extensions and `theme-check` 0.2.0, 2026-12-23
 Specs: overview.md, findings.md (FN2), checks.md (the `UndefinedSetting` table)
@@ -33,7 +33,6 @@ An app developer runs `gate check` in the app's folder and gets the same quick, 
 ## Decisions
 D23 from the decisions log.
 - P1 The test app is written for this project, so nobody's private app is needed. If the user offers one of theirs, it's treated like the private theme: read-only and unnamed.
-
 - P2 Which app file counts isn't known, so every `shopify.app*.toml` is followed (orchestrator, unattended).
 - P3 `extension_directories` is searched in all folders that fit and everything below them. Shopify's documentation, forum and CLI 5.2.4 disagree on the depth, and an extension too many is better than one missed (orchestrator, unattended).
 - P4 A folder that `extension_directories` names and that isn't there makes the run unfinished, except the usual `extensions`. The CLI says nothing. The cost is that an app has to take out an old entry (orchestrator, unattended).
@@ -41,9 +40,12 @@ D23 from the decisions log.
 - P6 A folder with both a theme and an app is checked as a theme, as before, with a warning that the extensions weren't. A `.theme-check.yml` in an app's folder isn't used, as with the CLI, and a warning says so (orchestrator, unattended).
 - P7 The JSON has `extensions` only for an app, so a theme's output stays the same to the byte (orchestrator, unattended).
 - P8 An error about a TOML file gives the line and never quotes the file (orchestrator, unattended).
+- P9 The `toml` crate reads the files, see D38.
+- P10 A link that leaves the app isn't followed, and makes the run unfinished, because an extension can be behind it (the first half orchestrator, unattended; the second settled while building).
+- P11 A setting's name used as a variable, such as `{{ heading }}`, is unknown in an app block. Shopify documents that only for theme blocks, and a text setting `product` would otherwise make `product.title` a wrong report (settled while building).
 
 ## Open decisions
-- O1 A crate that reads TOML. `Cargo.lock` has none. Recommended: `toml` 1.2 with only `std`, `serde` and `parse`, by the toml-rs organisation, MIT or Apache-2.0. It brings `toml_parser`, `toml_datetime`, `serde_spanned` (same people and licence) and `winnow` (MIT). `basic-toml` is smaller, but has one maintainer and no release since March 2025.
+None.
 
 ## Boundaries
 Don't read other projects on this machine to find test material.
@@ -57,9 +59,9 @@ Don't read other projects on this machine to find test material.
 3. The baseline and the documentation (R6, A6).
 
 ## Progress
-- Done: finding extensions, Shopify's rules and ours on them, one report, the baseline, the specs and the documentation.
-- Until O1 is decided, `parse` in `src/core/project/toml_file.rs` refuses every TOML file, so an app always ends with code 2.
-- Left: that function with the crate, the crate in the architecture spec, `tests/app_extensions.rs` in place of `an_app_is_never_taken_for_a_clean_one` in `tests/check_command.rs`, and all checks again. Both files are ready in `target/scratch/app-extensions/ready/`. The tests passed with a stand-in that calls Python's `tomllib`; the version with the crate has never been compiled. Look at a file that starts with a byte order mark.
+All steps are done. `scripts/parity.py` runs on `tests/example-app/extensions/reviews` and `banner`.
+
+Known limit: Shopify's object list is fetched once per extension.
 
 ## Review
 Not reviewed.

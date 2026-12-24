@@ -67,7 +67,7 @@ A module needs a plan that says who asked for it or what real work needed it, wh
 
 ## Dependencies
 
-Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. `wasmtime` (Apache-2.0 with LLVM exception) runs the Ruby engine, without its compiler and its async parts; its version is fixed together with the one in `scripts/liquid_engine.py`. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
+Start with Shopify's crates, `serde_json`, `clap`, `annotate-snippets`, a YAML reader, and `insta` for tests. `strsim` (MIT) measures how alike two names are for the hints. `wasmtime` (Apache-2.0 with LLVM exception) runs the Ruby engine, without its compiler and its async parts; its version is fixed together with the one in `scripts/liquid_engine.py`. `toml` (MIT or Apache-2.0) reads an app's `shopify.app.toml` and `shopify.extension.toml`. Each later one is named in the plan that adds it, with its licence. No code that talks to a network and no async runtime.
 
 ## Scripts
 

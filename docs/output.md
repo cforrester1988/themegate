@@ -49,7 +49,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
 | `bad-definitions` | A file with definitions of metafields and metaobjects is missing or can't be used, or two of them give one metafield or one field of a metaobject different types. Its `path` starts from the folder with `.theme-check.yml`, also when `root` in there names another one. |
 | `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. When only gate can't use the list, because it has a new form, those findings are kept and the message names the checks of gate's own that didn't run. |
-| `unreadable-file` | A file or folder can't be read. That can also be one of an app's TOML files, or a folder that `extension_directories` names and that isn't there: an extension can be missing from the report then. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
+| `unreadable-file` | A file or folder can't be read. That can also be one of an app's TOML files, a folder that `extension_directories` names and that isn't there, or a link that leaves the app: an extension can be missing from the report then. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |
 | `crashed` | A check, or all of Shopify's, crashed |
 
@@ -222,7 +222,7 @@ A section with a mistake in its schema.
 
 In a folder with `shopify.app.toml` or a variant such as `shopify.app.staging.toml`, `gate check` looks for the app's theme app extensions and checks each of them. It gives one report for all, with paths from the app's folder, and one exit code. The text output names every extension it checked.
 
-- It looks in `extensions`, or in the folders that `extension_directories` names in any of the app's TOML files, and in all folders inside them. `node_modules` and hidden folders are left out.
+- It looks in `extensions`, or in the folders that `extension_directories` names in any of the app's TOML files, and in all folders inside them. `node_modules` and hidden folders are left out. A link to a folder outside the app isn't followed, and the run then ends with code 2, because an extension can be behind it.
 - Only extensions of type `theme` are checked. An app without one ends with code 0 and says that there was nothing to check.
 - When a TOML file can't be read or doesn't say what kind of extension it describes, the run ends with code 2 and names the file. The other extensions are still checked.
 - `gate check extensions/my-extension` checks one extension. Its paths start from its own folder.
