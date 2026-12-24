@@ -186,7 +186,10 @@ fn entries_in(file: &SourceText) -> Result<Vec<Entry>, DataMistake> {
         message: message.to_string(),
     };
     // Some editors put an invisible mark at the start. The spaces have its length.
-    let text = file.text.replacen('\u{feff}', "   ", 1);
+    let text = match file.text.strip_prefix('\u{feff}') {
+        Some(rest) => format!("   {rest}"),
+        None => file.text.to_string(),
+    };
     let root = read_json(&SourceText::new(&file.path, text))
         .map_err(|(line, message)| mistake(line, &message))?;
     let JsonContent::Object(kinds) = root.content else {
