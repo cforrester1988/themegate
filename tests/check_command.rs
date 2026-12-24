@@ -246,14 +246,12 @@ fn many_findings_in_one_long_line_need_little_memory() {
     limited
         .args(["-c", "ulimit -v 1500000 && exec \"$0\" \"$@\""])
         .arg(gate.get_program())
-        .args(gate.get_args())
-        // The only format that doesn't read each line again, which is slow in a test build.
-        .args(["--format", "github"]);
+        .args(gate.get_args());
     for (name, value) in gate.get_envs() {
         limited.env(name, value.unwrap());
     }
     let run = run(&mut limited);
 
-    let findings = run.stdout.matches("title=ImgWidthAndHeight").count();
+    let findings = run.stdout.matches("error[ImgWidthAndHeight]").count();
     assert_eq!(findings, 1_000, "{}", run.stderr);
 }
