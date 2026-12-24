@@ -9,7 +9,7 @@ class Templates
   FILTERS = [
     AssetFilters, CartFilters, ColorFilters, DateFilters, FontFilters,
     HandleFilters, ImageFilters, JsonFilters, MoneyFilters,
-    PlaceholderFilters, TranslationFilters,
+    PlaceholderFilters, StandardEventFilters, TranslationFilters,
   ].freeze
 
   ENVIRONMENT = ThemeEnvironment.build(error_mode: :strict2) do |environment|

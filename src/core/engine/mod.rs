@@ -43,7 +43,7 @@ use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 29] = [
+const RUBY_FILES: [(&str, &str); 30] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     ("early_exits.rb", include_str!("ruby/early_exits.rb")),
@@ -75,6 +75,10 @@ const RUBY_FILES: [(&str, &str); 29] = [
     (
         "filters/product_for_json.rb",
         include_str!("ruby/filters/product_for_json.rb"),
+    ),
+    (
+        "filters/standard_events.rb",
+        include_str!("ruby/filters/standard_events.rb"),
     ),
     (
         "filters/translations.rb",

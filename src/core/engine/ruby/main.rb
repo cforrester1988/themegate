@@ -28,6 +28,7 @@ require "filters/money"
 require "filters/placeholders"
 require "filters/plural_forms"
 require "filters/product_for_json"
+require "filters/standard_events"
 require "filters/translations"
 require "templates"
 
