@@ -24,12 +24,14 @@ class ExpressionsByLine
   def initialize(parse_context)
     @parse_context = parse_context
     @expressions = {}
-    # Two expressions that look the same are different keys here.
+    # Two lists that look the same are different keys here.
     @lines = {}.compare_by_identity
   end
 
-  def line_of(expression)
-    @lines[expression]
+  # `path` is a name with its properties. Its list of properties stands for it, because
+  # `{% cycle %}` works with a copy of the path, and the copy has the same list.
+  def line_of(path)
+    @lines[path.lookups]
   end
 
   # The gem's expression.rb uses these three.
@@ -42,7 +44,7 @@ class ExpressionsByLine
   end
 
   def []=(text, expression)
-    @lines[expression] = @parse_context.line_number
+    @lines[expression.lookups] = @parse_context.line_number if expression.is_a?(Liquid::VariableLookup)
     @expressions[[@parse_context.line_number, text]] = expression
   end
 end

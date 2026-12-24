@@ -166,7 +166,9 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
                 {% endif %}\n\
                 {% case price %}\n\
                 {% when list.lsat %}{% endcase %}\n\
-                {% comment %}assign levle{% endcomment %}{{ levle }}";
+                {% comment %}assign levle{% endcomment %}{{ levle }}\n\
+                {{ list.first.title.last.nope }}\n\
+                {% cycle levle, 'a' %}";
     let theme = [("sections/a.liquid", text)];
     let mut question = strict(
         "sections/a",
@@ -184,6 +186,8 @@ fn a_misspelled_name_is_an_error_on_every_kind_of_value() {
         (8, "undefined property titel"),
         (11, "undefined property lsat"),
         (12, "undefined variable levle"),
+        (13, "undefined property nope"),
+        (14, "undefined variable levle"),
     ];
     let expected = expected.map(|(line, message)| error("sections/a", line, message));
     assert_eq!(checked.errors, expected);
@@ -316,6 +320,32 @@ fn an_unknown_tag_is_an_error_where_it_is_not_run() {
             error("sections/broken", 1, "Unknown tag 'box'"),
         ]
     );
+}
+
+#[test]
+fn an_error_of_ruby_itself_leaves_the_rest_of_the_file() {
+    let text = "a{{ '/w==' | base64_decode | append: '\u{e9}' }}b";
+    let rendered = render(&[("sections/a.liquid", text)], "sections/a", json!({}));
+    assert_eq!(
+        rendered.text,
+        "aLiquid error (sections/a line 1): internalb"
+    );
+    let message = &rendered.errors[0].message;
+    assert!(
+        message.starts_with("internal (Encoding::CompatibilityError"),
+        "{message}"
+    );
+}
+
+/// The names in the file are looked up in all its tags, 99 levels deep.
+#[test]
+fn a_name_inside_deep_blocks_is_checked() {
+    for depth in [30, 60, 99] {
+        let text = "{% if true %}".repeat(depth) + "{{ levle }}" + &"{% endif %}".repeat(depth);
+        let rendered = render(&[("sections/a.liquid", &text)], "sections/a", json!({}));
+        let expected = [error("sections/a", 1, "undefined variable levle")];
+        assert_eq!(rendered.errors, expected);
+    }
 }
 
 /// Ruby itself would crash at about 65 calls inside each other.

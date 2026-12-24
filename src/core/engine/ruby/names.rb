@@ -35,7 +35,7 @@ class Names
         object = object[part]
       # The gem takes `list.first` for a command, but `list["first"]` for a property.
       elsif path.lookup_command?(place) && command?(object, part)
-        object = object.public_send(part)
+        object = command_result(object, part)
       else
         # A computed name without a value is checked by itself.
         report("undefined property #{part}", context, line) unless part.nil?
@@ -78,6 +78,13 @@ class Names
   # Whether the object has a size, a first or a last item.
   def command?(object, name)
     object.respond_to?(name) || (object.is_a?(String) && name != "size")
+  end
+
+  # The gem itself answers the first and last letter of a text. Ruby's texts can't.
+  def command_result(object, name)
+    return object.public_send(name) unless object.is_a?(String) && name != "size"
+
+    name == "first" ? object[0].to_s : object[-1].to_s
   end
 
   def report(message, context, line)

@@ -4,9 +4,9 @@
 #    block is left early: with `break`, `return` or an error. A loop in a theme can do that
 #    40,000 times, and then the memory is full. So the methods that the gem leaves early
 #    are here in Ruby, where nothing is lost.
-#    There's a second reason for `Array#each`: Ruby crashes when about 65 calls of C
-#    methods are inside each other, and Liquid calls it for each `if`, `for` and `render`,
-#    up to its own limit of 100.
+#    There's a second reason for `Array#each` and `map`: Ruby crashes when about 65 calls
+#    of C methods are inside each other. Liquid calls `each` for each `if`, `for` and
+#    `render`, up to its own limit of 100, and `map` to look through a file's tags.
 # 2. Each error that is rescued takes a part of the stack, and after about 40,000 Ruby
 #    crashes. The part comes back when the C method around the `rescue` ends, so
 #    `in_own_frame` puts one there.
@@ -31,6 +31,14 @@ class Array
       index += 1
     end
     self
+  end
+
+  def map
+    return to_enum(:map) { size } unless block_given?
+
+    results = []
+    each { |item| results << yield(item) }
+    results
   end
 
   def each_index
