@@ -4,6 +4,9 @@
 pub enum Reason {
     /// Nothing gives the name a value, as far as gate can see.
     Undeclared,
+    /// The same in a snippet or block, but a file that renders it can pass a value: one that
+    /// isn't written yet, or that gate can't follow.
+    MaybePassed,
     /// Shopify gives the name to other files, or inside a tag, such as `forloop`. A snippet
     /// may still see it.
     NotInThisFile,
@@ -46,6 +49,7 @@ impl Reason {
     pub fn text(self) -> &'static str {
         match self {
             Reason::Undeclared => "nothing gives the name a value",
+            Reason::MaybePassed => "nothing here gives the name a value, but another file may",
             Reason::NotInThisFile => "Shopify gives the name only to some files and tags",
             Reason::FromOtherFile => "the value comes from the file that renders this one",
             Reason::ParameterType => "the `{% doc %}` doesn't say what the parameter holds",

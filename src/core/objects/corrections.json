@@ -53,6 +53,12 @@
       "proof": "https://shopify.dev/docs/api/liquid/tags/form#form-customer_address"
     },
     {
+      "object": "forloop",
+      "property": "name",
+      "type": "string",
+      "proof": "https://github.com/Shopify/liquid/blob/940c3a4207f8c99ec5e1aaa9bcfdb60ef836de6f/lib/liquid/forloop_drop.rb#L33"
+    },
+    {
       "object": "form",
       "property": "send_on",
       "type": "string",

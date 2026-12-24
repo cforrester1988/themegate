@@ -370,12 +370,12 @@ fn a_block_can_assign_to_the_name_of_a_setting() {
 /// "does not expose schema setting IDs as variables in %s"
 #[test]
 fn only_blocks_have_their_settings_as_variables() {
-    for path in [
-        "sections/article-card.liquid",
-        "snippets/article-card.liquid",
+    for (path, reason) in [
+        ("sections/article-card.liquid", Reason::Undeclared),
+        ("snippets/article-card.liquid", Reason::MaybePassed),
     ] {
         let background_color = &types(path, ARTICLE_CARD)[0];
-        assert_eq!(*background_color, unknown(Reason::Undeclared), "{path}");
+        assert_eq!(*background_color, unknown(reason), "{path}");
     }
 }
 
@@ -414,9 +414,12 @@ fn content_stays_a_text_whatever_is_declared() {
 /// Shopify doesn't use, such as `shop/myblocks/card.liquid`
 #[test]
 fn only_blocks_have_content() {
-    for path in ["sections/card.liquid", "snippets/card.liquid"] {
+    for (path, reason) in [
+        ("sections/card.liquid", Reason::Undeclared),
+        ("snippets/card.liquid", Reason::MaybePassed),
+    ] {
         let found = types(path, "{{ content.probe }}");
-        assert_eq!(found, [unknown(Reason::Undeclared)], "{path}");
+        assert_eq!(found, [unknown(reason)], "{path}");
     }
 }
 

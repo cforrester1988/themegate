@@ -56,6 +56,9 @@ pub fn first_type(name: &str, context: &Context) -> Type {
     };
     let without_value = if is_known_elsewhere(name) {
         Reason::NotInThisFile
+    } else if matches!(context.file.kind, FileKind::Snippet | FileKind::Block) {
+        // So `link | default: false` isn't surely a boolean.
+        Reason::MaybePassed
     } else {
         Reason::Undeclared
     };

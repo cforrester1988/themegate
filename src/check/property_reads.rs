@@ -346,6 +346,9 @@ mod tests {
         let code = "{% doc %}\n  @param {string} tint\n  @param {string[]} tints\n{% enddoc %}\
                     {{ tint.rgb }}{% for c in tints %}{{ c.rgb }}{% endfor %}\
                     {{ product.empty? }}{{ section.empty? }}{{ section.index? }}{{ product.gift_card }}\
+                    {% assign link = link | default: false %}{{ link.object }}\
+                    {% unless menu %}{% assign menu = 1 %}{% endunless %}{{ menu.links }}\
+                    {% for i in (1..2) %}{{ forloop.name }}{% endfor %}\
                     {% for tag in current_tags %}{{ tag.total_count }}{% endfor %}\
                     {% form 'localization' %}{{ form.current_locale }}{% endform %}";
         assert_eq!(mistakes_in("snippets/a.liquid", code), [[], []]);
@@ -390,7 +393,7 @@ mod tests {
             }
             (checked, unchecked)
         };
-        let from_card = (Reason::Undeclared.text(), 3);
+        let from_card = (Reason::MaybePassed.text(), 3);
         let below_metafields = (Reason::StoreDefinition.text(), 1);
         // `.settings` itself is read three times, and then there's `size`.
         assert_eq!(count(WellKnown), (4, [from_card, below_metafields].into()));
