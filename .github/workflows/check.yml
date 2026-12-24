@@ -16,7 +16,7 @@ jobs:
         # ten times over in a private repository. (`a && b || c` means "if a then b, else c".)
         os: ${{ github.ref_name == 'main' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
