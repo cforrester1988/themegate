@@ -41,7 +41,7 @@ A read of a setting that no schema defines. Liquid gives no error for it, so the
 
 ## UnknownProperty and UnknownObjectProperty
 
-A property that the thing it's read from doesn't have. Each read belongs to one of the two checks:
+A property that the thing it's read from doesn't have. Both are off by default and are turned on in `.theme-check.yml` (D37). Each read belongs to one of the two checks:
 
 | Check | Read from |
 | --- | --- |
@@ -52,8 +52,9 @@ A property that the thing it's read from doesn't have. Each read belongs to one 
 - **CK11b** Whatever the type model calls unknown is counted with its reason. An item of a list, such as `images[0]`, and a read from `nil` aren't counted.
 - **CK11c One mistake, one report.** Reads of settings belong to `UndefinedSetting`, also when it isn't clear whose settings they are, and unknown names and filters to Shopify's rules. After a missing property, the ones behind it are unchecked.
 - **CK11d** The checks have no exceptions for single properties. What may exist though Shopify's documentation doesn't have it is unknown, through the corrections file (CK14). On an object so is `x` where Shopify's list has `x?`, `x?` where it has `x`, and `empty?`, which it has only for the cart. A text, a number, a boolean or a list has no `empty?`.
-- **CK11e** A hint is one typing mistake away at most. For `section.width` it says to read `.settings.width` when the section's schema has that setting, and the same for blocks. It leaves out the variable, because a block can have any name in a loop. Names that differ only in digits, such as `text_1` and `text_3`, give no hint.
+- **CK11e** A hint is one typing mistake away at most. For `section.width` it says to read `.settings.width` when the section's schema has that setting, and the same for blocks. In a section, every type of block has to have it, because it isn't known which one `block` is. It leaves out the variable, because a block can have any name in a loop. Names that differ only in digits, such as `text_1` and `text_3`, give no hint.
 - **CK11f** A `{% doc %}` parameter declared as `{string}` is unknown: Shopify's own themes pass colors in them.
+- **CK11g** In a snippet or block, a name that nothing in the file gives a value is unknown, also after `x | default: y`: a file that renders it may pass one.
 
 ## The type model
 

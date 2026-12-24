@@ -16,7 +16,7 @@ Someone changing a theme, or their coding agent, runs `gate render` and learns w
 - R4 A section that no template uses is rendered once, from its schema's first preset or its defaults. That's about half of a theme's section files.
 - R5 Page parts as the table in rendering.md, with stand-ins as RN9.
 - R6 Each kind of template gets the matching object from the sample store: a product template a product, `list-collections` all collections, and so on. A second template of the same kind gets the same object.
-- R7 Findings: `LiquidError`, `MissingTranslation` and, when it's on by default ([object-properties](object-properties.md), D37), `UnknownProperty`. `UnknownObjectProperty` counts only when the theme's config turns it on. The same place found on several pages is one finding that lists the pages.
+- R7 Findings: `LiquidError` and `MissingTranslation`. `UnknownProperty` and `UnknownObjectProperty` are off by default (D37) and count only when the theme's config turns them on. The same place found on several pages is one finding that lists the pages.
 - R8 An honest end (RN1, RN4): the summary gives the number of sections, the share of output tags with a known value, the causes of the rest and the stand-ins. An unknown value never fails a run.
 - R9 `--output <folder>` writes one HTML file per section and layout. It only writes to a folder that's new, empty or its own.
 - R10 A section that runs too long is stopped and named, and the run isn't finished.

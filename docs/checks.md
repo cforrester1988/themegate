@@ -12,9 +12,9 @@ Reports a read of a setting that no schema defines, such as `{{ settings.button_
 
 ## UnknownProperty and UnknownObjectProperty
 
-Both report a property that doesn't exist. Liquid gives no error for it and prints nothing. Both are warnings and **off by default**.
+Both report a property that doesn't exist. Liquid gives no error for it and prints nothing. Both are warnings and **off by default**; the block below turns them on.
 
-- `UnknownProperty` looks at sections, blocks, `forloop`, texts, numbers, booleans and lists: `{{ section.width }}` where `section.settings.width` was meant, or `{{ product.title.width }}` on a text.
+- `UnknownProperty` looks at sections, blocks, `forloop`, texts, numbers, booleans and lists: `{{ section.width }}` where `section.settings.width` was meant, or `{{ product.title.width }}` on a text. On 100 public themes it gave 14 reports: 10 right, none wrong and 4 that couldn't be settled, whose cause is fixed. That's too few to know how often it's wrong, so it stays off for now.
 - `UnknownObjectProperty` looks at every other object, such as `{{ product.titel }}`. Shopify's list of these objects has gaps, so expect wrong reports. It's of most use for a look through a theme you're working on.
 
 ```yaml
@@ -25,8 +25,8 @@ UnknownObjectProperty:
 ```
 
 - They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
-- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for `product[name]`, and for metafields and metaobjects.
-- The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high.
+- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, for `product[name]`, and for metafields and metaobjects.
+- The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 37% on those 100 themes, so no report doesn't mean no mistake.
 - Settings are left to `UndefinedSetting`, and names that don't exist to Shopify's `UndefinedObject`.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
 
