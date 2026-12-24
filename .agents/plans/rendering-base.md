@@ -7,11 +7,11 @@ Specs: rendering.md (RN2 to RN8, RN10), checks.md (CK14), architecture.md (AR8)
 Integrate: automatically, once the checks and review pass
 
 ## Goal
-The engine knows plain Liquid. A theme also needs Shopify's filters, objects and data, and both `gate render` and `gate test` need the same ones, so they're built once, in the core. It fails if a filter gives something Shopify wouldn't and nobody is told.
+The engine knows plain Liquid. A theme also needs Shopify's filters, objects and data, and both `gate render` and tests need the same ones, so they're built once, in the core. It fails if a filter gives something Shopify wouldn't and nobody is told.
 
 ## Requirements
 - R1 Typed data as RN6, in one JSON format: an object is named by kind and handle, uses Shopify's own property names, and can refer to another object. `{"$type": "product", ...}` gives the type where the place doesn't.
-- R2 Unknown values as RN2, RN3 and RN5. Each one is handed to the caller with its cause, file and line, so that `gate render` can count it and `gate test` can fail on it.
+- R2 Unknown values as RN2, RN3 and RN5. Each one is handed to the caller with its cause, file and line, so that `gate render` can count it and a test can fail on it.
 - R3 The sample store in its usual state (RN7): shop, languages, two menus, products with variants, collections, a cart with two lines, a blog with an article, a page, search results, a customer who isn't logged in, a gift card. It covers the properties that the reference themes read, about 217 names.
 - R4 The first filters and tags: `t`, `money`, `asset_url`, `image_url`, `image_tag`, `inline_asset_content`, `placeholder_svg_tag`, `stylesheet_tag`, `handleize`, `handle`, `json`, `{% style %}`, and `{% render %}` at any depth.
 - R5 The next filters, in this order: `color_brightness`, `color_contrast`, `color_to_hex`, `color_modify`, `color_lighten`, `color_darken`, `font_face`, `font_modify`, `font_url`, `money_with_currency`, `money_without_currency`, `metafield_tag`, `standard_event_data`, `item_count_for_variant`, `time_tag`, `external_video_url`, `external_video_tag`, `video_tag`, `shopify_asset_url`. The colours come first because nearly every section needs one.
@@ -109,7 +109,7 @@ Calls made by the implementer:
 - An option value in the data is an object, as the corrected list says, also in `selected_value`.
 - A part of a tag that can't be known shows the marker in its place, as in `srcset="[unknown: ...]"`, and the rest of the tag still prints.
 
-Known limits, for [page-rendering](page-rendering.md) and [snippet-tests](snippet-tests.md):
+Known limits, for [page-rendering](page-rendering.md) and [theme-tests](theme-tests.md):
 - Conditions and loops decided by an unknown value are listed once per line, so two on one line count as one. A tag that fails because of one is listed too, as what it would have run is missing.
 - A collection or page that the data doesn't have counts as there, so `{% if collections.x == empty %}` takes the branch for one that exists. The condition is listed.
 - `{% paginate %}` isn't built, so a list inside it has all its items.
