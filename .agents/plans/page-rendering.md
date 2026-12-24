@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: steps 1 and 2 in review on `feature/page-rendering`; steps 3 and 4 follow on `feature/whole-pages`
+Status: steps 1 and 2 in `main` since 2026-12-24; steps 3 and 4 follow on `feature/whole-pages`
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
