@@ -62,6 +62,34 @@ fn importing_twice_gives_the_expected_file_both_times() {
     }
 }
 
+#[test]
+fn a_byte_order_mark_before_the_text_is_skipped() {
+    let folder = scratch_folder("byte-order-mark");
+    let output = folder.join("definitions.json");
+    for (names, expected) in [
+        (vec!["page-1.json", "page-2.json"], "expected.json"),
+        (
+            vec!["shopify-metafields.json"],
+            "expected-from-shopify.json",
+        ),
+    ] {
+        let mut files = Vec::new();
+        for name in names {
+            let text = fs::read_to_string(example(name)).unwrap();
+            fs::write(folder.join(name), format!("\u{feff}{text}")).unwrap();
+            files.push(folder.join(name));
+        }
+        let result = import(&files, &output);
+
+        let error = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(result.status.code(), Some(0), "{error}");
+        assert_eq!(
+            fs::read_to_string(&output).unwrap(),
+            fs::read_to_string(example(expected)).unwrap()
+        );
+    }
+}
+
 /// Without these, a missing page or a missing rule would go unnoticed.
 #[test]
 fn the_query_asks_for_pages_and_rules() {
