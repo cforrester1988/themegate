@@ -4,8 +4,7 @@ One line per settled decision. "User" means the user said it themself; "planning
 
 ## Open
 
-- **When rendering starts:** right after the baseline, beside type tracking (recommended), or after the check for object properties as D32 says. In [page-rendering](page-rendering.md), open decision 1.
-- **Pages or snippet tests first:** pages (recommended). There, open decision 2.
+None.
 
 ## Settled
 
@@ -49,5 +48,6 @@ One line per settled decision. "User" means the user said it themself; "planning
 | D36 How the engine runs | `liquid` 5.14.1 (MIT) on Ruby 3.3.3 (BSD-2-Clause), built by ruby.wasm 2.10.1 (MIT), inside `gate` through `wasmtime` 52.0.1 (Apache-2.0 with LLVM exception), compiled in advance and installed beside the program. It passes 2,548 of the 2,571 tests chosen from Shopify's `liquid-spec` (MIT), 99.1%. Equal items keep their order when sorted and numbers have 64 bits, as on Shopify's servers, although this Ruby does neither by itself. | It's ready in 0.25 s with 59 MB, against 0.5 s and 199 MB through Node, and nothing else has to be installed. The price is a 20 MB download per system and one `unsafe` call, the only exception to CR4, because the safe way compiles for 2 to 6 seconds at every start. | Implementer, from the trial in [liquid-engine](liquid-engine.done.md) |
 | D37 Two checks for properties | `UnknownProperty` covers sections, blocks, `forloop`, texts, numbers, booleans and lists, `UnknownObjectProperty` all other objects. Both are off by default and can be turned on in `.theme-check.yml`. The user decides after the trial whether the first goes on. | 58 unseen themes served to choose the form: the first group had 36 right reports and none wrong, the others 20 right and 145 wrong, all from gaps in Shopify's object list. Another 72 couldn't be settled, 4 of them in the first group. 100 other themes then tested `UnknownProperty`: 10 right, 0 wrong, 4 doubtful. That's too few to show at most 1 wrong in 20, the limit set beforehand. Reports on real work can settle it. | Orchestrator, unattended |
 | D38 TOML | The `toml` crate, version 1 with only `std`, `serde` and `parse`, reads an app's files. MIT or Apache-2.0, by the toml-rs organisation. It brings `toml_parser`, `toml_datetime`, `serde_spanned` (same) and `winnow` (MIT). `Cargo.lock` also lists `toml_writer`, which isn't built. | Nothing in use read TOML. `basic-toml` is smaller, but has one maintainer and no release since March 2025. | Orchestrator, unattended |
+| D39 Pages before snippet tests | `gate render` is built before `gate test`. | It shows what's broken without anybody writing something first, and it builds the page parts that tests need for sections and blocks. The price is that wrong logic, which only a test finds, is caught later. | User |
 
 D19's count came from a rough text search, not from this project's parser.

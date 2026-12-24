@@ -1,6 +1,6 @@
 # Tests for snippets, blocks and sections (roadmap 16)
 
-Status: draft
+Status: ready, starts when page-rendering (23) is done
 Repository: themegate · Branch: `feature/snippet-tests` from `main`
 Verified against: the research, one rendered 300-line snippet and the plans it builds on, 2026-12-23
 Specs: rendering.md, findings.md; a new `specs/tests.md` when it's merged
@@ -41,9 +41,10 @@ D31, D33, D35 from the decisions log.
 - P1 Approved output is a separate `.html` file, so editors colour it and Git shows a normal difference.
 - P2 White space counts in the comparison. Shopify prints it, and one published complaint was exactly about tools that hide it.
 - P3 Approved output is for single cases only. For whole pages it would change with every edit and be approved unread.
+- P4 This comes after [page-rendering](page-rendering.md) (D39), so blocks and sections are covered from the start.
 
 ## Open decisions
-1. Whether this comes after [page-rendering](page-rendering.md), as recommended there in its second open decision. If it comes first, R4, A5 and the folders for blocks and sections are left out, and everything else stays.
+None.
 
 ## Boundaries
 Starts once [rendering-base](rendering-base.md) is merged. Horizon's cases stay in the ignored folder because of its licence; committed cases use the small themes of this project.
