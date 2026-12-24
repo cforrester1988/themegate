@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::core::model::definitions::Definitions;
 use crate::core::model::meanings::find_meanings;
 use crate::core::model::settings::Settings;
 use crate::core::model::theme::files_of;
@@ -35,6 +36,7 @@ pub fn reads_of_files(
             meanings,
             settings: &settings,
             objects,
+            definitions: &Definitions::default(),
         }));
     }
     reads

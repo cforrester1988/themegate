@@ -4,8 +4,6 @@ Checks on metafields and metaobjects compare a theme's code with the definitions
 
 Importing has been tried on the definitions of one real store, saved as two pages with Shopify's CLI 5.2.9. It isn't known yet which scopes a login needs at the least.
 
-No check uses the definitions yet.
-
 ## From a store
 
 1. Save the query to a file:
@@ -44,6 +42,23 @@ This writes `.themegate-definitions.json`, which is meant to be committed. `--ou
 ## From Shopify's metafields file
 
 `gate definitions import .shopify/metafields.json --output shopify-definitions.json` imports what `shopify theme metafields pull` wrote. Without `--output` it would replace what you imported from a store. That file has no metaobjects, choices or reference targets. An empty kind in it counts as not read, because Shopify's CLI also writes an empty list when it couldn't fetch one.
+
+## Which files the checks read
+
+Name them in the theme's `.theme-check.yml`. The paths start from the folder that this file is in:
+
+```yaml
+Definitions:
+  files:
+    - .themegate-definitions.json
+    - example-app-definitions.json
+```
+
+Several files are read as one. When two of them give a metafield different types, that one isn't checked, and the run ends with code 2 and names both files.
+
+Without this block, gate reads `.shopify/metafields.json` if it's there. Shopify's CLI tells Git to ignore that folder, so CI and other people don't have the file. For the same result everywhere, import it as above, commit the new file and name it here. You can also list `.shopify/metafields.json` itself beside other files.
+
+The files are only read when a check needs them: `UndefinedMetafield`, `UnknownProperty` or `UnknownObjectProperty`. When one is missing or broken, the run then ends with code 2. [checks.md](checks.md) says what these checks do.
 
 ## Definitions that apps own
 
