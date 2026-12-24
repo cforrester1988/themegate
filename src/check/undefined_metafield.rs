@@ -25,6 +25,10 @@ pub const CHECK: OwnCheck = OwnCheck {
     run: |theme, settings| run(theme, &settings.ignored_namespaces),
 };
 
+pub const UNREAD_JSON: &str = "the JSON can't be read";
+/// What to do when the code is right and the file is old.
+pub const IMPORT_AGAIN: &str = "If the store has it, save and import the definitions again.";
+
 /// A metafield as the code names it. `kind` is the kind of object it's read from.
 struct Metafield {
     kind: String,
@@ -45,11 +49,13 @@ fn run(theme: &ThemeModel, ignored_namespaces: &[String]) -> Vec<Looked> {
             });
         }
     }
-    for place in &types.unread_json {
-        looked.push(Looked {
-            place: place.clone(),
-            verdict: Verdict::Unchecked("the JSON can't be read"),
-        });
+    for json in &types.unread_json {
+        if json.may_read_metafields {
+            looked.push(Looked {
+                place: json.place.clone(),
+                verdict: Verdict::Unchecked(UNREAD_JSON),
+            });
+        }
     }
     looked
 }
@@ -152,7 +158,7 @@ fn hint(metafields: &[Metafield], definitions: &Definitions) -> String {
     let refresh = if is_shopifys_file {
         "If the store has it, run `shopify theme metafields pull` again."
     } else {
-        "If the store has it, save and import the definitions again."
+        IMPORT_AGAIN
     };
     let likely = metafields
         .iter()
@@ -344,10 +350,7 @@ mod tests {
         let other_type = STORE.replace("number_integer", "number_decimal");
         let files = [("a.json", STORE), ("b.json", other_type.as_str())];
         let disagreeing = verdicts("blocks/a.liquid", code, definitions_of(&files));
-        assert_eq!(
-            disagreeing,
-            ["definitions files give the metafield two types"]
-        );
+        assert_eq!(disagreeing, ["definitions files give it two types"]);
     }
 
     #[test]
@@ -402,5 +405,8 @@ mod tests {
         let broken = template.replace("\"order\"", "order\"");
         let found = verdicts("templates/product.json", &broken, store());
         assert_eq!(found, ["the JSON can't be read"]);
+        // The check on metaobjects counts this one.
+        let other = r#"{ "sections": "{{ closest.metaobject.author.x }}" "#;
+        assert!(verdicts("templates/product.json", other, store()).is_empty());
     }
 }

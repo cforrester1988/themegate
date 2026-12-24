@@ -47,7 +47,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `no-theme` | The folder isn't there, or holds no theme, no app and no theme app extension |
 | `bad-config` | `.theme-check.yml` can't be used |
 | `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
-| `bad-definitions` | A file with definitions of metafields is missing or can't be used, or two of them give one metafield different types. Its `path` starts from the folder with `.theme-check.yml`, also when `root` in there names another one. |
+| `bad-definitions` | A file with definitions of metafields and metaobjects is missing or can't be used, or two of them give one metafield or one field of a metaobject different types. Its `path` starts from the folder with `.theme-check.yml`, also when `root` in there names another one. |
 | `no-object-list` | Shopify's list of filters, objects and tags is missing or damaged. What Shopify's rules found is left out, since most of it would be wrong. When only gate can't use the list, because it has a new form, those findings are kept and the message names the checks of gate's own that didn't run. |
 | `unreadable-file` | A file or folder can't be read. That can also be one of an app's TOML files, or a folder that `extension_directories` names and that isn't there: an extension can be missing from the report then. When it's a Liquid file, gate's own checks don't run at all, because any file can change what the others mean. |
 | `unreadable-schema` | The settings in a schema can't be read. When that's because of a syntax error that a finding reports, there's only the finding. |

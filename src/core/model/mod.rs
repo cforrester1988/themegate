@@ -5,6 +5,7 @@ pub mod definition_file;
 pub mod definitions;
 mod json_reads;
 mod meanings;
+mod metaobject_pages;
 pub mod setting_reads;
 pub mod settings;
 pub mod shopify_metafields;

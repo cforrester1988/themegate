@@ -8,6 +8,7 @@ mod property_reads;
 mod runner;
 mod similar_name;
 mod undefined_metafield;
+mod undefined_metaobject;
 mod undefined_setting;
 mod unknown_object_property;
 mod unknown_property;

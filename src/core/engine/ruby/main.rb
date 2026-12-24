@@ -1,36 +1,77 @@
 # Answers gate: each line of standard input asks for one render, and each line of
-# standard output is the answer. The first line in has the files, the first out says
-# that the engine is ready.
+# standard output is the answer. The first line in has the theme's files and the store's
+# data, the first out says that the engine is ready.
 
 require "json"
 require "shopify_liquid"
 require "attached_files"
+require "style_tag"
 require "unknown_tags"
 require "parse_context"
+require "unknown"
+require "links_in_menus"
+require "theme_data"
+require "unknown_in_tags"
+require "filter_calls"
 require "render_context"
 require "names"
+require "filters/helpers"
+require "filters/assets"
+require "filters/dates"
+require "filters/handles"
+require "filters/images"
+require "filters/json"
+require "filters/money"
+require "filters/placeholders"
+require "filters/plural_forms"
+require "filters/product_for_json"
+require "filters/translations"
 require "templates"
 
-def render(templates, question)
-  templates.start_render
-  mistakes = Set.new
-  text = text_of(templates, question["name"], context_for(templates, question, mistakes))
-  templates.unknown_tags.each { |error| mistakes << describe(error) }
-  { text: text, errors: mistakes.to_a }
+# What all renders of a run work with.
+class Theme
+  attr_reader :templates, :data, :for_context
+
+  # `shared` is the first line from gate.
+  def initialize(shared)
+    @templates = Templates.new(shared["files"])
+    @data = ThemeData.new(shared["data"])
+    @for_context = {
+      shopify_filters: shared["shopify_filters"],
+      shopify_tags: shared["shopify_tags"],
+      assets: shared["assets"],
+      translations: shared["translations"]["by_language"],
+      shopifys_translations: shared["translations"]["shopifys"],
+    }
+  end
 end
 
-def context_for(templates, question, mistakes)
+def render(theme, question)
+  theme.templates.start_render
+  context = context_for(theme, question)
+  text = text_of(theme.templates, question["name"], context)
+  mistakes = context.registers[:mistakes]
+  theme.templates.misspelled_tags(context.registers[:shopify_tags]).each { |error| mistakes << describe(error) }
+  { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a,
+    undecided_places: context.registers[:undecided_places].to_a }
+end
+
+def context_for(theme, question)
   registers = {
-    mistakes: mistakes,
-    names: (Names.new(templates) if question["strict_names"]),
+    mistakes: Set.new,
+    unknown_values: Set.new,
+    undecided_places: Set.new,
+    names: (Names.new(theme.templates) if question["strict_names"]),
+    global_names: theme.data.global_names,
     # The gem looks for snippets under these names.
-    file_system: templates,
-    template_factory: templates,
+    file_system: theme.templates,
+    template_factory: theme.templates,
+    **theme.for_context,
   }
   context = RenderContext.build(
     environment: Templates::ENVIRONMENT,
-    static_environments: question["globals"],
-    outer_scope: question["variables"],
+    static_environments: theme.data.globals(question["globals"]),
+    outer_scope: theme.data.read(question["variables"]),
     registers: registers,
   )
   context.strict_filters = true
@@ -47,8 +88,8 @@ rescue Liquid::Error => error
   context.handle_error(error)
 end
 
-def answer(templates, line)
-  JSON.generate(render(templates, JSON.parse(line)))
+def answer(theme, line)
+  JSON.generate(render(theme, JSON.parse(line)))
 rescue OutputTooLong => error
   JSON.generate({ failed: error.message })
 rescue SystemStackError
@@ -58,11 +99,11 @@ rescue StandardError, NoMemoryError => error
   JSON.generate({ failed: "#{error.class}: #{error.message}" })
 end
 
-templates = Templates.new(JSON.parse($stdin.gets))
+theme = Theme.new(JSON.parse($stdin.gets))
 puts JSON.generate({ ready: true })
 $stdout.flush
 while (line = $stdin.gets)
-  puts in_own_frame { answer(templates, line) }
+  puts in_own_frame { answer(theme, line) }
   # gate counts the steps of each render from here.
   $stdout.flush
 end

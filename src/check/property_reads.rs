@@ -46,12 +46,19 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
 /// Whether a property is read, and not something else that looks like one.
 fn is_counted(placed: &PlacedRead) -> bool {
     let read = &placed.read;
-    // `UndefinedSetting` counts what is read from settings, and `UndefinedMetafield` which
-    // metafield is read.
+    // `UndefinedSetting` counts what is read from settings, `UndefinedMetafield` which
+    // metafield is read, and `UndefinedMetaobject` which metaobject and which field of it.
     let has_own_check = possible_types(&read.owner).iter().any(|one| {
         matches!(
             one,
-            Type::Settings(_) | Type::Metafields(_) | Type::MetafieldNamespace { .. }
+            Type::Settings(_)
+                | Type::Metafields(_)
+                | Type::MetafieldNamespace { .. }
+                | Type::Metaobjects
+                | Type::ClosestMetaobjects
+                | Type::EntriesOf(_)
+                | Type::Metaobject(_)
+                | Type::UnclearMetaobject(_)
         )
     });
     // There's nothing to read from `nil`.
@@ -385,9 +392,10 @@ mod tests {
             "metafields": { "product": { "custom": {
                 "text": { "type": "single_line_text_field" },
                 "other": { "type": "product_reference" },
-                "author": { "type": "metaobject_reference" }
+                "author": { "type": "metaobject_reference", "metaobjects": ["author"] },
+                "authors": { "type": "list.metaobject_reference", "metaobjects": ["author"] }
             } } },
-            "metaobjects": {}
+            "metaobjects": { "author": { "name": { "type": "single_line_text_field" } } }
         }"#;
         for (code, expected) in [
             (
@@ -408,9 +416,37 @@ mod tests {
                     mistake("vlaue", "the object `metafield`", "Did you mean `value`?"),
                 ],
             ),
-            ("author.value.nme", [vec![], vec![]]),
+            (
+                "author.value.name.value.width",
+                [mistake("width", "a text", TEXT_HINT), vec![]],
+            ),
+            (
+                "author.value.system.handel",
+                [
+                    vec![],
+                    mistake(
+                        "handel",
+                        "the object `metaobject_system`",
+                        "Did you mean `handle`?",
+                    ),
+                ],
+            ),
+            // `UndefinedMetaobject` reports this one.
+            ("author.value.nme.value", [vec![], vec![]]),
+            // A list of references isn't a plain list.
+            (
+                "authors.value.count.width",
+                [mistake("width", "a number", ""), vec![]],
+            ),
+            ("authors.value.size.width", [vec![], vec![]]),
+            ("authors.value.name", [vec![], vec![]]),
             // `UndefinedMetafield` reports this one.
             ("txt.value.width", [vec![], vec![]]),
+            // The number of entries.
+            (
+                "text }}{{ metaobjects.author.values_count.width",
+                [mistake("width", "a number", ""), vec![]],
+            ),
         ] {
             let code = format!("{{{{ product.metafields.custom.{code} }}}}");
             let theme = theme_with_definitions(
@@ -457,6 +493,10 @@ mod tests {
                         {% if a %}{% assign s = block.settings %}{% endif %}{{ s.missing }}";
         // `nil` has no properties, and an item of a list isn't one.
         let not_counted = "{% assign x = nil %}{{ x.titel }}{{ card[0] }}";
+        // `UndefinedMetaobject` counts the types and fields here, and nobody the handle. That
+        // `closest` has a `metaobject` is counted.
+        let metaobjects = "{{ metaobjects.author.jane.name }}{{ metaobject.name }}\
+                           {{ closest.metaobject.author.name }}";
         // `card` could be anything.
         let well_known = "{{ product.title.size }}{{ card.title.size }}{{ card[key] }}";
         // `UndefinedMetafield` counts which metafield it is.
@@ -464,7 +504,7 @@ mod tests {
                              {{ product.metafields.custom[key] }}";
         let theme = typed_theme_of(&[(
             "blocks/a.liquid",
-            &format!("{settings}{not_counted}{well_known}{other_objects}"),
+            &format!("{settings}{not_counted}{metaobjects}{well_known}{other_objects}"),
         )]);
 
         let count = |owners| {
@@ -481,8 +521,8 @@ mod tests {
         let from_card = (Reason::MaybePassed.text(), 3);
         // `.settings` itself is read three times, and then there's `size`.
         assert_eq!(count(WellKnown), (4, [from_card].into()));
-        // `product.title`, `titel`, `images` and `metafields`.
+        // `closest.metaobject`, `product.title`, `titel`, `images` and `metafields`.
         let computed = (Reason::ComputedName.text(), 1);
-        assert_eq!(count(OtherObjects), (4, [computed].into()));
+        assert_eq!(count(OtherObjects), (5, [computed].into()));
     }
 }

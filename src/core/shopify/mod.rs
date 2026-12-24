@@ -9,6 +9,14 @@ pub mod docset;
 mod effects;
 pub mod expressions;
 mod ignored_files;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the store's data needs it, and gate render will be the first to use that"
+    )
+)]
+pub mod json_text;
 pub mod liquid_file;
 mod object_list;
 pub mod path_pattern;
@@ -18,6 +26,7 @@ pub mod source_text;
 pub mod steps;
 pub mod type_names;
 mod unread_files;
+pub mod used_sections;
 
 use std::collections::HashMap;
 use std::collections::HashSet;

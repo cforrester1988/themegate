@@ -6,13 +6,13 @@ What `gate render` and `gate test` share: what gets rendered, with which data, a
 
 - **RN1 A first pass.** A local render can show that something is broken, never that it's right. The summary says so in one line, and Shopify's own preview keeps the last word.
 - **RN2 No silent imitation.** A filter, tag or object that isn't built as Shopify documents it gives an unknown value. Nothing is approximated, and nothing is passed through unchanged.
-- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present, so that the code behind it still runs. An error in a tag that read one isn't reported, but counted.
-- **RN4 The share is printed.** Every run says how many of the output tags it ran had a known value, and lists what caused the rest, most frequent first.
+- **RN3 Unknown values.** An unknown value prints a marker that names its cause. Anything read from it or made with it is unknown too. In a condition it counts as present and a loop over it runs once, so that the code behind it still runs. An error in a tag that read one isn't reported, but counted. A name assigned behind such a condition or in such a loop stays known, so the render lists each condition and loop that an unknown value decided.
+- **RN4 The share is printed.** Every run says how many of the output tags it ran had a known value, and lists what caused the rest, most frequent first. It also says how many conditions and loops an unknown value decided, because the page isn't complete with those either, even when every value is known.
 - **RN5 One failure stays small.** An error in one tag is reported, and the rest of the section still renders, as it does on Shopify.
 
 ## Data
 
-- **RN6 Typed by Shopify's list.** Every object in the data has a type from Shopify's object list plus our corrections (CK14). A property the type doesn't have is an error in the data. A property it has, but the data leaves out, is unknown.
+- **RN6 Typed by Shopify's list.** Every object in the data has a type from Shopify's object list plus our corrections (CK14). A property the type doesn't have is an error in the data. A property it has, but the data leaves out, is unknown. A value of another type than the list has is an error too, with the data file and line, so that the theme isn't blamed for it.
 - **RN7 The sample store** ships with `gate`: a small invented shop written for this project, with no text or pictures from Shopify's themes or anyone's store.
 - **RN8 A theme's own data** goes in `tests/store/` in the theme, in the same format, and wins over the sample store. Shopify ignores that folder.
 - **RN9 Stand-ins.** A setting that points to something only the real store has, such as a collection or a picture, gets the sample store's object under the real handle. The summary counts them.

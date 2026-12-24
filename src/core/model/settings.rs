@@ -6,6 +6,7 @@ use crate::core::model::calls::renders_static_blocks;
 use crate::core::model::setting_reads::Undecided;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::liquid_file::LiquidFile;
+use crate::core::shopify::schema::NamedMetaobject;
 use crate::core::shopify::schema::Schema;
 use crate::core::shopify::schema::SchemaBlocks;
 use crate::core::shopify::schema::Setting;
@@ -87,6 +88,17 @@ impl Settings {
     /// Nothing when the theme has no such section or block.
     pub fn defined_in(&self, scope: &Scope) -> Option<&Defined> {
         self.scopes.get(scope)
+    }
+
+    /// The type of metaobject that each setting picks from, for the settings that do.
+    pub fn named_metaobjects(&self) -> Vec<NamedMetaobject> {
+        let mut types = Vec::new();
+        for defined in self.scopes.values() {
+            for setting in defined.settings() {
+                types.extend(setting.metaobject_type.clone());
+            }
+        }
+        types
     }
 
     /// Whether the section's blocks have a setting with this ID, whatever their type.

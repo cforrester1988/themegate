@@ -9,6 +9,7 @@ use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
 use crate::check::undefined_metafield;
+use crate::check::undefined_metaobject;
 use crate::check::undefined_setting;
 use crate::check::unknown_object_property;
 use crate::check::unknown_property;
@@ -32,9 +33,10 @@ use crate::core::shopify::config::CheckSettings;
 use crate::core::shopify::config::ThemeConfig;
 
 /// Every check of our own. A new one also goes in the list in `scripts/parity.py`.
-const OWN_CHECKS: [OwnCheck; 4] = [
+const OWN_CHECKS: [OwnCheck; 5] = [
     undefined_setting::CHECK,
     undefined_metafield::CHECK,
+    undefined_metaobject::CHECK,
     unknown_property::CHECK,
     unknown_object_property::CHECK,
 ];
@@ -117,7 +119,7 @@ fn read_objects(
     })
 }
 
-/// Without definitions the checks still run, and leave metafields unchecked.
+/// Without definitions the checks still run, and leave metafields and metaobjects unchecked.
 fn read_definitions(folder: &Path, files: &[String], problems: &mut Vec<Problem>) -> Definitions {
     let definitions = Definitions::load(folder, files).unwrap_or_else(|problem| {
         problems.push(problem);
