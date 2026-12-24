@@ -8,7 +8,7 @@ class Templates
 
   FILTERS = [
     AssetFilters, CartFilters, ColorFilters, DateFilters, FontFilters,
-    HandleFilters, ImageFilters, JsonFilters, MoneyFilters,
+    HandleFilters, ImageFilters, JsonFilters, MetafieldFilters, MoneyFilters,
     PlaceholderFilters, StandardEventFilters, TranslationFilters,
   ].freeze
 

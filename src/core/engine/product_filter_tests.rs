@@ -123,3 +123,152 @@ fn data_for_events() {
         "standard_event_data needs a product, a collection or the cart, not string",
     )]);
 }
+
+/// <https://shopify.dev/docs/api/liquid/filters/metafield_tag>
+/// The comment at `metafield_tag` says which of the page's examples can't match, and why.
+#[test]
+fn metafields() {
+    let span =
+        |class: &str, content: &str| format!("<span class=\"metafield-{class}\">{content}</span>");
+    let link = |class: &str, address: &str, text: &str| {
+        format!("<a href=\"{address}\" class=\"metafield-{class}\">{text}</a>")
+    };
+    let measurement = |class: &str, value: &str, unit: &str| {
+        let value = span(&format!("{class}_value"), &format!("{value} "));
+        span(
+            class,
+            &format!("{value}{}", span(&format!("{class}_unit"), unit)),
+        )
+    };
+    let list = |name: &str| {
+        let items = ["Ottawa", "Toronto"]
+            .map(|place| format!("<li class=\"metafield-single_line_text_field\">{place}</li>"));
+        format!(
+            "<{name} class=\"metafield-single_line_text_field-array\">{}</{name}>",
+            items.concat()
+        )
+    };
+    assert_prints(&[
+        (
+            "{{ metafields.boolean | metafield_tag }}",
+            span("boolean", "false"),
+        ),
+        (
+            "{{ metafields.color | metafield_tag }}",
+            span("color", "#ff0000"),
+        ),
+        (
+            "{{ metafields.date | metafield_tag }}",
+            "<time datetime=\"2040-01-01\" class=\"metafield-date\">January 1, 2040</time>"
+                .to_string(),
+        ),
+        (
+            "{{ metafields.text | metafield_tag }}",
+            span("single_line_text_field", "Take with a meal."),
+        ),
+        (
+            "{{ metafields.lines | metafield_tag }}",
+            span(
+                "multi_line_text_field",
+                "Made to order.<br />\n<br />\nThanks!",
+            ),
+        ),
+        (
+            "{{ metafields.integer | metafield_tag }}{{ metafields.decimal | metafield_tag }}",
+            span("number_integer", "3") + &span("number_decimal", "8.4"),
+        ),
+        (
+            "{{ metafields.rating | metafield_tag }}",
+            span("rating", "4.5"),
+        ),
+        (
+            "{{ metafields.url | metafield_tag }}",
+            link(
+                "url",
+                "https://www.canada.ca/en/food.html",
+                "www.canada.ca/en/food.html",
+            ),
+        ),
+        (
+            "{{ metafields.collection | metafield_tag }}",
+            link("collection_reference", "/collections/sale", "Sale"),
+        ),
+        (
+            "{{ metafields.product | metafield_tag }}",
+            link("product_reference", "/products/mug", "Mug"),
+        ),
+        (
+            "{{ metafields.page | metafield_tag }}",
+            link("page_reference", "/pages/sizes", "Sizes"),
+        ),
+        (
+            "{{ metafields.variant | metafield_tag }}",
+            link("variant_reference", "/products/mug?variant=8", "S / Blue"),
+        ),
+        (
+            "{{ metafields.dimension | metafield_tag }}",
+            measurement("dimension", "3", "cm"),
+        ),
+        (
+            "{{ metafields.volume | metafield_tag }}",
+            measurement("volume", "500", "mL"),
+        ),
+        (
+            "{{ metafields.weight | metafield_tag }}",
+            measurement("weight", "2.5", "g"),
+        ),
+        ("{{ metafields.list | metafield_tag }}", list("ul")),
+        (
+            "{{ metafields.list | metafield_tag: list_format: 'ordered' }}",
+            list("ol"),
+        ),
+    ]);
+    assert_unknown(&[
+        ("{{ nil | metafield_tag }}", "metafield_tag with nothing"),
+        ("{{ 'a' | metafield_tag }}", "metafield_tag with string"),
+        (
+            "{{ product | metafield_tag }}",
+            "metafield_tag with product",
+        ),
+        (
+            "{{ metafields.nothing | metafield_tag }}",
+            "metafield.value, which is nothing in the data",
+        ),
+        (
+            "{{ metafields.html | metafield_tag }}",
+            "metafield_tag with special characters",
+        ),
+        (
+            "{{ metafields.number_as_text | metafield_tag }}",
+            "metafield_tag with the type number_integer and string",
+        ),
+        (
+            "{{ metafields.whole | metafield_tag }}",
+            "metafield_tag with a whole number for number_decimal",
+        ),
+        (
+            "{{ metafields.exact_weight | metafield_tag }}",
+            "how metafield_tag rounds a weight",
+        ),
+        (
+            "{{ metafields.wrong_object | metafield_tag }}",
+            "metafield_tag with the type page_reference and product",
+        ),
+        (
+            "{{ metafields.list_with_gap | metafield_tag }}",
+            "metafield_tag with nothing for a text",
+        ),
+        (
+            "{{ metafields.list | metafield_tag: 'ordered' }}",
+            "metafield_tag with other options than list_format: \"ordered\"",
+        ),
+        (
+            "{{ metafields.text | metafield_tag: class: 'a' }}",
+            "metafield_tag with options for the type single_line_text_field",
+        ),
+        (
+            "{{ metafields.json | metafield_tag }}",
+            "metafield_tag with the type json",
+        ),
+    ]);
+}
