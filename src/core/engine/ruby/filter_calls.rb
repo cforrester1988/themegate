@@ -38,20 +38,27 @@ module FilterCalls
   private
 
   # What makes the result unknown among the values that the filter gets, or nil.
-  def unknown_input(filter, input, *options)
+  def unknown_input(filter, *values)
     return if KEEP_THE_TEXT.include?(filter)
-    return input if input.is_a?(Unknown)
     # The option takes the place of nothing, so an input that is there is known.
-    return if filter == "default"
+    return values.first.is_a?(Unknown) ? values.first : nil if filter == "default"
 
+    # A result that this filter is made for doesn't count.
+    input, *options = values.map { |value| known_here?(value, filter) ? nil : value }
+    found = Unknown.of(input)
+    return found if found
     # Here only an argument that is unknown as a whole counts, and not an item of `concat`'s.
-    return options.grep(Unknown).first if WITH_ANY_ITEMS.include?(filter)
+    return options.filter_map { |option| Unknown.of(option) }.first if WITH_ANY_ITEMS.include?(filter)
 
     found = Unknown.in(options)
     return found if found
     return unknown_object(filter, [input, *options]) unless WITH_LISTS.include?(filter)
 
     Unknown.in(input) || unknown_property(filter, input, options)
+  end
+
+  def known_here?(value, filter)
+    value.is_a?(PartlyKnown) && value.known_in_filter?(filter)
   end
 
   # For the gem's filters that make a text or a number of an object, or of a list with one.

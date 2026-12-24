@@ -46,6 +46,52 @@ fn items_of_one_variant() {
     ]);
 }
 
+/// <https://shopify.dev/docs/api/liquid/filters/line_items_for>
+#[test]
+fn line_items_of_a_product_or_variant() {
+    let count = "{{ items | sum: 'quantity' }} {{ items.size }}";
+    let cases = [
+        ("mug", "3 2"),
+        ("mug.selected_variant", "5 2"),
+        ("plain", "0 0"),
+    ];
+    let cases = cases.map(|(object, expected)| {
+        let items = format!("{{% assign items = carts.two | line_items_for: {object} %}}");
+        (items + count, expected.to_string())
+    });
+    let cases: Vec<(&str, String)> = cases
+        .iter()
+        .map(|(text, expected)| (text.as_str(), expected.clone()))
+        .collect();
+    assert_prints(&cases);
+    assert_unknown(&[
+        (
+            "{{ nil | line_items_for: mug }}",
+            "line_items_for with nothing",
+        ),
+        (
+            "{{ mug | line_items_for: mug }}",
+            "line_items_for with product",
+        ),
+        (
+            "{{ carts.two | line_items_for: 7 }}",
+            "line_items_for with integer",
+        ),
+        (
+            "{{ carts.two | line_items_for }}",
+            "line_items_for with nothing",
+        ),
+        (
+            "{{ carts.gap | line_items_for: mug }}",
+            "line_item.product_id isn't in the data",
+        ),
+        (
+            "{{ carts.nothing | line_items_for: mug }}",
+            "cart.items, which is nothing in the data",
+        ),
+    ]);
+}
+
 /// <https://shopify.dev/docs/api/liquid/filters/standard_event_data>
 /// The example with the cart can't match, because the data can't say that the cart hasn't been
 /// created yet.
@@ -108,6 +154,10 @@ fn data_for_events() {
         (
             "{{ lists.no-id | standard_event_data: 'view' }}",
             "collection.id, which is nothing in the data",
+        ),
+        (
+            "{{ lists.no-handle | standard_event_data: 'view' }}",
+            "collection.handle, which is nothing in the data",
         ),
         (
             "{{ carts.two | standard_event_data: 'view' }}",
@@ -233,6 +283,10 @@ fn metafields_with_measurements_and_lists() {
         ),
         ("{{ metafields.list | metafield_tag }}", list("ul")),
         (
+            "{{ metafields.list | metafield_tag: list_format: 'unordered' }}",
+            list("ul"),
+        ),
+        (
             "{{ metafields.list | metafield_tag: list_format: 'ordered' }}",
             list("ol"),
         ),
@@ -265,6 +319,18 @@ fn metafields_that_stay_unknown() {
             "metafield_tag with a whole number for number_decimal",
         ),
         (
+            "{{ metafields.tiny | metafield_tag }}",
+            "metafield_tag with a number of this size",
+        ),
+        (
+            "{{ metafields.long | metafield_tag }}",
+            "metafield_tag with a number of this size",
+        ),
+        (
+            "{{ metafields.no_such_day | metafield_tag }}",
+            "metafield_tag with this date",
+        ),
+        (
             "{{ metafields.exact_weight | metafield_tag }}",
             "how metafield_tag rounds a weight",
         ),
@@ -278,7 +344,7 @@ fn metafields_that_stay_unknown() {
         ),
         (
             "{{ metafields.list | metafield_tag: 'ordered' }}",
-            "metafield_tag with other options than list_format: \"ordered\"",
+            "metafield_tag with other options than a known list_format",
         ),
         (
             "{{ metafields.text | metafield_tag: class: 'a' }}",
@@ -326,7 +392,7 @@ fn external_videos() {
             "external_video_tag needs a video, or the address from external_video_url, not integer",
         ),
     ]);
-    let alone = "how external_video_url is printed without external_video_tag";
+    let alone = "the address from external_video_url without external_video_tag";
     let options = "external_video_url with these options";
     let order = "the order of the options of external_video_url";
     assert_unknown(&[
@@ -344,16 +410,16 @@ fn external_videos() {
         ),
         ("{{ videos.youtube | external_video_url }}", alone),
         (
-            "{{ videos.youtube | external_video_url | append: '&a=1' }}",
-            alone,
-        ),
-        (
             "{{ videos.youtube | external_video_url: autoplay: true | external_video_tag }}",
             options,
         ),
         (
             "{{ videos.youtube | external_video_url: 'white' | external_video_tag }}",
             options,
+        ),
+        (
+            "{{ videos.youtube | external_video_url: controls: 0 | external_video_tag }}",
+            "external_video_url with an option that Shopify sets",
         ),
         // Sorted it would be behind `controls`, and before it if the theme's come first.
         (

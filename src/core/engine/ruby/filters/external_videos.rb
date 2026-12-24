@@ -3,6 +3,8 @@
 # What `external_video_url` gives. The documentation shows it only inside of the tag, where
 # `&` is `&amp;`, so on its own it isn't known.
 class ExternalVideoAddress
+  include PartlyKnown
+
   attr_reader :video, :address
 
   def initialize(video, address)
@@ -10,14 +12,13 @@ class ExternalVideoAddress
     @address = address
   end
 
-  def to_liquid
-    self
+  def cause
+    "the address from external_video_url without external_video_tag"
   end
 
-  def to_s
-    RenderContext.running.unknown("how external_video_url is printed without external_video_tag").to_s
+  def known_in_filter?(filter)
+    filter == "external_video_tag"
   end
-  alias_method :inspect, :to_s
 end
 
 module ExternalVideoFilters
@@ -83,12 +84,15 @@ module ExternalVideoFilters
       "controls" => 1, "enablejsapi" => 1, "modestbranding" => 1,
       "origin" => "https%3A%2F%2F#{shop}", "playsinline" => 1, "rel" => 0,
     }
-    # The example has `color` first. It could be sorted, or stand there because the theme's
-    # options come before Shopify's.
-    sorted = shopifys.merge(given).sort
-    return unknown("the order of the options of external_video_url") if sorted != given.merge(shopifys, given).to_a
+    # No example sets one of these to another value.
+    return unknown("external_video_url with an option that Shopify sets") if given.keys.intersect?(shopifys.keys)
 
-    sorted.map { |name, value| "#{name}=#{value}" }.join("&")
+    # The example has `color` in front. Either Shopify sorts all of them by name, or it puts
+    # the theme's first. The order is known when both ways give the same one.
+    all = [*given, *shopifys]
+    return unknown("the order of the options of external_video_url") if all != all.sort
+
+    all.map { |name, value| "#{name}=#{value}" }.join("&")
   end
 
   # "If no alt text is set, then the `title` attribute is set to the product title."

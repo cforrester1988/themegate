@@ -85,7 +85,18 @@ module MetafieldFilters
 
   # The examples have 8.4 and 4.5. A whole number could be printed as `4` or as `4.0`.
   def decimal(type, value)
-    value.is_a?(Float) && value % 1 != 0 ? value.to_s : unknown("metafield_tag with a whole number for #{type}")
+    return wrong_value(type, value) unless value.is_a?(Float)
+    return unknown("metafield_tag with a whole number for #{type}") if value % 1 == 0
+
+    exact_number(value)
+  end
+
+  # Ruby keeps about 15 digits of a decimal, and writes very small ones as `1.0e-05`. Shopify
+  # allows 9 places: https://shopify.dev/docs/apps/build/metafields/list-of-data-types
+  def exact_number(value)
+    text = value.to_s
+    is_exact = text.match?(/\A-?\d+(\.\d{1,9})?\z/) && text.count("0-9") <= 15
+    is_exact ? text : unknown("metafield_tag with a number of this size")
   end
 
   def measurement(type, value)
@@ -98,7 +109,9 @@ module MetafieldFilters
     return unknown("how metafield_tag rounds a #{type}") if number.round(2) != number
 
     # The page has 500 for 500.0.
-    number = number.to_i if number % 1 == 0
+    number = exact_number(number % 1 == 0 ? number.to_i : number)
+    return number if number.is_a?(Unknown)
+
     parts = element("span", "#{type}_value", "#{number} ") + element("span", "#{type}_unit", unit)
     element("span", type, parts)
   end
@@ -120,7 +133,8 @@ module MetafieldFilters
   def date_element(value)
     is_date = value.is_a?(String) && value.match?(/\A\d{4}-\d\d-\d\d\z/)
     date = Liquid::Utils.to_date(value) if is_date
-    return unknown("metafield_tag with this date") if date.nil?
+    # Ruby reads February 30 as a day in March.
+    return unknown("metafield_tag with this date") if date.nil? || date.strftime("%Y-%m-%d") != value
 
     # "Value is localized to the customer", and the example is in English.
     language = language_of_page
@@ -131,13 +145,14 @@ module MetafieldFilters
   end
 
   def list_of_texts(values, options)
-    unless [{}, { "list_format" => "ordered" }].include?(options)
-      return unknown("metafield_tag with other options than list_format: \"ordered\"")
+    unless [{}, { "list_format" => "unordered" }, { "list_format" => "ordered" }].include?(options)
+      return unknown("metafield_tag with other options than a known list_format")
     end
     return wrong_value(LIST, values) unless values.is_a?(Array)
 
     items = values.map { |value| element("li", "single_line_text_field", plain_html(value)) }
     found = Unknown.in(items)
-    found || element(options.empty? ? "ul" : "ol", "single_line_text_field-array", items.join)
+    name = options["list_format"] == "ordered" ? "ol" : "ul"
+    found || element(name, "single_line_text_field-array", items.join)
   end
 end

@@ -44,7 +44,13 @@ module UnknownInConditions
     # `list contains 'a'` is known as soon as one of the known items is an `a`.
     return if operator == "contains" && left.is_a?(Array) && left.include?(right)
 
+    return if known_comparison?(left, operator, right) || known_comparison?(right, operator, left)
+
     Unknown.in([left, right]) || context.unknown_comparison(left, right)
+  end
+
+  def known_comparison?(value, operator, other)
+    value.is_a?(PartlyKnown) && value.known_comparison?(operator, other)
   end
 
   # Whether `value` is `absent`, one of ABSENT. An unknown value is taken for something
@@ -91,8 +97,11 @@ Liquid::Case.prepend(UnknownInCases)
 # conditions_and_loops_that_an_unknown_value_decides_are_listed
 module UnknownInLoops
   def render_to_output_buffer(context, output)
-    list = context.evaluate(collection_name)
-    return super unless list.is_a?(Unknown)
+    list = Unknown.of(context.evaluate(collection_name))
+    # An unknown `limit` or `offset` fails in the gem. That it was unknown has to be noted
+    # before, or the theme gets the blame.
+    [limit, from].each { |value| Unknown.of(context.evaluate(value)) }
+    return super if list.nil?
 
     context.note_undecided
     # A loop inside this one looks here for `forloop.parentloop`.
@@ -112,8 +121,10 @@ Liquid::For.prepend(UnknownInLoops)
 # The same for tags/table_row.rb.
 module UnknownInTableRows
   def render_to_output_buffer(context, output)
-    list = context.evaluate(collection_name)
-    return super unless list.is_a?(Unknown)
+    list = Unknown.of(context.evaluate(collection_name))
+    # As in the loops above, and for `cols`.
+    attributes.each_value { |value| Unknown.of(context.evaluate(value)) }
+    return super if list.nil?
 
     context.note_undecided
     output << "<tr class=\"row1\">\n<td class=\"col1\">"
@@ -133,7 +144,7 @@ module UnknownInSnippetLoops
   def render_to_output_buffer(context, output)
     # `include` also goes through a list that is given as `with list`.
     may_loop = variable_name_expr && (for_loop? || is_a?(Liquid::Include))
-    context.note_undecided if may_loop && context.evaluate(variable_name_expr).is_a?(Unknown)
+    context.note_undecided if may_loop && Unknown.of(context.evaluate(variable_name_expr))
     super
   end
 end
@@ -155,8 +166,8 @@ Liquid::ForloopDrop.prepend(UnknownInForloops)
 # Test: an_unknown_value_leaves_the_rest_and_is_counted_once
 module UnknownInCycles
   def render_to_output_buffer(context, output)
-    name = context.evaluate(@name)
-    name.is_a?(Unknown) ? output << name.to_s : super
+    name = Unknown.of(context.evaluate(@name))
+    name ? output << name.to_s : super
   end
 end
 Liquid::Cycle.prepend(UnknownInCycles)

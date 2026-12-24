@@ -16,7 +16,7 @@ const DATA: &str = include_str!("filter_tests_data.json");
 const IMAGE: &str = "//shop.example/cdn/shop/files/shirt.jpg";
 
 /// Renders each text on its own, with `shirt` as `product`.
-fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
+pub fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
     let names: Vec<String> = (0..texts.len()).map(|i| format!("sections/{i}")).collect();
     let mut shared = files(&[]);
     for (name, text) in names.iter().zip(texts) {
@@ -73,6 +73,7 @@ fn render_each(texts: &[&str], change: impl Fn(&mut Shared)) -> Vec<Rendered> {
                 ("partial_color".to_string(), object("color", "partial")),
                 ("font".to_string(), object("font", "assistant")),
                 ("two_words".to_string(), object("font", "two-words")),
+                ("oblique".to_string(), object("font", "oblique")),
                 ("arial".to_string(), object("font", "arial")),
                 ("carts".to_string(), all("cart")),
                 ("lists".to_string(), all("collection")),
@@ -236,7 +237,15 @@ fn tags_for_times() {
         ("{{ '2022-04-14' | time_tag: '%Y' }}", no_zone),
         (
             "{{ '2022-14-14 99:56:02 -0400' | time_tag: '%Y' }}",
-            no_zone,
+            "time_tag with a time that doesn't exist",
+        ),
+        (
+            "{{ '2022-04-14 16:56:02 -0400' | time_tag: '' }}",
+            "time_tag without a format",
+        ),
+        (
+            "{{ '2022-04-14T16:56:02.987Z' | time_tag: '%Y' }}",
+            "time_tag with fractions of a second",
         ),
         ("{{ 1650000000 | time_tag: '%Y' }}", no_zone),
         ("{{ nil | time_tag: '%Y' }}", no_zone),
@@ -616,6 +625,7 @@ fn texts_in_two_languages() {
         // https://shopify.dev/docs/api/liquid/filters/time_tag#time_tag-setting-format-options-in-locale-files
         "{{ '2022-04-14 16:56:02 -0400' | time_tag: format: 'month_day_year' }}",
         "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%B' }}",
+        "{{ '2022-04-14 16:56:02 -0400' | time_tag: '%Y', datetime: '%B' }}",
     ];
     let render_in = |language: &str| {
         render_each(&texts, |shared| {
@@ -678,6 +688,7 @@ fn texts_in_two_languages() {
         "2022",
         "<time datetime=\"2022-04-14T20:56:02Z\">April 14, 2022</time>",
         "<time datetime=\"2022-04-14T20:56:02Z\">April</time>",
+        "<time datetime=\"April\">2022</time>",
     ];
     assert_eq!(printed(&english), expected);
     assert!(english.iter().all(|one| one.errors.is_empty()));
@@ -700,7 +711,7 @@ fn texts_in_two_languages() {
         "Shopify's own text shopify.checkout.pay in fr"
     );
     // The page has the names of months only in English.
-    for place in [8, 10, 11] {
+    for place in [8, 10, 11, 12] {
         let cause = &french[place].unknown_values[0].cause;
         assert_eq!(cause, "the words of a date in fr");
     }

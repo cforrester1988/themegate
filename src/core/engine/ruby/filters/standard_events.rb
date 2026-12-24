@@ -44,7 +44,8 @@ module StandardEventFilters
   end
 
   def collection_event(collection)
-    id, handle = ["id", "handle"].map { |name| collection[name] }
+    id = collection["id"]
+    handle = @context.required(collection, "handle")
     # The example is the collection of all products, which Shopify makes without an ID.
     id = @context.required(collection, "id") if id.nil? && handle != "all"
     counts = ["products_count", "all_products_count"].map { |name| @context.required(collection, name) }

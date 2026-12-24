@@ -88,16 +88,17 @@ module FontFilters
   def font_address(font, format, filter)
     return unknown("#{filter} with #{describe(font)}") unless font?(font)
 
-    is_system, family, style, weight, host = [
-      *["system?", "family", "style", "weight"].map { |name| @context.required(font, name) },
-      global("request", "host"),
-    ]
-    found = Unknown.in([is_system, family, style, weight, host])
+    host = global("request", "host")
+    properties = ["system?", "family", "style", "weight"].map { |name| @context.required(font, name) }
+    found = Unknown.in([host, *properties])
     return found if found
+
+    is_system, family, style, weight = properties
     return unknown("#{filter} with a font of the system") if is_system
     # How the name of the folder and the file are made from more than one word isn't shown.
     return unknown("the file of the font #{family}") unless family.match?(/\A[A-Z][a-z]+\z/)
-    unless STYLES.include?(style) && WEIGHTS.value?(weight)
+    # No page shows the address of an oblique one.
+    unless ["normal", "italic"].include?(style) && WEIGHTS.value?(weight)
       return unknown("the file of a font with the style #{style} and the weight #{weight}")
     end
 

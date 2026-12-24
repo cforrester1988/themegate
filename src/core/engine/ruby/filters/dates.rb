@@ -25,14 +25,19 @@ module DateFilters
   # https://shopify.dev/docs/api/liquid/filters/time_tag
   def time_tag(input, *arguments)
     options = arguments.last.is_a?(Hash) ? arguments.pop : {}
-    format, *others = [*arguments, options["format"]].compact
-    is_known = format.is_a?(String) && others.empty? && (options.keys - ["format", "datetime"]).empty?
+    # The format is given either as `time_tag: "%Y"` or as `time_tag: format: "%Y"`.
+    formats = [*arguments, options["format"]].compact
+    format = formats.first
+    is_known = formats.size == 1 && format.is_a?(String) && (options.keys - ["format", "datetime"]).empty?
     return unknown("time_tag with these options") unless is_known
 
-    time = time_with_zone(input)
+    time = exact_time(input)
     return time if time.is_a?(Unknown)
 
     text = options.key?("format") ? date(input, { "format" => format }) : date_in_english(input, format)
+    # The gem gives the input back for an empty format.
+    return unknown("time_tag without a format") if text == input
+
     datetime = time.getutc.strftime("%Y-%m-%dT%H:%M:%SZ")
     datetime = own_datetime(time, options["datetime"]) if options.key?("datetime")
     found = Unknown.in([text, datetime])
@@ -44,24 +49,35 @@ module DateFilters
 
   private
 
-  # The attribute is in UTC, so it can't be known when the input doesn't name its zone.
-  def time_with_zone(input)
-    has_zone = input.is_a?(String) && input.match?(/\d:\d\d ?([+-]\d\d:?\d\d|Z|UTC)\z/)
-    (Liquid::Utils.to_date(input) if has_zone) || unknown("time_tag with a time without a time zone")
+  # The attribute is in UTC, so it can't be known when the input doesn't name its zone. The
+  # examples have no fractions of a second.
+  def exact_time(input)
+    parts = input.match(/\d:\d\d(\.\d+)? ?([+-]\d\d:?\d\d|Z|UTC)\z/) if input.is_a?(String)
+    return unknown("time_tag with a time without a time zone") if parts.nil?
+    return unknown("time_tag with fractions of a second") if parts[1]
+
+    Liquid::Utils.to_date(input) || unknown("time_tag with a time that doesn't exist")
   end
 
-  # The page shows the names of months and days only in English.
   def date_in_english(input, format)
+    unknown_words(format) || date(input, format)
+  end
+
+  # nil when the format has no names of months and days, or the page is in English. The
+  # documentation shows them only in English.
+  def unknown_words(format)
     language = language_of_page
     return language if language.is_a?(Unknown)
-    return date(input, format) if language.start_with?("en") || !format.match?(WITH_WORDS)
 
-    unknown("the words of a date in #{language}")
+    unknown("the words of a date in #{language}") if format.match?(WITH_WORDS) && !language.start_with?("en")
   end
 
   # The page's example is the same in the time of the input and in UTC.
   def own_datetime(time, format)
-    return unknown("time_tag with a datetime of #{describe(format)}") unless format.is_a?(String)
+    return unknown("time_tag with a datetime of #{describe(format)}") unless format.is_a?(String) && format != ""
+
+    found = unknown_words(format)
+    return found if found
 
     in_utc = time.getutc.strftime(format)
     in_utc == time.strftime(format) ? in_utc : unknown("the time zone of time_tag's datetime")

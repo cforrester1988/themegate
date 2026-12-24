@@ -36,7 +36,7 @@ class RenderContext < Liquid::Context
   # Makes an unknown value and notes the place, for gate to count.
   def unknown(cause)
     registers[:unknown_values] << { name: template_name, line: line_number, cause: cause }
-    Unknown.because(cause)
+    self.unknown_in_tag = Unknown.because(cause)
   end
 
   # A property that an object on Shopify always has a value for. The data can still have

@@ -13,7 +13,8 @@ fn colors() {
             "{{ 'rgb(234, 90, 185)' | color_brightness }} {{ blue | color_brightness }}",
             text("143.89 82.14"),
         ),
-        // White has a whole number, which can be compared but not printed.
+        // 82.14 is (51 * 299 + 79 * 587 + 180 * 114) / 1000, from the formula that the page
+        // names. White has a whole number, which can be compared but not printed.
         (
             "{% assign white = '#fff' | color_brightness %}{% assign gray = '#808080' | color_brightness %}\
              {% if white > 128 and 128 < white and white == 255 and gray < white and white > 82.1 %}yes{% endif %}",
@@ -21,6 +22,8 @@ fn colors() {
         ),
         // https://shopify.dev/docs/api/liquid/filters/color_contrast
         ("{{ '#E800B0' | color_contrast: '#D9D8FF' }}", text("3.0")),
+        // White on black has the largest contrast there is, 21 to 1. A color has 1 to 1 with
+        // itself: https://www.w3.org/TR/WCAG20/#contrast-ratiodef
         (
             "{{ '#fff' | color_contrast: '#000' }} {{ blue | color_contrast: blue }}",
             text("21.0 1.0"),
@@ -28,8 +31,9 @@ fn colors() {
         // https://shopify.dev/docs/api/liquid/filters/color_to_hex
         ("{{ 'rgb(234, 90, 185)' | color_to_hex }}", text("#ea5ab9")),
         (
-            "{{ 'rgba(234, 90, 185, 0.5)' | color_to_hex }} {{ glass | color_to_hex }}",
-            text("#ea5ab9 #334fb4"),
+            "{{ 'rgba(234, 90, 185, 0.5)' | color_to_hex }} {{ glass | color_to_hex }} \
+             {{ '#EA5AB980' | color_to_hex }}",
+            text("#ea5ab9 #334fb4 #ea5ab9"),
         ),
         // https://shopify.dev/docs/api/liquid/filters/color_modify
         (
@@ -44,18 +48,28 @@ fn colors() {
             "{{ '#EA5AB9' | color_modify: 'alpha', 0.85 | color_modify: 'alpha', 0.3 }}",
             text("rgba(234, 90, 185, 0.3)"),
         ),
+        // The page calls it a text, so it's used like one.
+        (
+            "{% assign new = '#EA5AB9' | color_modify: 'red', 255 %}{{ new | size }} {{ new.size }} \
+             {{ new | first }}{{ new.last }} {% for one in new %}once{% endfor %} \
+             {% if new contains '5ab' and new == '#ff5ab9' %}yes{% endif %}",
+            text("7 7 #9 once yes"),
+        ),
         // https://shopify.dev/docs/api/liquid/filters/color_lighten
         ("{{ '#EA5AB9' | color_lighten: 30 }}", text("#fbe2f3")),
         // https://shopify.dev/docs/api/liquid/filters/color_darken
         ("{{ '#EA5AB9' | color_darken: 30 }}", text("#98136b")),
+        // Black has the lightness 0 and white 100, and 0 percent change nothing.
         (
             "{{ '#000' | color_lighten: 100 }} {{ blue | color_darken: 0 }}",
             text("#ffffff #334fb4"),
         ),
         // Dawn reads the parts of the new color.
         (
-            "{% assign light = '#EA5AB9' | color_lighten: 30 %}{{ light.red }},{{ light.blue }}",
-            text("251,243"),
+            "{% assign light = '#EA5AB9' | color_lighten: 30 %}{{ light.red }},{{ light.blue }} \
+             {{ light.alpha }} {{ light | color_brightness }}",
+            // (251 * 299 + 226 * 587 + 243 * 114) / 1000 is 235.413.
+            text("251,243 1.0 235.41"),
         ),
     ]);
 }
@@ -63,7 +77,7 @@ fn colors() {
 #[test]
 fn colors_that_stay_unknown() {
     let not_a_color = "color_brightness with a value that isn't a color";
-    let whole = "how color_brightness prints a whole number";
+    let whole = "a whole number from color_brightness, outside of a comparison";
     assert_unknown(&[
         ("{{ 'red' | color_brightness }}", not_a_color),
         ("{{ '' | color_brightness }}", not_a_color),
@@ -93,8 +107,8 @@ fn colors_that_stay_unknown() {
             "color_brightness with a transparent color",
         ),
         ("{{ '#fff' | color_brightness }}", whole),
-        ("{{ '#fff' | color_brightness | plus: 1 }}", whole),
-        ("{{ '#fff' | color_brightness | append: '' }}", whole),
+        // 124.999 is rounded to a whole number.
+        ("{{ '#748180' | color_brightness }}", whole),
         (
             "{{ '#000500' | color_brightness }}",
             "how color_brightness rounds a 5",
@@ -198,6 +212,10 @@ fn fonts() {
         (
             "{{ arial | font_face }}",
             "font_face with a font of the system",
+        ),
+        (
+            "{{ oblique | font_url }}",
+            "the file of a font with the style oblique and the weight 400",
         ),
         (
             "{{ two_words | font_url }}",

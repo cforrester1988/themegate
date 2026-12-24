@@ -17,6 +17,8 @@ mod color_and_font_tests;
 #[cfg(test)]
 mod filter_tests;
 #[cfg(test)]
+mod further_use_tests;
+#[cfg(test)]
 mod product_filter_tests;
 #[cfg(test)]
 mod sample_tests;
@@ -43,7 +45,7 @@ use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 32] = [
+const RUBY_FILES: [(&str, &str); 33] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     ("early_exits.rb", include_str!("ruby/early_exits.rb")),
@@ -100,6 +102,7 @@ const RUBY_FILES: [(&str, &str); 32] = [
     ("style_tag.rb", include_str!("ruby/style_tag.rb")),
     ("templates.rb", include_str!("ruby/templates.rb")),
     ("theme_data.rb", include_str!("ruby/theme_data.rb")),
+    ("partly_known.rb", include_str!("ruby/partly_known.rb")),
     ("unknown.rb", include_str!("ruby/unknown.rb")),
     (
         "unknown_in_tags.rb",

@@ -8,6 +8,7 @@ require "attached_files"
 require "style_tag"
 require "unknown_tags"
 require "parse_context"
+require "partly_known"
 require "unknown"
 require "links_in_menus"
 require "theme_data"
@@ -68,7 +69,6 @@ def context_for(theme, question)
     unknown_values: Set.new,
     undecided_places: Set.new,
     names: (Names.new(theme.templates) if question["strict_names"]),
-    data: theme.data,
     global_names: theme.data.global_names,
     # The gem looks for snippets under these names.
     file_system: theme.templates,

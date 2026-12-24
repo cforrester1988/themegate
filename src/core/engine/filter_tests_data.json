@@ -43,8 +43,9 @@
     "cart": {
         "two": {
             "items": [
-                { "variant_id": 8, "quantity": 2 }, { "variant_id": 9, "quantity": 1 },
-                { "variant_id": 8, "quantity": 3 }
+                { "product_id": 7, "variant_id": 8, "quantity": 2 },
+                { "product_id": 7, "variant_id": 9, "quantity": 1 },
+                { "product_id": 1, "variant_id": 8, "quantity": 3 }
             ]
         },
         "gap": { "items": [{ "variant_id": 8, "quantity": null }, { "variant_id": 9, "quantity": 1 }] },
@@ -53,6 +54,7 @@
     "collection": {
         "all": { "id": null, "products_count": 19, "all_products_count": 19 },
         "filtered": { "id": 5, "products_count": 2, "all_products_count": 3 },
+        "no-handle": { "handle": null, "id": 5, "products_count": 2, "all_products_count": 2 },
         "no-id": { "id": null, "products_count": 2, "all_products_count": 2 }
     },
     "external_video": {
@@ -92,6 +94,9 @@
             "type": "variant_reference",
             "value": { "$type": "variant", "url": "/products/mug?variant=8", "title": "S / Blue" }
         },
+        "tiny": { "type": "number_decimal", "value": 0.00001 },
+        "long": { "type": "number_decimal", "value": 9999999999999.999 },
+        "no_such_day": { "type": "date", "value": "2040-02-30" },
         "wrong_object": { "type": "page_reference", "value": { "$handle": "mug", "$type": "product" } },
         "dimension": {
             "type": "dimension", "value": { "$type": "measurement", "value": 3, "unit": "cm" }
@@ -126,6 +131,7 @@
             "family": "\"DM Sans\"", "style": "normal", "weight": 400, "system?": false,
             "variants": null
         },
+        "oblique": { "family": "Futura", "style": "oblique", "weight": 400, "system?": false },
         "arial": { "family": "Arial", "style": "normal", "weight": 400, "system?": true }
     },
     "globals": {
