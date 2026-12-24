@@ -21,7 +21,7 @@ class SectionTag < Liquid::Tag
     file = "sections/#{@file}.#{tag_name == "section" ? "liquid" : "json"}"
     asked_for = context.registers[:asked_for]
     asked_for[file] = asked_for.fetch(file, true) && !!context.behind_undecided
-    output << RenderedApart.new(file).text_in(context)
+    output << RenderedApart.new(file).printed(context)
   end
 end
 
@@ -53,12 +53,9 @@ class RenderedApart
     "the text of #{@what}"
   end
 
-  def to_s
-    text_in(RenderContext.running)
-  end
-
-  # The theme can look into what it captures, so that has no comment in it.
-  def text_in(context)
+  # What an output tag prints. The theme can look into what it captures, so that has no
+  # comment in it, and neither has the result of a filter.
+  def printed(context)
     return context.unknown(cause).to_s if context.captured_in
 
     "#{@before}<!-- #{@what} -->#{@after}"

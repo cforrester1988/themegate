@@ -167,6 +167,29 @@ fn a_template_chooses_its_layout_and_its_page_has_the_right_object() {
     assert_eq!(texts(&rendered), expected);
 }
 
+/// The sections inside aren't there, so nothing may look into the text.
+#[test]
+fn what_is_rendered_apart_is_unknown_as_a_value() {
+    for layout in [
+        "{{ content_for_layout | strip }}",
+        "{% assign a = content_for_layout | append: 'b' %}{{ a }}",
+        "{% capture a %}{{ content_for_layout }}{% endcapture %}{{ a }}",
+        "{% capture a %}{% section 'bar' %}{% endcapture %}{{ a | size }}",
+        "{% section 'bar', a: 1 %}",
+        "{% section content_for_layout %}",
+        "{% if content_for_layout contains 'x' %}{% endif %}",
+    ] {
+        let files = [
+            ("layout/theme.liquid", layout),
+            ("sections/bar.liquid", BAR),
+            ("templates/index.json", EMPTY),
+        ];
+        let rendered = render("apart", &files).remove(0);
+        assert_eq!(rendered.unknown_values.len(), 1, "{layout}: {rendered:?}");
+        assert!(!rendered.text.contains("<!--"), "{layout}: {rendered:?}");
+    }
+}
+
 #[test]
 fn a_wrapper_in_another_form_than_documented_is_unknown() {
     for wrapper in [

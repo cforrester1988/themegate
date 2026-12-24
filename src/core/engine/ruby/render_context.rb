@@ -307,7 +307,9 @@ module VariableForContext
 
   # `base64_decode` can give bytes that aren't text. Ruby refuses to put them beside a
   # letter like `é`, and that would stop the whole file.
+  # And what gate renders apart prints a comment only here (page_tags.rb).
   def render_obj_to_output(value, output)
+    value = value.printed(RenderContext.running) if value.is_a?(RenderedApart)
     if value.is_a?(String) && value.encoding == Encoding::BINARY
       value = value.dup.force_encoding(output.encoding)
     end

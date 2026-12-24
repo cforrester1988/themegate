@@ -31,15 +31,14 @@ pub fn sections_asked_for(files: &BTreeMap<String, String>, start: &str) -> BTre
             continue;
         }
         for Tag { name, markup } in tags_in(text) {
-            let file = name_in_quotes(markup);
-            match (name, file) {
-                ("section", Some(file)) => {
+            match (name, name_in_quotes(markup)) {
+                ("section", Some((file, ""))) => {
                     asked_for.insert(format!("sections/{file}.liquid"));
                 }
-                ("sections", Some(file)) => {
+                ("sections", Some((file, ""))) => {
                     asked_for.insert(format!("sections/{file}.json"));
                 }
-                ("render" | "include", Some(file)) => {
+                ("render" | "include", Some((file, _))) => {
                     // Shopify finds `{% render 'Card' %}` in card.liquid too.
                     let snippet = format!("snippets/{}.liquid", file.trim_end_matches(".liquid"));
                     let found = files.keys().find(|one| one.eq_ignore_ascii_case(&snippet));
@@ -75,8 +74,8 @@ pub fn layout_asked_for(text: &str) -> Layout {
         [] => Layout::Named("theme".to_string()),
         ["none"] => Layout::None,
         [markup] => match name_in_quotes(markup) {
-            Some(name) => Layout::Named(name.to_string()),
-            None => Layout::Unknown,
+            Some((name, "")) => Layout::Named(name.to_string()),
+            _ => Layout::Unknown,
         },
         _ => Layout::Unknown,
     }
@@ -122,11 +121,9 @@ fn tags_in(text: &str) -> Vec<Tag<'_>> {
     tags
 }
 
-/// `card` for `'card', product: product`.
-fn name_in_quotes(markup: &str) -> Option<&str> {
-    let quote = markup
-        .chars()
-        .next()
-        .filter(|first| "'\"".contains(*first))?;
-    markup[1..].split_once(quote).map(|(name, _)| name)
+/// `card` for `'card', product: product`, and what follows it.
+fn name_in_quotes(markup: &str) -> Option<(&str, &str)> {
+    let quote = markup.chars().next();
+    let quote = quote.filter(|first| "'\"".contains(*first))?;
+    markup[1..].split_once(quote)
 }
