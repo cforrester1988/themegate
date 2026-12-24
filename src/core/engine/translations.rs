@@ -30,6 +30,16 @@ pub struct Translations {
     pub shopifys: Texts,
 }
 
+impl Translations {
+    /// Leaves out what pages in this language can't show. A region such as `fr-CA` also takes
+    /// texts from its language.
+    pub fn keep_only(&mut self, language: &str) {
+        let without_region = language.split('-').next();
+        self.by_language
+            .retain(|name, _| name == language || Some(name.as_str()) == without_region);
+    }
+}
+
 /// `list_folder` has Shopify's texts beside its list of objects, and `files` is the
 /// theme's Liquid by path.
 pub fn read_translations(

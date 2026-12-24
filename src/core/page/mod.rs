@@ -71,10 +71,14 @@ pub fn read_pages(
     mut store: Store,
     strict_names: bool,
 ) -> Result<ThemePages, Problem> {
-    let shared = read_theme(theme_root, list_folder, list, Store::empty())?;
+    let mut shared = read_theme(theme_root, list_folder, list, Store::empty())?;
     let editor_texts = read_editor_texts(theme_root)?;
     if let Some(language) = default_language(theme_root)? {
         store.set_language(&language);
+    }
+    // A theme can have 30 languages, and each engine would read them all.
+    if let Some(language) = store.language() {
+        shared.translations.keep_only(language);
     }
     let (settings, mut values) = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);

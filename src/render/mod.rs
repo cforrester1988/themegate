@@ -12,6 +12,7 @@ use crate::core::engine::LiquidError;
 use crate::core::engine::Render;
 use crate::core::engine::Rendered;
 use crate::core::engine::installed_folder;
+use crate::core::engine::side_by_side::engines_for_this_computer;
 use crate::core::engine::store::sample::sample_store;
 use crate::core::error::Error;
 use crate::core::message::print_message;
@@ -76,8 +77,9 @@ fn render_theme(setup: &ThemeSetup) -> Result<Report, Problem> {
         .iter()
         .map(|one| one.render.clone())
         .collect();
+    let engines = engines_for_this_computer();
     let results = engine
-        .render_all(&pages.shared, &renders)
+        .render_side_by_side(&pages.shared, &renders, engines)
         .map_err(no_engine)?;
     Ok(report_on(&pages, results, setup, &checks))
 }

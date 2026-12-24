@@ -1,11 +1,13 @@
 //! Runs a Ruby program from start to end, within limits.
 
 use std::fmt;
+use std::sync::Arc;
 
 use wasmtime::{Linker, Store, StoreLimits, StoreLimitsBuilder, Trap};
 
 use super::compiled_ruby::CompiledRuby;
 use super::system_calls::{self, Exit};
+use super::waiting::Waiting;
 use crate::core::error::Error;
 
 /// How many steps Ruby may take between two answers: about 10 seconds. All 285 files
@@ -26,9 +28,17 @@ const LOADER: &str = include_str!("ruby/loader.rb");
 /// What the system calls work with.
 pub struct Host {
     pub arguments: Vec<String>,
+    /// What Ruby reads now: first its files and the shared data, then one render at a time.
     pub input: Vec<u8>,
-    /// How much of the input Ruby has read.
+    /// How much of it Ruby has read.
     pub input_read: usize,
+    pub waiting: Arc<Waiting>,
+    /// The places of the renders that Ruby has taken, in the order of its answers.
+    pub taken: Vec<usize>,
+    /// How many steps each answer took.
+    pub steps: Vec<u64>,
+    /// Those since the last answer, up to the last time that Ruby wrote something.
+    pub steps_so_far: u64,
     pub output: Vec<u8>,
     /// What Ruby wrote to standard error.
     pub messages: Vec<u8>,
@@ -40,6 +50,9 @@ pub struct Host {
 pub struct Run {
     pub output: String,
     pub ending: Ending,
+    /// See `Host` for these two.
+    pub taken: Vec<usize>,
+    pub steps: Vec<u64>,
     #[cfg(test)]
     pub memory_used: usize,
 }
@@ -82,19 +95,24 @@ impl fmt::Display for Ending {
 
 impl CompiledRuby {
     /// Runs `main.rb`, which is one of gate's `own_files`. `library` is the content of the
-    /// file from scripts/liquid_engine.py.
+    /// file from scripts/liquid_engine.py. Ruby reads `start` first, and then what waits.
     pub fn run(
         &self,
         library: &[u8],
         own_files: &[(&str, &str)],
-        input: &[u8],
+        start: &[u8],
+        waiting: &Arc<Waiting>,
     ) -> Result<Run, Error> {
         let host = Host {
             arguments: ["ruby", "--disable-gems", "-e", LOADER]
                 .map(String::from)
                 .to_vec(),
-            input: [library, &joined(own_files), input].concat(),
+            input: [library, &joined(own_files), start].concat(),
             input_read: 0,
+            waiting: Arc::clone(waiting),
+            taken: Vec::new(),
+            steps: Vec::new(),
+            steps_so_far: 0,
             output: Vec::new(),
             messages: Vec::new(),
             memory_used: 0,
@@ -113,6 +131,8 @@ impl CompiledRuby {
         Ok(Run {
             output,
             ending,
+            taken: host.taken,
+            steps: host.steps,
             #[cfg(test)]
             memory_used: host.memory_used,
         })

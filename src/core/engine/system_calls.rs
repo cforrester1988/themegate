@@ -133,6 +133,7 @@ fn read(mut ruby: Caller<Host>, file: i32, list_at: u32, count: u32, read_at: u3
     if file != STANDARD_INPUT {
         return Ok(BAD_FILE);
     }
+    take_next_render(ruby.data_mut());
     let mut total = 0;
     for index in 0..count {
         let buffer_at = number_at(&mut ruby, list_at + 8 * index)?;
@@ -145,6 +146,19 @@ fn read(mut ruby: Caller<Host>, file: i32, list_at: u32, count: u32, read_at: u3
     }
     put_number(&mut ruby, read_at, total)?;
     Ok(SUCCESS)
+}
+
+/// Ruby asks for more when it has read a whole line, so it gets one render at a time. The
+/// others stay for the engines that run beside this one.
+fn take_next_render(host: &mut Host) {
+    if host.input_read < host.input.len() {
+        return;
+    }
+    if let Some((index, line)) = host.waiting.take() {
+        host.taken.push(index);
+        host.input = line;
+        host.input_read = 0;
+    }
 }
 
 /// Takes the texts in a list like the one `read` gets.
@@ -170,6 +184,7 @@ fn write(
         return Ok(SUCCESS);
     }
     // Ruby writes when a render is done, so the count starts again for the next.
+    let steps = MOST_STEPS - ruby.get_fuel()?;
     ruby.set_fuel(MOST_STEPS)?;
     let first_line = ruby.data().output.is_empty();
     let line_ends = text.ends_with(b"\n");
@@ -177,6 +192,14 @@ fn write(
     let host = ruby.data_mut();
     host.output.extend(text);
     host.memory_used = memory_used;
+    host.steps_so_far += steps;
+    if line_ends {
+        // Those of the first line went into the start.
+        if !first_line {
+            host.steps.push(host.steps_so_far);
+        }
+        host.steps_so_far = 0;
+    }
     // The first line only says that Ruby is ready. Ending there would never render anything.
     if line_ends && !first_line && memory_used > MOST_MEMORY_FOR_NEXT {
         return Err(FreshStart.into());

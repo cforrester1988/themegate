@@ -8,10 +8,12 @@ mod compiled_ruby;
 mod made_by;
 pub mod part;
 mod run;
+pub mod side_by_side;
 pub mod store;
 mod system_calls;
 pub mod theme_files;
 pub mod translations;
+mod waiting;
 
 #[cfg(test)]
 mod color_and_font_tests;
@@ -41,7 +43,6 @@ use serde_json::{Map, Value};
 use crate::core::error::Error;
 use compiled_ruby::CompiledRuby;
 use part::Part;
-use run::Ending;
 use store::Store;
 use theme_files::Assets;
 use translations::Translations;
@@ -234,14 +235,6 @@ pub enum ErrorKind {
     Property(String),
 }
 
-/// A line that Ruby answers with.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Answer {
-    Rendered(Rendered),
-    Failed { failed: String },
-}
-
 impl Engine {
     /// `folder` is the one that `installed_folder` gives, except in tests.
     pub fn load(folder: &Path) -> Result<Engine, Error> {
@@ -255,58 +248,6 @@ impl Engine {
             cannot_load(folder, &reason)
         })?;
         Ok(Engine { ruby, library })
-    }
-
-    /// Renders everything with one start of Ruby. The results come in the order of
-    /// `renders`.
-    ///
-    /// The outer error means that nothing could be rendered. An inner one is about
-    /// that render only, such as an endless loop.
-    pub fn render_all(
-        &self,
-        shared: &Shared,
-        renders: &[Render],
-    ) -> Result<Vec<Result<Rendered, Error>>, Error> {
-        let mut results = Vec::new();
-        while results.len() < renders.len() {
-            let (answers, ending) = self.answers(shared, &renders[results.len()..])?;
-            results.extend(answers);
-            // Ruby ends with the render it was stopped in, and the rest gets a new start.
-            let stopped = !matches!(ending, Ending::NeedsFreshStart);
-            if stopped && results.len() < renders.len() {
-                let name = &renders[results.len()].name;
-                let message = format!("{name} couldn't be rendered: {ending}");
-                results.push(Err(Error::new(message)));
-            }
-        }
-        Ok(results)
-    }
-
-    /// Starts Ruby once. There are fewer answers than renders when it was stopped.
-    fn answers(
-        &self,
-        shared: &Shared,
-        renders: &[Render],
-    ) -> Result<(Vec<Result<Rendered, Error>>, Ending), Error> {
-        let mut input = json_line(shared)?;
-        for render in renders {
-            input.extend(json_line(render)?);
-        }
-        let run = self.ruby.run(&self.library, &RUBY_FILES, &input)?;
-
-        // Each line ends with a line break, so what follows the last one is unfinished.
-        let mut lines: Vec<&str> = run.output.split('\n').collect();
-        lines.pop();
-        // The first line says that the engine is ready, and each other one is an answer.
-        let Some((_ready, answer_lines)) = lines.split_first() else {
-            let message = format!("The Liquid engine couldn't start: {}", run.ending);
-            return Err(Error::new(message));
-        };
-        let mut answers = Vec::new();
-        for (line, render) in answer_lines.iter().zip(renders) {
-            answers.push(read_answer(line, &render.name)?);
-        }
-        Ok((answers, run.ending))
     }
 }
 
@@ -329,24 +270,4 @@ fn cannot_load(folder: &Path, reason: &str) -> Error {
          Install themegate again. In its repository, run python3 scripts/liquid_engine.py",
         folder.display()
     ))
-}
-
-fn json_line(value: &impl Serialize) -> Result<Vec<u8>, Error> {
-    let mut line = serde_json::to_vec(value)
-        .map_err(|error| Error::new(format!("The data can't be sent to Liquid: {error}")))?;
-    line.push(b'\n');
-    Ok(line)
-}
-
-fn read_answer(line: &str, name: &str) -> Result<Result<Rendered, Error>, Error> {
-    match serde_json::from_str(line) {
-        Ok(Answer::Rendered(rendered)) => Ok(Ok(rendered)),
-        Ok(Answer::Failed { failed }) => {
-            let message = format!("{name} couldn't be rendered: {failed}");
-            Ok(Err(Error::new(message)))
-        }
-        Err(error) => Err(Error::new(format!(
-            "The Liquid engine gave an answer that can't be read: {error}"
-        ))),
-    }
 }
