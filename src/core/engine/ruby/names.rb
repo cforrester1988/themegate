@@ -69,7 +69,7 @@ class Names
     when ChosenList, AddressInSetting then name.is_a?(Integer) || object.key?(name)
     when Array then name.is_a?(Integer)
     # A setting that no schema defines is for the check `UndefinedSetting`.
-    when Unknown, PartlyKnown, ObjectsByHandle, Settings, Closest, ClosestMetaobjects then true
+    when Unknown, PartlyKnown, ObjectsByHandle then true
     when ThemeObject then object.property?(name)
     # `self.title` is another way to write the variable `title`.
     when Liquid::SelfDrop then variable?(name, context)

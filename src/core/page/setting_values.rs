@@ -137,7 +137,7 @@ impl SettingValues {
         if text.is_empty() && !["select", "radio", "checkbox"].contains(&setting_type) {
             return self.without_value(definition);
         }
-        if has_liquid(&text) || setting_type == "liquid" {
+        if has_liquid(&text) {
             let without_value = self.without_value(definition);
             let place = (written.file, written.value.line);
             return liquid_value(setting_type, &text, place, without_value);
@@ -149,9 +149,8 @@ impl SettingValues {
     fn read_plain_text(&mut self, definition: &SettingDefinition, text: &str) -> Value {
         let setting_type = definition.setting_type.as_str();
         match setting_type {
-            "text" | "textarea" | "html" | "richtext" | "inline_richtext" | "color_background" => {
-                json!(text)
-            }
+            "text" | "textarea" | "html" | "liquid" | "richtext" | "inline_richtext"
+            | "color_background" => json!(text),
             "select" | "radio" if definition.options.iter().any(|option| option == text) => {
                 json!(text)
             }

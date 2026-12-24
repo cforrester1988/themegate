@@ -100,6 +100,9 @@ class RenderContext < Liquid::Context
 
   # Whether Shopify gives the name to every file, but the data doesn't have it.
   def missing_global?(name)
+    # A snippet can read the `block` of a loop in its section. Without blocks there is no loop.
+    return false if name == "block" && part && !part.has_blocks?
+
     registers[:global_names].include?(name) && !variable_defined?(name)
   end
 

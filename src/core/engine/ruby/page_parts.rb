@@ -40,6 +40,10 @@ class PagePart
     @values["blocks"].map { |block| part_inside(block, given) }
   end
 
+  def has_blocks?
+    @values["blocks"].any?
+  end
+
   def block_with(id)
     blocks.find { |block| block.id == id }
   end
@@ -140,12 +144,17 @@ class PagePart
 end
 
 # https://shopify.dev/docs/api/liquid/objects/closest
-class Closest < Liquid::Drop
+class Closest
+  include PartlyKnown
+
   KINDS = ["article", "blog", "collection", "page", "product"].freeze
 
   def initialize(part)
-    super()
     @part = part
+  end
+
+  def cause
+    "what closest is by itself"
   end
 
   def key?(kind)
@@ -161,10 +170,15 @@ class Closest < Liquid::Drop
 end
 
 # `closest.metaobject` has one object for each type of metaobject.
-class ClosestMetaobjects < Liquid::Drop
+class ClosestMetaobjects
+  include PartlyKnown
+
   def initialize(part)
-    super()
     @part = part
+  end
+
+  def cause
+    "what closest.metaobject is by itself"
   end
 
   def [](type)

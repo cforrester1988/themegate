@@ -4,15 +4,20 @@
 # `{{ closest.product.title }}`, because the same block can stand in a loop and have another
 # product on each turn.
 
-class Settings < Liquid::Drop
+class Settings
+  include PartlyKnown
+
   # `part` is the section or block (page_parts.rb) that has the settings, and nil for the
   # theme's own.
   def initialize(values, data, part = nil)
-    super()
     @values = values
     @data = data
     @part = part
     @read = {}
+  end
+
+  def cause
+    "what all settings together are"
   end
 
   def [](id)
@@ -32,6 +37,9 @@ class Settings < Liquid::Drop
   def read(id)
     value = @values[id]
     return @data.read(value) unless value.is_a?(Hash) && value.key?("$liquid")
+
+    # The page only shows it for sections and blocks.
+    return UnknownInData.new("Liquid in a setting of the theme itself") if @part.nil?
 
     result = @part.while_reading(id) { LiquidInSetting.new(value, @part).result }
     # `{{ closest.product }}` on a page without a product.

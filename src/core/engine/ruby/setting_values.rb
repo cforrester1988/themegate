@@ -18,10 +18,6 @@ class NothingChosen
     "what a #{@kind} setting without a value is, outside of a comparison with blank"
   end
 
-  def known_as_condition?
-    false
-  end
-
   # There is nothing to go through, whatever Shopify has in its place.
   def known_in_loop?
     true
@@ -97,12 +93,19 @@ class AddressInSetting < String
 end
 
 # The colors of a `color_palette`. A loop goes through the colors without their names.
-class Palette < Liquid::Drop
-  include Enumerable
+class Palette
+  include PartlyKnown
 
   def initialize(colors)
-    super()
     @colors = colors
+  end
+
+  def cause
+    "what a color palette is, outside of a loop"
+  end
+
+  def known_in_loop?
+    true
   end
 
   def key?(name)

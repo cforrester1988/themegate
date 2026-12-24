@@ -340,6 +340,75 @@ fn a_value_that_does_not_fit_its_setting_is_unknown() {
     );
 }
 
+#[test]
+fn a_snippet_knows_when_there_is_no_block() {
+    let text = "{% render 'a' %}{% for block in section.blocks %}{% render 'a' %}{% endfor %}";
+    let template = |blocks: &str| {
+        format!(
+            r#"{{ "sections": {{ "a": {{ "type": "a", "blocks": {blocks} }} }}, "order": ["a"] }}"#
+        )
+    };
+    let (without, with) = (template("{}"), template(r#"{ "b": { "type": "b" } }"#));
+    let files = [
+        ("sections/a.liquid", text),
+        ("snippets/a.liquid", "<{{ block.type }}>"),
+        ("templates/cart.json", without.as_str()),
+        ("templates/index.json", with.as_str()),
+    ];
+    let rendered = render("no-block", &files);
+    assert!(rendered[0].text.contains("<>"), "{}", rendered[0].text);
+    assert_eq!(causes(&rendered[0]), Vec::<&str>::new());
+    assert_eq!(causes(&rendered[1]), ["block isn't in the data"]);
+}
+
+/// Shopify's page only shows it for sections and blocks.
+#[test]
+fn liquid_in_a_setting_of_the_theme_is_unknown() {
+    let files = [
+        (
+            "config/settings_data.json",
+            r#"{ "current": { "name": "{{ shop.name }}" } }"#,
+        ),
+        ("sections/a.liquid", "{{ settings.name }}"),
+        (
+            "templates/index.json",
+            r#"{ "sections": { "a": { "type": "a" } }, "order": ["a"] }"#,
+        ),
+    ];
+    let rendered = render("theme-liquid", &files).remove(0);
+    assert_eq!(
+        causes(&rendered),
+        ["Liquid in a setting of the theme itself"]
+    );
+}
+
+/// The rule of ruby/partly_known.rb for the values that only pages have.
+#[test]
+fn what_is_not_documented_about_a_settings_value_is_unknown() {
+    let values = [
+        ("section.settings", "what all settings together are"),
+        ("closest", "what closest is by itself"),
+        (
+            "settings.colors",
+            "what a color palette is, outside of a loop",
+        ),
+        (
+            "section.settings.product",
+            "what a product setting without a value is, outside of a comparison with blank",
+        ),
+    ];
+    let settings = r#"[{ "type": "product", "id": "product" }]"#;
+    for filter in ["size", "first", "json", "upcase"] {
+        let text = values.map(|(value, _)| format!("{{{{ {value} | {filter} }}}}"));
+        let rendered = render_settings("undocumented", settings, "{}", &text.concat());
+        assert_eq!(
+            causes(&rendered),
+            values.map(|(_, cause)| cause),
+            "{filter}"
+        );
+    }
+}
+
 /// `[unknown: ...]` in an output leaves it unknown, and so does an error because of one.
 #[test]
 fn output_tags_are_counted() {
