@@ -71,6 +71,8 @@ class Templates
     Snippet.new(snippet_name(snippet), self)
   end
 
+  # Takes the place of the gem's empty template. The gem hands it the text and the parse
+  # context, but `parsed` has both already, and may have parsed the file before.
   Snippet = Struct.new(:name, :templates) do
     def parse(_text, _parse_context)
       templates.parsed(name)

@@ -44,6 +44,20 @@ class OutputTooLong < Exception
   end
 end
 
+# Extends the gem's block_body.rb, which catches the errors of each tag.
+class ThemeBlockBody < Liquid::BlockBody
+  # They can contain others, and only about 65 frames fit inside each other.
+  NESTED = [Liquid::Block, Liquid::Render, Liquid::Include].freeze
+
+  private
+
+  def render_node(context, output, node)
+    return super if NESTED.any? { |type| node.is_a?(type) }
+
+    in_own_frame { super }
+  end
+end
+
 # Extends the gem's variable.rb, which holds a value with its filters.
 module VariableForContext
   def render(context)
