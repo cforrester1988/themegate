@@ -10,7 +10,7 @@ Integrate: automatically for the branch, once the checks and review pass. Each p
 A theme developer runs `npm install --save-dev themegate` and has a working `gate` command, on Linux or macOS, even where install scripts are blocked. The release can be repeated from CI, without a long-lived token anywhere.
 
 ## Requirements
-- R1 Packages: `themegate`, a small wrapper with the commands `gate` and `themegate`, and one package per system: Linux x64 and arm64 (static), macOS x64 and arm64. The wrapper asks for them as optional dependencies. No package has an install script.
+- R1 Packages: `themegate`, a small wrapper with the commands `gate` and `themegate`, and one package per system: Linux x64 and arm64 (static), macOS x64 and arm64. The wrapper asks for them as optional dependencies. No package has an install script. The wrapper also holds `themegate/test`, the JavaScript file for tests in Vitest (D40), once [theme-tests](theme-tests.md) is done.
 - R2 On a system without a package, Windows included, the command says that it isn't supported yet and suggests WSL, with code 2.
 - R3 The wrapper passes on arguments, output, exit code and Ctrl+C unchanged.
 - R4 Contents: each package holds the licence and the third-party notices, and each system package the program and the Liquid engine's three files in `liquid-engine/` beside it: `ruby.cwasm`, `library` and `made-by`.
@@ -21,7 +21,7 @@ A theme developer runs `npm install --save-dev themegate` and has a working `gat
 - R9 The engine is compiled for a baseline processor of each system (`wasmtime compile --target`), not for the one of the machine that builds it. Otherwise it wouldn't load on an older computer.
 
 ## Acceptance criteria
-- [ ] A1 Installed without scripts (R1): `npm ci --ignore-scripts` from the packed files, then `npx gate --version`, on all four systems, on Debian and on Alpine. Shown by: the CI jobs.
+- [ ] A1 Installed without scripts (R1): `npm ci --ignore-scripts` from the packed files, then `npx gate --version`, on all four systems, on Debian and on Alpine. If `themegate/test` is in it, a Vitest test that renders a snippet passes from the packed files too. Shown by: the CI jobs.
 - [ ] A2 Wrapper (R2, R3): codes 0, 1 and 2, output into a pipe, Ctrl+C, and a faked unsupported system. Shown by: tests.
 - [ ] A3 Same program (R1): the packaged one gives the recorded findings on Horizon and Dawn, and stays within the speed limits. Compare the static build's speed with an ordinary one, since its memory handling can be slower. Shown by: CI and timed runs.
 - [ ] A4 Notices (R4): every dependency's licence is in the notices, including the separate notices inside the `theme-check` crate, which its own licence field doesn't mention. So are those of the engine: the `liquid` gem (MIT), Ruby and its library (BSD-2-Clause or Ruby's licence), and the `NOTICE` of the npm package `@ruby/3.3-wasm-wasi` 2.10.1, which lists what is built into Ruby, such as OpenSSL and zlib. Shown by: the generated file, and the check that fails when one is missing.

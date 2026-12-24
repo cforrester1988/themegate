@@ -33,7 +33,7 @@ An app declares its metafields and metaobjects in `shopify.app.toml` and reads t
 
 ## Decisions
 D22, D23 from the decisions log.
-- P1 Stop condition: if step 1 shows the documentation's examples and real extensions write these reads in ways that can't be tied to the TOML file, drop the item, record why, and keep [app-extensions](app-extensions.md) as the whole app side.
+- P1 Stop condition: if step 1 shows the documentation's examples and real extensions write these reads in ways that can't be tied to the TOML file, drop the item, record why, and keep [app-extensions](app-extensions.done.md) as the whole app side.
 
 ## Open decisions
 None.

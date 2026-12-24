@@ -51,7 +51,7 @@ D29, D31 to D35 from the decisions log.
 - P4 A named file that nothing uses isn't an error: a new snippet is written before its first use.
 - P5 If the 10 seconds can't be met, section groups are rendered for the home page and a product page only, before anything else is cut.
 - P6 Changed output is a folder of HTML per section and an ordinary diff (R9). Approved copies in the theme's repository would turn one edit of a shared snippet into dozens of changed files, which people then approve unread. A command of our own comes only if the diff turns out awkward. Decided by the orchestrator, unattended.
-- P7 Pages come before snippet tests (D39).
+- P7 Pages come before [theme-tests](theme-tests.md) (D39).
 
 ## Open decisions
 None.
@@ -69,7 +69,7 @@ The private theme is read by path and never changed. Its results stay in the loc
 3. Section groups, layouts, Liquid templates, unused sections, forms and pagination (R4 to R6, A1, A4).
 4. Named files, the output folder and the documentation (R2, R9, R12, A3, A9, A11), then the real themes (A6, A7).
 
-If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before snippet tests start.
+If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before [theme-tests](theme-tests.md) starts.
 
 ## Progress
 Not started.
