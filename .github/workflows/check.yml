@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # On main: Linux and macOS. Elsewhere: Linux only, because macOS minutes count
-        # ten times over in a private repository. (`a && b || c` means "if a then b, else c".)
+        # On main: Linux and macOS. Elsewhere: Linux only, to keep the runs
+        # short. (`a && b || c` means "if a then b, else c".)
         os: ${{ github.ref_name == 'main' && fromJSON('["ubuntu-latest", "macos-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

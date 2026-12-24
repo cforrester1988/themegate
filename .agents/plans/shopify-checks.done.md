@@ -61,7 +61,7 @@ The private theme is read-only, by the path in `.agents/local.md`. Its results s
 3. The download script, recorded findings, the parity script and the timings (R2, R7, R8, R10, A1, A2, A8 to A11).
 
 ## Progress
-All steps are built. CI passed on Linux and macOS after the merge (A11: https://github.com/cforrester1988/themegate/actions/runs/51404202196).
+All steps are built. CI passed on Linux and macOS after the merge (A11).
 
 Calls made by the implementer:
 - The adapter calls `theme_check_run`, the internal function behind the library's `check`. It does the same run and also tells which `root` the config and the files it extends lead to (D11). It gives positions in UTF-16 units already, so nothing is converted from bytes any more, only counted from 1.

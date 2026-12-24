@@ -64,7 +64,7 @@ None.
 5. Create the private remote, push `main` and the branch, add CI and get it green (R7, R9, A6, A7).
 
 ## Progress
-Done and merged into `main` as 65796e3 on 2026-12-23. The checks passed on that tree on this machine, and in CI on [the branch](https://github.com/cforrester1988/themegate/actions/runs/51396698569) (Linux) and on [`main`](https://github.com/cforrester1988/themegate/actions/runs/51396888187) (Linux and macOS). GitHub shows every commit as verified.
+Done and merged into `main` as 65796e3 on 2026-12-23. The checks passed on that tree on this machine, and in CI on the branch (Linux) and on `main` (Linux and macOS). Those runs were in the first, private repository. GitHub shows every commit as verified.
 
 - The check command is `python3 scripts/check.py`. The bans on macros and on forbidden paths are one test, `tests/source_rules.rs`.
 - `cargo-deny` is the project's own prebuilt release, checked against its published checksum, in `~/.cargo/bin`.
