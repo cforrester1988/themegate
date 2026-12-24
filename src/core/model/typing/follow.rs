@@ -342,8 +342,8 @@ impl Follower<'_> {
 
     /// For something that's made from these variables, here in the code.
     fn basis_here(&self, variables: &[String], names: &KnownNames) -> Basis {
-        // Only a snippet has parameters that are followed.
-        if self.context.passed.is_empty() {
+        // Only such a snippet has parameters that are followed.
+        if !self.context.is_rendered {
             return Basis::none();
         }
         let mut basis = Basis::none();

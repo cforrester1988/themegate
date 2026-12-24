@@ -46,6 +46,7 @@ pub fn reads_of_files(
             objects,
             definitions: &definitions,
             metaobject: metaobject_in_template(&file.source.path),
+            is_rendered: false,
             passed: BTreeMap::new(),
         });
     }

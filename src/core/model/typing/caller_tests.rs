@@ -148,6 +148,30 @@ fn every_caller_counts() {
 }
 
 #[test]
+fn a_name_that_no_caller_passes_holds_nothing() {
+    let maybe_passed = Type::Unknown(Reason::MaybePassed);
+    let snippet = "{% if x %}{% assign y = shop %}{% endif %}{{ y.probe }}";
+    for (caller, expected) in [
+        (PRODUCT, object("shop")),
+        ("{% render 'a' %}", object("shop")),
+        ("", maybe_passed.clone()),
+        ("{% render 'a', y: product %}", either("product", "shop")),
+        (
+            "{% render 'a' %}{% zzz y: product %}",
+            Type::Unknown(Reason::UnreadCode),
+        ),
+        ("{% zzz y: product %}", Type::Unknown(Reason::UnreadCode)),
+    ] {
+        assert_eq!(types_with(snippet, caller), [expected], "{caller}");
+    }
+    let only_read = "{{ y.probe }}{% assign z = y %}{{ z.probe }}";
+    assert_eq!(
+        types_with(only_read, PRODUCT),
+        [maybe_passed.clone(), maybe_passed]
+    );
+}
+
+#[test]
 fn callers_of_every_kind() {
     let objects = reference_objects();
     for (path, expected) in [

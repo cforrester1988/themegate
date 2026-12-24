@@ -37,10 +37,11 @@ pub fn find_uses_with_callers(context: &Context) -> AllUses {
         loops: Vec::new(),
     };
     let alone = find_uses(&Context {
+        is_rendered: false,
         passed: BTreeMap::new(),
         ..context.clone()
     });
-    if context.passed.is_empty() {
+    if !context.is_rendered {
         all.reads
             .extend(alone.reads.into_iter().map(|read| (read, None)));
         let comparisons = alone.comparisons.into_iter();
@@ -80,7 +81,8 @@ fn choose_read(
 ) -> (PropertyRead, Option<FromCallers>) {
     let is_open = matches!(alone.property, Property::Unknown(_));
     let is_same = alone.owner == passed.owner && alone.property == passed.property;
-    if !is_open || is_same {
+    // Reading from a name that nothing gives a value stays unchecked.
+    if !is_open || is_same || passed.owner.has_no_value() {
         return (alone, None);
     }
     let callers = from_callers(&passed.basis, context);
@@ -92,7 +94,10 @@ fn choose_operand(
     passed: TypedOperand,
     context: &Context,
 ) -> (TypedOperand, Option<FromCallers>) {
-    if !alone.its_type.leaves_something_open() || alone.its_type == passed.its_type {
+    // `x | append: ''` is a text whatever `x` is, and only the callers know which metafield.
+    let is_open = alone.its_type.leaves_something_open()
+        || passed.its_type.is_from_metafield() && !alone.its_type.is_from_metafield();
+    if !is_open || alone.its_type == passed.its_type || passed.its_type.has_no_value() {
         return (alone, None);
     }
     let callers = from_callers(&passed.basis, context);

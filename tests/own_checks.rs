@@ -927,7 +927,7 @@ fn a_file_that_cannot_be_read_or_is_ignored_does_not_stop_the_check_on_values() 
 fn a_value_is_followed_into_the_snippet_that_gets_it() {
     let snippet = "\
 {% if fit == 'regulr' %}{{ other.title }}{% endif %}
-{% case fit %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
+{% assign text = fit | append: '' %}{% case text %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
 {% if large %}{% if fit == 'large' %}{% endif %}{% endif %}
 {% for size in sizes %}{{ size.width }}{% endfor %}";
     let section = "\

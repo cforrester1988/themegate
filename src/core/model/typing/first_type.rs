@@ -41,6 +41,9 @@ const BLOCK_VARIABLES: [&str; 4] = ["app", "section", "recommendations", "block"
 pub fn first_value(name: &str, context: &Context) -> Value {
     let declared = first_type(name, context);
     let Some(passed) = context.passed.get(name) else {
+        if context.is_rendered && declared == Type::Unknown(Reason::MaybePassed) {
+            return passed_by_nobody(name);
+        }
         return Value::at_first(declared);
     };
     let can_come_from_callers = match &declared {
@@ -64,6 +67,20 @@ pub fn first_value(name: &str, context: &Context) -> Value {
         basis: Basis {
             parameters: [name.to_string()].into(),
             is_sure: passed.is_sure,
+        },
+    }
+}
+
+/// `x` before `{% if a %}{% assign x = product %}{% endif %}`: every file that renders the
+/// snippet is known, and none passes it. One that isn't written yet can, so a mistake can't
+/// rest on that.
+fn passed_by_nobody(name: &str) -> Value {
+    Value {
+        its_type: Type::Nothing,
+        texts: Texts::nothing(),
+        basis: Basis {
+            parameters: [name.to_string()].into(),
+            is_sure: false,
         },
     }
 }

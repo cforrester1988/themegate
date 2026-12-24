@@ -178,6 +178,9 @@ mod tests {
              {{ x.author }}",
             "{% assign k = 'title' %}{% if type == 'article' %}{% assign k = 'author' %}{% endif %}\
              {{ item[k] }}",
+            // Nothing passes `x` yet.
+            "{% if type == 'article' %}{% assign x = product %}{% endif %}{{ x.author }}",
+            "{% if key == 'x' %}{% assign x = product %}{% endif %}{% assign y = x %}{{ y.author }}",
             "{% capture k %}author{% endcapture %}\
              {% if type == 'article' %}{% assign item = item %}{% endif %}{{ item[k] }}",
         ] {

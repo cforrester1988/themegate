@@ -4,7 +4,6 @@
 //! Every round uses only what the round before found, so the order of the files doesn't matter.
 
 use std::collections::BTreeMap;
-use std::collections::BTreeSet;
 
 use crate::core::model::typing::context::Context;
 use crate::core::model::typing::follow::find_uses;
@@ -51,9 +50,17 @@ pub fn add_passed_values(contexts: &mut [Context], calls_elsewhere: &[Call]) {
         }
     }
     // So a snippet that renders itself doesn't take its own names for unknown.
-    for (index, names) in names_passed(contexts, &callers).into_iter().enumerate() {
-        let nothing_yet = names.into_iter().map(|name| (name, Passed::nothing_yet()));
-        contexts[index].passed = nothing_yet.collect();
+    for call in callers.iter().flat_map(|caller| &caller.calls) {
+        for index in snippets_named(Some(&call.snippet), contexts) {
+            contexts[index].is_rendered = true;
+            for argument in &call.arguments {
+                let name = argument.name.clone();
+                contexts[index].passed.insert(name, Passed::nothing_yet());
+            }
+        }
+    }
+    for (context, unknown) in contexts.iter_mut().zip(&unknown) {
+        context.is_rendered |= !unknown.is_empty();
     }
 
     let mut changed: Vec<usize> = (0..contexts.len()).collect();
@@ -102,18 +109,6 @@ fn add_names_without_value(contexts: &[Context], unknown: &mut [UnknownNames]) -
 
 fn is_for_snippet(call: &&Call) -> bool {
     call.kind == FileKind::Snippet
-}
-
-/// The names that any call gives each file.
-fn names_passed(contexts: &[Context], callers: &[Caller]) -> Vec<BTreeSet<String>> {
-    let mut names = vec![BTreeSet::new(); contexts.len()];
-    for call in callers.iter().flat_map(|caller| &caller.calls) {
-        for index in snippets_named(Some(&call.snippet), contexts) {
-            let arguments = call.arguments.iter();
-            names[index].extend(arguments.map(|argument| argument.name.clone()));
-        }
-    }
-    names
 }
 
 /// All snippets when there's no name.

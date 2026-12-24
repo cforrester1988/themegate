@@ -76,6 +76,7 @@ pub fn add_json_reads(types: &mut ThemeTypes, json: &JsonFile, settings: &Settin
                 objects: &types.objects,
                 definitions: &types.definitions,
                 metaobject: metaobject_in_template(&source.path),
+                is_rendered: false,
                 passed: BTreeMap::new(),
             });
             types

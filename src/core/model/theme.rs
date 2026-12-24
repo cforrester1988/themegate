@@ -244,6 +244,7 @@ fn add_uses(
             objects: &types.objects,
             definitions: &types.definitions,
             metaobject: pages.metaobject_in(file),
+            is_rendered: false,
             passed: BTreeMap::new(),
         });
     }

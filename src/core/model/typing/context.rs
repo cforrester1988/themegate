@@ -23,7 +23,9 @@ pub struct Context<'a> {
     pub definitions: &'a Definitions,
     /// What `metaobject` holds as long as the file doesn't set it.
     pub metaobject: Type,
-    /// For a snippet, what the files that render it give its names.
+    /// Whether it's a snippet and gate knows of a file that renders it.
+    pub is_rendered: bool,
+    /// What such files give its names. One that isn't here holds nothing.
     pub passed: BTreeMap<String, Passed>,
 }
 
