@@ -386,3 +386,30 @@ fn a_state_shows_the_data_of_the_theme_and_is_left_out_when_its_name_is_wrong() 
     let product = read("states/sold-out/templates/product.liquid.html");
     assert_eq!(product, "Our scarf");
 }
+
+/// Both the settings and the texts of a section come from its schema.
+#[test]
+fn a_schema_in_a_comment_is_not_the_sections_own() {
+    let schema = |default: &str| {
+        format!(
+            r#"{{% schema %}}{{ "settings": [{{ "type": "text", "id": "text",
+            "default": "{default}" }}], "locales": {{ "en": {{ "title": "{default}" }} }}
+            }}{{% endschema %}}"#
+        )
+    };
+    let section = format!(
+        "{{% comment %}}{}{{% endcomment %}}<{{{{ section.settings.text }}}} \
+         {{{{ 'sections.card.title' | t }}}}>{}",
+        schema("old"),
+        schema("new")
+    );
+    let name = "render-schema-in-comment";
+    let files = [
+        ("sections/card.liquid", section.as_str()),
+        ("templates/index.json", &page("card")),
+        ("locales/en.default.json", "{}"),
+    ];
+    let (folder, _) = html_of(name, &theme(name, &files));
+    let html = fs::read_to_string(folder.join("templates/index.json/main.html")).unwrap();
+    assert!(html.contains("<new new>"), "{html}");
+}

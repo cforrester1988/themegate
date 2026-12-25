@@ -9,13 +9,13 @@ use serde::Serialize;
 
 use crate::core::project::files::file_names;
 use crate::core::project::files::read_text;
-use crate::core::project::schema_text::schema_text;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::json_text::JsonContent;
 use crate::core::shopify::json_text::JsonProperty;
 use crate::core::shopify::json_text::JsonValue;
 use crate::core::shopify::json_text::read_json;
+use crate::core::shopify::schema_tags::schema_text;
 use crate::core::shopify::source_text::SourceText;
 
 /// Texts by key, such as `products.price.sale`. One with several forms has a key for

@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 
 use crate::core::engine::part::Element;
-use crate::core::project::schema_text::schema_text;
 use crate::core::shopify::json_text::JsonContent;
 use crate::core::shopify::json_text::JsonValue;
 use crate::core::shopify::json_text::read_json;
+use crate::core::shopify::schema_tags::schema_text;
 use crate::core::shopify::source_text::SourceText;
 
 /// A setting as its schema defines it.
