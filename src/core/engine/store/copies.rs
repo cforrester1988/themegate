@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use serde_json::json;
 
+use super::worked_out::CHANGED;
+
 /// Has the ID of the object that a value is a copy of. The other properties are the changes.
 pub const COPY_OF: &str = "$copy_of";
 
@@ -66,7 +68,12 @@ impl Copies<'_> {
     /// Puts the properties of `changes` in place of those of `object`.
     fn change(&mut self, mut object: Value, changes: &Value) -> Result<Value, CopyOfItself> {
         for (name, value) in changes.as_object().into_iter().flatten() {
-            if name != COPY_OF {
+            if name == CHANGED {
+                // The original's own changes count for the copy too.
+                let before = object[name].as_array().cloned().unwrap_or_default();
+                let names = value.as_array().into_iter().flatten().cloned();
+                object[name] = before.into_iter().chain(names).collect();
+            } else if name != COPY_OF {
                 object[name] = self.finish(value)?;
             }
         }

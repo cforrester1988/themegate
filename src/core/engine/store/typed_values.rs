@@ -11,6 +11,7 @@ use serde_json::json;
 use super::DataMistake;
 use super::copies::COPY_OF;
 use super::reference;
+use super::worked_out::CHANGED;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::list::Property;
 use crate::core::objects::types::Type;
@@ -27,6 +28,8 @@ pub struct TypedValues<'a> {
     /// Every object in the data, such as `product/linen-shirt`.
     known: &'a BTreeSet<String>,
     mistakes: &'a mut Vec<DataMistake>,
+    /// Note in each object which properties the data gives (worked_out.rs).
+    pub marks_changes: bool,
 }
 
 impl<'a> TypedValues<'a> {
@@ -41,6 +44,7 @@ impl<'a> TypedValues<'a> {
             list,
             known,
             mistakes,
+            marks_changes: false,
         }
     }
 
@@ -156,6 +160,10 @@ impl<'a> TypedValues<'a> {
             };
             let value = self.read(value, &expected);
             typed.insert(name.clone(), value);
+        }
+        if self.marks_changes && !typed.is_empty() {
+            let names: Vec<&String> = typed.keys().collect();
+            typed.insert(CHANGED.to_string(), json!(names));
         }
         typed
     }

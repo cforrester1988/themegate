@@ -22,6 +22,10 @@ pub mod own_data;
 pub mod sample;
 mod stand_ins;
 mod typed_values;
+mod worked_out;
+mod worked_out_product;
+#[cfg(test)]
+mod worked_out_tests;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -43,6 +47,7 @@ use copies::COPY_OF;
 use copies::Copies;
 use copies::CopyOfItself;
 use typed_values::TypedValues;
+use worked_out::work_out;
 
 /// The name under which a file has the variables for every file.
 const GLOBALS: &str = "globals";
@@ -150,10 +155,12 @@ impl Store {
 
         let new = entries.iter().filter(|entry| entry.kind != GLOBALS);
         let new = new.map(Entry::id);
+        let before: BTreeSet<String> = self.objects.keys().cloned().collect();
         let known: BTreeSet<String> = new.chain(self.objects.keys().cloned()).collect();
         let mut done = BTreeSet::new();
         for entry in &entries {
             let mut values = TypedValues::new(&entry.path, list, &known, &mut mistakes);
+            values.marks_changes = are_own;
             let JsonProperty { name, line, .. } = &entry.property;
             if !done.insert(entry.id()) {
                 let kind = if entry.kind == GLOBALS {
@@ -170,6 +177,7 @@ impl Store {
         }
         mistakes.extend(self.make_copies(&entries));
         if are_own {
+            work_out(self, |id| !before.contains(id));
             mistakes.extend(self.read_languages(&entries));
         }
         if mistakes.is_empty() {
