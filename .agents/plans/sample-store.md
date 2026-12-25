@@ -1,6 +1,6 @@
 # States, languages and custom data (roadmap 25)
 
-Status: in progress
+Status: in progress, steps 1 and 2 are in `main` since 2026-12-25 (a3e643b), step 3 is left
 Repository: themegate · Branch: `feature/sample-store` from `main`
 Verified against: the plans it builds on, `docs/definitions.md` and the counts on the reference themes, 2026-12-23
 Specs: rendering.md (RN6 to RN10), checks.md (DF1 to DF6)
