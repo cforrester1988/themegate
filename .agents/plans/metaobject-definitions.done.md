@@ -89,7 +89,7 @@ Read on 2026-12-24.
 - Files that disagree on a field now end the run with code 2 when any of the four checks is on.
 
 ### Known limits
-- What a snippet reads from an entry that it gets as a parameter isn't followed, and only counted when its `{% doc %}` says `{metaobject}`. The same goes for entries after a filter such as `sort_natural`, and for those behind a computed field. In the private theme that's a good part of the reads.
+- What a snippet reads from an entry that it gets as a parameter is only counted when its `{% doc %}` or, since [following-values](following-values.md), every file that renders it says that it's a metaobject. Entries behind a computed field aren't followed, unless its name is put together from written texts.
 - `{{ section.settings.author.name.value }}` in a JSON template, presets, and `default` values aren't looked at.
 - Whether a loop over `metaobjects.author`, without `.values`, gives anything isn't documented, so what is read in it is unchecked.
 - `{{ author.handle }}` is reported when the type has no such field, because Shopify's object list has only `system` on `metaobject`. Nobody has seen what it prints. Print it once in a development store before the check goes on by default.

@@ -2,6 +2,8 @@
 //! don't have, and a field that its type doesn't have, such as `author.biograpy`. Liquid
 //! gives no error for either and prints nothing.
 
+use crate::check::computed_key::judge_read;
+use crate::check::from_callers::verdict_from_callers;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -10,8 +12,8 @@ use crate::check::similar_name::closest_spelling;
 use crate::check::undefined_metafield::IMPORT_AGAIN;
 use crate::check::undefined_metafield::UNREAD_JSON;
 use crate::core::model::theme::ThemeModel;
-use crate::core::model::typing::follow::PropertyRead;
 use crate::core::model::typing::metaobjects::why_type_is_unknown;
+use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::model::typing::theme_types::ThemeTypes;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
@@ -33,17 +35,17 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
         return looked;
     };
     for placed in types.reads.iter().chain(&types.reads_in_json) {
-        if let Some(verdict) = verdict_on(&placed.read, types) {
+        if let Some(verdict) = judge_read(&placed.read, |read| verdict_on(read, types)) {
             looked.push(Looked {
                 place: placed.place.clone(),
-                verdict,
+                verdict: verdict_from_callers(verdict, placed.from_callers.as_ref()),
             });
         }
     }
     for named in &types.named_metaobjects {
         looked.push(Looked {
             place: named.place.clone(),
-            verdict: verdict_on_type(&named.name, types),
+            verdict: verdict_on_type(&named.name, &[], types),
         });
     }
     for json in &types.unread_json {
@@ -66,7 +68,7 @@ fn verdict_on(read: &PropertyRead, types: &ThemeTypes) -> Option<Verdict> {
         .any(|owner| matches!(owner, Type::Metaobjects | Type::ClosestMetaobjects));
     if names_a_type {
         return Some(match &read.key.name {
-            Some(name) => verdict_on_type(name, types),
+            Some(name) => verdict_on_type(name, &read.texts_of_key, types),
             None => Verdict::Unchecked(Reason::ComputedName.text()),
         });
     }
@@ -97,21 +99,23 @@ fn verdict_on_field(read: &PropertyRead, owners: &[Type], types: &ThemeTypes) ->
     match (&read.property, &read.key.name) {
         (Property::Unknown(Reason::NoMetaobjectField), Some(field)) => Verdict::Mistake {
             message: message_on_field(field, &metaobjects, types),
-            hint: Some(hint_on_field(field, &metaobjects, types)),
+            hint: Some(hint_on_field(field, read, &metaobjects, types)),
         },
         (Property::Unknown(reason), _) => Verdict::Unchecked(reason.text()),
         (Property::Exists(_) | Property::Missing, _) => Verdict::Fine,
     }
 }
 
-fn verdict_on_type(metaobject: &str, types: &ThemeTypes) -> Verdict {
+/// A hint doesn't name one of the `other_texts` that the key can be.
+fn verdict_on_type(metaobject: &str, other_texts: &[String], types: &ThemeTypes) -> Verdict {
     let definitions = &types.definitions;
     match why_type_is_unknown(metaobject, definitions) {
         None => Verdict::Fine,
         Some(Reason::NoMetaobjectType) => {
             let files = definitions.files_covering_metaobject(metaobject);
             let fields = definitions.metaobject_fields();
-            let names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
+            let mut names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
+            names.retain(|name| !other_texts.iter().any(|text| text == name));
             let similar = closest_spelling(metaobject, &names);
             Verdict::Mistake {
                 message: format!(
@@ -141,7 +145,12 @@ fn message_on_field(field: &str, metaobjects: &[String], types: &ThemeTypes) -> 
     )
 }
 
-fn hint_on_field(field: &str, metaobjects: &[String], types: &ThemeTypes) -> String {
+fn hint_on_field(
+    field: &str,
+    read: &PropertyRead,
+    metaobjects: &[String],
+    types: &ThemeTypes,
+) -> String {
     let in_system = types.objects.property_names("metaobject_system");
     if in_system.contains(&field) {
         return format!("Shopify has it under `system`: read it with `.system.{field}`.");
@@ -152,6 +161,7 @@ fn hint_on_field(field: &str, metaobjects: &[String], types: &ThemeTypes) -> Str
             names.push(name);
         }
     }
+    read.leave_out_other_texts(&mut names);
     with_likely_name(closest_spelling(field, &names))
 }
 
@@ -430,6 +440,44 @@ mod tests {
         let disagreeing = definitions_of(&[("a.json", STORE), ("b.json", &other)]);
         let found = verdicts(&files[..], disagreeing);
         assert_eq!(found[1], "definitions files give it two types");
+    }
+
+    #[test]
+    fn a_type_and_a_field_can_be_a_key_in_brackets() {
+        let with_keys = |keys: &str, read: &str| {
+            let code = format!(
+                "{{% assign keys = '{keys}' | split: ',' %}}{{% for key in keys %}}{read}{{% endfor %}}"
+            );
+            verdicts_in(&code)
+        };
+        let and_key = |message: String, key: &str| {
+            let place = "store.json (from example.myshopify.com). ";
+            let key = format!("{place}The key in the brackets can be `{key}`. ");
+            message.replace(place, &key)
+        };
+        let mistake = and_key(missing_type("autor", "Did you mean `author`? "), "autor");
+        assert_eq!(
+            with_keys("publisher,autor", "{{ metaobjects[key] }}"),
+            [mistake]
+        );
+        // The hint doesn't name the other text, which the code has on purpose.
+        let mistake = and_key(missing_type("autor", ""), "autor");
+        assert_eq!(
+            with_keys("author,autor", "{{ metaobjects[key] }}"),
+            [mistake]
+        );
+
+        let read = "{{ metaobjects.author.jane[key].value }}";
+        assert_eq!(with_keys("biography,friends", read), ["fine"; 2]);
+        let mistake = missing_field("biograpy", "`author`", "Did you mean `biography`? ");
+        let mistake = and_key(mistake, "biograpy");
+        assert_eq!(with_keys("friends,biograpy", read), ["fine", &mistake]);
+        let mistake = and_key(missing_field("biograpy", "`author`", ""), "biograpy");
+        assert_eq!(with_keys("biography,biograpy", read), ["fine", &mistake]);
+
+        // Of two types, one with the field is enough.
+        let read = "{{ metaobjects[key].jane.city }}";
+        assert_eq!(with_keys("author,publisher", read), ["fine"; 2]);
     }
 
     #[test]

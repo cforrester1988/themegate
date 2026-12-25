@@ -232,7 +232,11 @@ fn an_extension_follows_its_own_config() {
             ("extensions/a/dist/blocks/a.liquid", BLOCK),
             (
                 "extensions/a/dist/snippets/b.liquid",
-                "{{ metaobject.name }}",
+                "{{ metaobject.name }}{{ x.title }}",
+            ),
+            (
+                "extensions/a/dist/snippets/c.liquid",
+                "{% render 'b', x: product[y] %}",
             ),
         ],
     );
@@ -246,6 +250,10 @@ fn an_extension_follows_its_own_config() {
     assert_eq!(output["summary"]["errors"], 0, "{}", run.stdout);
     assert!(output["unchecked"]["UnknownProperty"].is_object());
     assert_eq!(output["unchecked"]["UndefinedMetaobject"]["count"], 1);
+    assert_eq!(
+        output["unclearArguments"][0]["path"],
+        "extensions/a/dist/snippets/c.liquid"
+    );
     let message = "the .theme-check.yml in the app's folder isn't used for extensions";
     assert!(run.stderr.contains(message), "{}", run.stderr);
     assert_eq!(run.code, Some(0));

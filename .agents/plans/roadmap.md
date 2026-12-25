@@ -29,7 +29,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 9 | [metafield-definitions](metafield-definitions.done.md) | Metafields the store doesn't define | 8, 18 | done, 8d183ed, off by default |
 | 19 | [metaobject-definitions](metaobject-definitions.done.md) | Metaobject types and fields that don't exist | 9 | done, b980f9f, off by default |
 | 20 | [definition-values](definition-values.done.md) | A missing `.value`, and comparisons a definition rules out | 19 | done, 854685f, off by default |
-| 21 | [following-values](following-values.md) | Types through undocumented snippets, and keys built from known text | 19 | ready |
+| 21 | [following-values](following-values.md) | Types through undocumented snippets, and keys built from known text | 19 | in review |
 | 22 | [definition-changes](definition-changes.md) | What a changed definition or another store would break | 19 | ready |
 | 10 | [snippet-arguments](snippet-arguments.md) | Variables of the wrong type passed to a documented snippet | 8 | ready |
 | | **Stage 5: rename** | | | |

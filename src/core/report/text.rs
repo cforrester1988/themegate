@@ -35,6 +35,7 @@ pub fn format(report: &Report, colour: bool) -> String {
         text.push_str(&format_coverage(coverage));
         text.push('\n');
     }
+    text.push_str(&format_unclear_arguments(&report.unclear_arguments));
     if !report.is_finished() {
         text.push_str(NOT_FINISHED);
     }
@@ -276,6 +277,21 @@ fn format_coverage(coverage: &Coverage) -> String {
         }
     }
     text
+}
+
+/// The way to get more checked: a `{% doc %}` in the snippet, or something clearer in its place.
+fn format_unclear_arguments(arguments: &[Place]) -> String {
+    let Some(first) = arguments.first() else {
+        return String::new();
+    };
+    format!(
+        "gate can't tell what {} for snippets, which leaves code in them unchecked. The first is {}\n",
+        match arguments.len() {
+            1 => "1 argument holds".to_string(),
+            more => format!("{more} arguments hold"),
+        },
+        format_code(first)
+    )
 }
 
 fn format_code(place: &Place) -> String {

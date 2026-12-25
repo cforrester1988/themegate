@@ -2,6 +2,8 @@
 //! such as `product.metafields.custom.lead_tme`. Liquid gives no error for it and prints
 //! nothing.
 
+use crate::check::computed_key::judge_read;
+use crate::check::from_callers::verdict_from_callers;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -10,7 +12,7 @@ use crate::check::similar_name::closest_spelling;
 use crate::core::model::definitions::Definitions;
 use crate::core::model::definitions::SHOPIFY_FILE;
 use crate::core::model::theme::ThemeModel;
-use crate::core::model::typing::follow::PropertyRead;
+use crate::core::model::typing::property_reads::PropertyRead;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
@@ -42,10 +44,11 @@ fn run(theme: &ThemeModel, ignored_namespaces: &[String]) -> Vec<Looked> {
         return looked;
     };
     for placed in types.reads.iter().chain(&types.reads_in_json) {
-        if let Some(verdict) = verdict_on(&placed.read, ignored_namespaces, &types.definitions) {
+        let judge = |read: &PropertyRead| verdict_on(read, ignored_namespaces, &types.definitions);
+        if let Some(verdict) = judge_read(&placed.read, judge) {
             looked.push(Looked {
                 place: placed.place.clone(),
-                verdict,
+                verdict: verdict_from_callers(verdict, placed.from_callers.as_ref()),
             });
         }
     }
@@ -80,7 +83,7 @@ fn verdict_on(
     Some(match read.property {
         Property::Unknown(Reason::NoDefinition) => Verdict::Mistake {
             message: message(&metafields, definitions),
-            hint: Some(hint(&metafields, definitions)),
+            hint: Some(hint(&metafields, read, definitions)),
         },
         Property::Unknown(reason) => Verdict::Unchecked(reason.text()),
         Property::Exists(_) | Property::Missing => Verdict::Fine,
@@ -150,7 +153,7 @@ fn message(metafields: &[Metafield], definitions: &Definitions) -> String {
 }
 
 /// The likely name, and what to do when the code is right and the file is old.
-fn hint(metafields: &[Metafield], definitions: &Definitions) -> String {
+fn hint(metafields: &[Metafield], read: &PropertyRead, definitions: &Definitions) -> String {
     let is_shopifys_file = metafields.iter().any(|metafield| {
         let files = definitions.files_covering(&metafield.kind, &metafield.namespace);
         files.iter().any(|file| file.ends_with(SHOPIFY_FILE))
@@ -162,14 +165,18 @@ fn hint(metafields: &[Metafield], definitions: &Definitions) -> String {
     };
     let likely = metafields
         .iter()
-        .find_map(|metafield| likely_name(metafield, definitions));
+        .find_map(|metafield| likely_name(metafield, read, definitions));
     match likely {
         Some(likely) => format!("{likely} {refresh}"),
         None => refresh.to_string(),
     }
 }
 
-fn likely_name(missing: &Metafield, definitions: &Definitions) -> Option<String> {
+fn likely_name(
+    missing: &Metafield,
+    read: &PropertyRead,
+    definitions: &Definitions,
+) -> Option<String> {
     let mut keys = Vec::new();
     let mut namespaces = Vec::new();
     let mut other_kinds = Vec::new();
@@ -188,6 +195,7 @@ fn likely_name(missing: &Metafield, definitions: &Definitions) -> Option<String>
     if let Some(kind) = other_kinds.first() {
         return Some(format!("It's defined for `{kind}`."));
     }
+    read.leave_out_other_texts(&mut keys);
     let similar = closest_spelling(&missing.key, &keys)
         .or_else(|| closest_spelling(&missing.namespace, &namespaces));
     similar.map(|name| format!("Did you mean `{name}`?"))
@@ -279,6 +287,77 @@ mod tests {
             // An assigned value is read once.
             let found = verdicts("sections/a.liquid", code, store());
             assert_eq!(found, missing(name, hint), "{code}");
+        }
+    }
+
+    /// The keys of a loop over these sizes, and the `READ` inside it.
+    fn in_loop(sizes: &str, inside: &str) -> String {
+        let code = "{% assign sizes = 'SIZES' | split: ',' %}{% for size in sizes %}\
+                    {% assign key = size | append: '_time' %}INSIDE{% endfor %}";
+        code.replace("SIZES", sizes).replace("INSIDE", inside)
+    }
+
+    #[test]
+    fn a_key_is_checked_for_each_text_that_it_can_be() {
+        const READ: &str = "{{ product.metafields.custom[key].value }}";
+        const MAY_NOT_OCCUR: &str = "one of the texts that the key can be doesn't exist, and it \
+                                     isn't sure that it's ever used";
+        let missing_in = |sizes: &str, name: &str, hint: &str, keys: &str| {
+            let found = verdicts("sections/a.liquid", &in_loop(sizes, READ), store());
+            let name = format!("`product.metafields.custom.{name}`");
+            let message = missing(&name, hint).remove(0);
+            let (message, hint) = message.split_once("). ").unwrap();
+            let expected = format!("{message}). The key in the brackets can be {keys}. {hint}");
+            // What `.value` holds isn't for this check.
+            assert_eq!(found, [expected], "{sizes}");
+        };
+        // The second message has the hint of the key that it names first.
+        missing_in(
+            "leed,zzzz",
+            "leed_time",
+            "Did you mean `lead_time`? ",
+            "`leed_time`, and the same goes for `zzzz_time`",
+        );
+        // Not the other text, which the code has on purpose.
+        missing_in("lead,leed", "leed_time", "", "`leed_time`");
+        missing_in(
+            "a,lead,b,zzzz",
+            "a_time",
+            "",
+            "`a_time`, and the same goes for `b_time`, `zzzz_time`",
+        );
+        let many: Vec<String> = (10..22).map(|number| number.to_string()).collect();
+        let named: Vec<String> = (11..20).map(|number| format!("`{number}_time`")).collect();
+        let keys = format!(
+            "`10_time`, and the same goes for {} and 2 more",
+            named.join(", ")
+        );
+        missing_in(&many.join(","), "10_time", "", &keys);
+
+        let no_metafield = in_loop("lead,zzz", "{{ product[key] }}");
+        assert!(verdicts("sections/a.liquid", &no_metafield, store()).is_empty());
+
+        let in_branch = format!("{{% if size == 'lead' %}}{READ}{{% endif %}}");
+        let too_long: Vec<String> = (0..51).map(|number| number.to_string()).collect();
+        let too_many = "the property's name can be more texts than gate follows";
+        let from_setting = "{% assign key = section.settings.key | append: '_time' %}";
+        for (code, expected) in [
+            (in_loop("lead", READ), "fine"),
+            (in_loop("lead", &in_branch), "fine"),
+            (in_loop("lead,zzz", &in_branch), MAY_NOT_OCCUR),
+            (in_loop(&too_long.join(","), READ), too_many),
+            (
+                format!("{from_setting}{READ}"),
+                "the property's name is only known when the page is built",
+            ),
+            // One key exists and one can't be decided.
+            (
+                in_loop("lead", READ).replace(".custom", "['app--1--x']"),
+                "an app can hide its definitions, and no file covers them",
+            ),
+        ] {
+            let found = verdicts("sections/a.liquid", &code, store());
+            assert_eq!(found, [expected], "{code}");
         }
     }
 

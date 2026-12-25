@@ -23,9 +23,11 @@ use crate::core::model::theme::read_extension;
 use crate::core::model::theme::read_theme;
 use crate::core::model::typing::theme_types::TypeSources;
 use crate::core::objects::list::ObjectList;
+use crate::core::objects::reason::Reason;
 use crate::core::project::FolderKind;
 use crate::core::report::Coverage;
 use crate::core::report::Finding;
+use crate::core::report::Place;
 use crate::core::report::Source;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
@@ -48,6 +50,8 @@ const OWN_CHECKS: [OwnCheck; 6] = [
 pub struct OwnResults {
     pub findings: Vec<Finding>,
     pub coverage: Vec<Coverage>,
+    /// Empty when no check left anything unchecked because of them.
+    pub unclear_arguments: Vec<Place>,
     /// Why some of the checking couldn't be done.
     pub problems: Vec<Problem>,
 }
@@ -158,6 +162,13 @@ fn run_on(theme: &ThemeModel, checks: &[(OwnCheck, CheckSettings)]) -> OwnResult
                 format!("The check {} crashed. Its message: {message}", check.name),
             )),
         }
+    }
+    let reason = Reason::UnclearArgument.text();
+    let mut coverage = results.coverage.iter();
+    if coverage.any(|coverage| coverage.unchecked.contains_key(reason))
+        && let Some(types) = &theme.types
+    {
+        results.unclear_arguments = types.unclear_arguments.clone();
     }
     results
 }
