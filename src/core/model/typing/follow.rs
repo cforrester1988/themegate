@@ -155,7 +155,7 @@ impl Follower<'_> {
                     }
                 }
                 Step::Count(name) => {
-                    let is_parameter = self.context.is_given(name);
+                    let is_parameter = self.context.can_get(name);
                     names.count(name, first_value(name, self.context), is_parameter);
                 }
                 Step::Render(tag) => {

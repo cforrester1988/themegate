@@ -203,21 +203,21 @@ fn build_model(
     let all_meanings = find_meanings(&files);
     if let Some(types) = &mut types {
         let schemas = schemas_of(&files);
-        let json: Vec<&JsonFile> = json_files
+        let places_with_settings: Vec<&JsonFile> = json_files
             .iter()
             .chain(config_files)
             .chain(&schemas)
             .collect();
-        let found = find_code_in_settings(&json);
-        let code = found.as_ref().map(|found| {
-            let found = found.iter().zip(&json);
-            let found = found.flat_map(|(settings, json)| {
-                let json = &json.source;
-                settings
-                    .iter()
-                    .map(move |setting| CodeInSetting { setting, json })
-            });
-            found.collect()
+        let settings_with_code = find_code_in_settings(&places_with_settings);
+        let code = settings_with_code.as_ref().map(|settings_by_file| {
+            let mut code = Vec::new();
+            for (in_file, file) in settings_by_file.iter().zip(&places_with_settings) {
+                for setting in in_file {
+                    let json = &file.source;
+                    code.push(CodeInSetting { setting, json });
+                }
+            }
+            code
         });
         add_uses(types, &files, &all_meanings, &settings, &pages, code);
     }

@@ -134,7 +134,7 @@ fn first_type(name: &str, context: &Context) -> Type {
     if let Some(parameter) = parameters.find(|parameter| parameter.name == name) {
         return parameter_type(parameter.type_name.as_ref(), context);
     }
-    if context.is_given(name) {
+    if context.can_get(name) {
         return Type::Unknown(Reason::FromOtherFile);
     }
     if let Some(from_shopify) = type_from_shopify(name, context) {

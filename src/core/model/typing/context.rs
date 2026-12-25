@@ -47,10 +47,10 @@ impl Context<'_> {
     }
 
     /// Whether the file can get this name from code that renders it, or declares it.
-    pub fn is_given(&self, name: &str) -> bool {
+    pub fn can_get(&self, name: &str) -> bool {
         let is_snippet = self.file.kind == FileKind::Snippet;
         let given = self.names_given.get(&self.file.name);
-        self.meanings.is_given(name) || is_snippet && given.is_some_and(|given| given.has(name))
+        self.meanings.is_parameter(name) || is_snippet && given.is_some_and(|given| given.has(name))
     }
 
     /// Whether every file that renders this one gives all of these parameters a value.

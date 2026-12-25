@@ -194,11 +194,11 @@ impl Meanings {
     }
 
     /// Whether the file gets this name from one that renders it, or declares it.
-    pub fn is_given(&self, name: &str) -> bool {
+    pub fn is_parameter(&self, name: &str) -> bool {
         self.given.contains_key(name)
     }
 
-    pub fn given_names(&self) -> impl Iterator<Item = &String> {
+    pub fn parameter_names(&self) -> impl Iterator<Item = &String> {
         self.given.keys()
     }
 

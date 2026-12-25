@@ -85,7 +85,9 @@ pub fn names_of_arguments(call: &Call, snippet: &str) -> Vec<String> {
 /// file sets itself are left to `Meanings`, which says that they're shared.
 pub fn names_shared_by(context: &Context, given: &NamesBySnippet) -> NamesGiven {
     let mut shared = NamesGiven::default();
-    shared.names.extend(context.meanings.given_names().cloned());
+    shared
+        .names
+        .extend(context.meanings.parameter_names().cloned());
     if context.in_setting.is_some() {
         // `Meanings` only knows the files.
         shared.names.extend(context.meanings.names_set().cloned());
