@@ -26,6 +26,10 @@ module FilterCalls
     # The gem reports a filter that Shopify doesn't have either.
     return super unless is_built || registers[:shopify_filters].include?(filter)
 
+    input = arguments.first
+    changed = input.after_filter(filter) if input.is_a?(PartlyKnown)
+    return changed if changed
+
     found = unknown_input(filter, *arguments)
     return found if found
     return unknown("the filter #{filter}") unless is_built

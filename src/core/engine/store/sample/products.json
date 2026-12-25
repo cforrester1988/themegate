@@ -27,7 +27,8 @@
       "images": [{"$handle": "linen-shirt-1.jpg"}, {"$handle": "linen-shirt-2.jpg"}],
       "media": [
         {"$handle": "linen-shirt-1.jpg", "$type": "image"},
-        {"$handle": "linen-shirt-2.jpg", "$type": "image"}
+        {"$handle": "linen-shirt-2.jpg", "$type": "image"},
+        {"$handle": "linen-shirt-video", "$type": "external_video"}
       ],
       "featured_image": {"$handle": "linen-shirt-1.jpg"},
       "featured_media": {"$handle": "linen-shirt-1.jpg", "$type": "image"},

@@ -41,6 +41,8 @@ module ImageFilters
     "product" => "featured_image", "variant" => "image",
   }.freeze
 
+  MEDIA = ["external_video", "generic_media", "media", "model", "video"].freeze
+
   # No page says what comes without a picture. Users have seen the error for these three:
   # https://github.com/0xtlt/local-storefront/issues/124
   # https://github.com/Shopify/liquid/issues/1697
@@ -104,6 +106,9 @@ module ImageFilters
     return unknown("image_url with a text") if input.is_a?(String)
     no_picture("nothing") if input.nil?
     return input if input.is_a?(ThemeObject) && input.type_name == "image"
+
+    # Not on the page, but Dawn does it for the videos of a product.
+    return unknown("image_url with #{input.type_name}") if input.is_a?(ThemeObject) && MEDIA.include?(input.type_name)
 
     property = PICTURES[input.type_name] if input.is_a?(ThemeObject)
     fail_with("image_url needs an image, not #{describe(input)}") if property.nil?

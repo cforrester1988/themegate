@@ -5,8 +5,13 @@
 class ExternalVideoAddress
   include PartlyKnown
 
+  CHANGE_THE_TEXT = [
+    "append", "prepend", "remove", "remove_first", "remove_last", "replace", "replace_first", "replace_last",
+  ].freeze
+
   attr_reader :video, :address
 
+  # `address` is an unknown value when the documentation doesn't say what the options do.
   def initialize(video, address)
     @video = video
     @address = address
@@ -16,8 +21,38 @@ class ExternalVideoAddress
     "the address from external_video_url without external_video_tag"
   end
 
+  def to_unknown
+    address.is_a?(Unknown) ? address : super
+  end
+
   def known_in_filter?(filter)
     filter == "external_video_tag"
+  end
+
+  def after_filter(filter)
+    ChangedVideoAddress.new(self) if CHANGE_THE_TEXT.include?(filter)
+  end
+end
+
+# That address after a filter such as `replace`. How it reads isn't known, but it's only a
+# text now, and `external_video_tag` refuses those.
+class ChangedVideoAddress
+  include PartlyKnown
+
+  def initialize(address)
+    @address = address
+  end
+
+  def to_unknown
+    @address.to_unknown
+  end
+
+  def known_in_filter?(filter)
+    filter == "external_video_tag"
+  end
+
+  def after_filter(filter)
+    self if @address.after_filter(filter)
   end
 end
 
@@ -35,12 +70,9 @@ module ExternalVideoFilters
     found = Unknown.in([host, id, shop])
     return found if found
     # The page has no output for one from Vimeo.
-    return unknown("external_video_url with a video from #{host}") unless host == "youtube"
-
-    query = player_options(options, shop)
-    return query if query.is_a?(Unknown)
-
-    ExternalVideoAddress.new(video, "https://www.youtube.com/embed/#{id}?#{query}")
+    query = host == "youtube" ? player_options(options, shop) : unknown("external_video_url with a video from #{host}")
+    address = query.is_a?(Unknown) ? query : "https://www.youtube.com/embed/#{id}?#{query}"
+    ExternalVideoAddress.new(video, address)
   end
 
   # https://shopify.dev/docs/api/liquid/filters/external_video_tag
@@ -50,9 +82,14 @@ module ExternalVideoFilters
     is_media = input.is_a?(ThemeObject) && ["media", "image", "model", "video", "external_video"].include?(input.type_name)
     input = external_video_url(input) if is_media
     return input if input.is_a?(Unknown)
+    if input.is_a?(ChangedVideoAddress)
+      fail_with("external_video_tag needs the address as external_video_url gives it. Another filter has changed it")
+    end
     unless input.is_a?(ExternalVideoAddress)
       fail_with("external_video_tag needs a video, or the address from external_video_url, not #{describe(input)}")
     end
+
+    return input.address if input.address.is_a?(Unknown)
 
     # The example has one, `class`. In which order Shopify prints more of them isn't said.
     managed = ["frameborder", "allow", "allowfullscreen", "src", "title"]

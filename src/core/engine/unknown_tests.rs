@@ -79,6 +79,11 @@ fn an_unknown_value_leaves_the_rest_and_is_counted_once() {
             "yes",
         ),
         (
+            "{% assign x = 1 | payment_terms %}{% assign list = '' | split: ',' %}\
+             {% if list contains x %}yes{% else %}no{% endif %}",
+            "no",
+        ),
+        (
             "{% assign x = 1 | payment_terms %}{% for i in (1..x) %}{{ i }}!{% endfor %}",
             "MARK!",
         ),

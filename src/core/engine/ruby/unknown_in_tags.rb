@@ -45,8 +45,9 @@ module UnknownInConditions
     return answer_for_absent(right, left, operator) if ABSENT.include?(left)
     return answer_for_absent(left, right, operator) if ABSENT.include?(right)
     return answer_for_empty_text(operator, context) if empty_text_and_quotes?(left, right)
-    # `list contains 'a'` is known as soon as one of the known items is an `a`.
-    return if operator == "contains" && left.is_a?(Array) && left.include?(right)
+    # `list contains 'a'` is known as soon as one of the known items is an `a`, and an empty
+    # list has nothing.
+    return if operator == "contains" && left.is_a?(Array) && (left.empty? || left.include?(right))
 
     return if known_comparison?(left, operator, right) || known_comparison?(right, operator, left)
 
