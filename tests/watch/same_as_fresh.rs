@@ -2,6 +2,7 @@
 //! or an old result would look like a theme without mistakes.
 
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::Path;
 
 use crate::common::small_themes::{folder, theme};
@@ -12,8 +13,11 @@ enum Edit {
     Save(&'static str, &'static str),
     Delete(&'static str),
     Rename(&'static str, &'static str),
+    /// Makes a link, with the place it leads to.
+    Link(&'static str, &'static str),
+    NewFolder(&'static str),
 }
-use Edit::{Delete, Rename, Save};
+use Edit::{Delete, Link, NewFolder, Rename, Save};
 
 impl Edit {
     fn make(&self, folder: &Path) {
@@ -21,6 +25,8 @@ impl Edit {
             Save(path, text) => save(folder, path, text),
             Delete(path) => delete(folder, path),
             Rename(from, to) => fs::rename(folder.join(from), folder.join(to)).unwrap(),
+            Link(path, to) => symlink(to, folder.join(path)).unwrap(),
+            NewFolder(path) => fs::create_dir(folder.join(path)).unwrap(),
         }
     }
 
@@ -31,7 +37,7 @@ impl Edit {
             path.strip_prefix(below).unwrap_or(path).to_string()
         };
         let paths = match self {
-            Save(path, _) | Delete(path) => vec![path],
+            Save(path, _) | Delete(path) | Link(path, _) | NewFolder(path) => vec![path],
             // One of them can be a place that isn't looked at.
             Rename(from, to) => vec![from, to],
         };
@@ -170,6 +176,52 @@ fn json_files_and_assets() {
     expect_the_same("fresh-json", &theme, "", &edits);
 }
 
+/// Shopify's rules and gate's own open some files by their path, also where a search for all
+/// files of the theme doesn't get to.
+#[test]
+fn files_behind_links_and_hidden_ones() {
+    let page = "{{ 'more/deep/a.png' | asset_url | image_tag }}";
+    let files = [
+        ("templates/page.liquid", page),
+        (SECTION, "{% render 'more/deep/a' %}"),
+        ("snippets/lonely.liquid", "a"),
+    ];
+    let theme = theme("fresh-links", &files);
+    let elsewhere = folder("fresh-links-elsewhere", &[("files/a.txt", "")]);
+    fs::rename(theme.join("templates"), elsewhere.join("templates")).unwrap();
+    symlink(
+        "../fresh-links-elsewhere/templates",
+        theme.join("templates"),
+    )
+    .unwrap();
+    fs::create_dir(theme.join("assets")).unwrap();
+    for link in ["assets/more", "snippets/more"] {
+        symlink("../../fresh-links-elsewhere/files", theme.join(link)).unwrap();
+    }
+    let edits = [
+        Save("templates/customers/login.liquid", "{{ settings.gone }}"),
+        Save("templates/customers/login.liquid", "{{ settings.missing }}"),
+        Delete("templates/customers"),
+        Save("snippets/more/deep/a.liquid", "a"),
+        Save("assets/more/deep/a.png", "a"),
+        Delete("assets/more"),
+        Delete("snippets/more/deep"),
+        Save("sections/.old.liquid", "{% render 'lonely' %}"),
+        Delete("sections/.old.liquid"),
+    ];
+    expect_the_same("fresh-links", &theme, "", &edits);
+}
+
+/// Without the folder, Shopify's rules can't tell which snippets are in use.
+#[test]
+fn a_folder_without_files() {
+    let section = r#"{% content_for 'blocks' %}{% render 'price' %}{% schema %}{ "name": "Main", "blocks": [{ "type": "@theme" }] }{% endschema %}"#;
+    let files = [(SECTION, section), (SNIPPET, "a")];
+    let theme = theme("fresh-folder", &files);
+    let edits = [NewFolder("blocks"), Delete("blocks")];
+    expect_the_same("fresh-folder", &theme, "", &edits);
+}
+
 const DEFINITIONS: &str = r#"{ "product": [{ "key": "lead_time", "namespace": "custom",
     "type": { "name": "single_line_text_field", "category": "TEXT" } }] }"#;
 
@@ -215,6 +267,66 @@ fn the_config_and_what_it_names() {
         Delete("example.app.toml"),
     ];
     expect_the_same("fresh-config", &theme, "", &edits);
+}
+
+#[test]
+fn what_the_config_needs_from_node_modules() {
+    let page = ("templates/page.liquid", "{{ nothing }}");
+    let theme = theme("fresh-modules", &[page]);
+    let edits = [
+        Save(CONFIG, "require: rules/index.js\n"),
+        Save("node_modules/rules/index.js", ""),
+        Delete("node_modules"),
+        Save(CONFIG, "extends: ./base:1.yml\n"),
+        Save("base:1.yml", "require: [rules/index.js]\n"),
+        Save("node_modules/rules/index.js", ""),
+        Delete("node_modules/rules/index.js"),
+    ];
+    expect_the_same("fresh-modules", &theme, "", &edits);
+}
+
+/// As some package managers fill `node_modules`.
+#[test]
+fn a_config_behind_a_link() {
+    let files = [
+        ("templates/page.liquid", "{{ nothing }}"),
+        (
+            "packages/a/base.yml",
+            "UndefinedObject:\n  severity: info\n",
+        ),
+        (
+            "packages/b/base.yml",
+            "UndefinedObject:\n  severity: error\n",
+        ),
+        ("node_modules/a.txt", ""),
+    ];
+    let theme = theme("fresh-linked-config", &files);
+    let edits = [
+        Save(CONFIG, "extends: shared/base.yml\n"),
+        Link("node_modules/shared", "../packages/a"),
+        Delete("node_modules/shared"),
+        Link("node_modules/shared", "../packages/b"),
+        Save(
+            "packages/b/base.yml",
+            "UndefinedObject:\n  enabled: false\n",
+        ),
+    ];
+    expect_the_same("fresh-linked-config", &theme, "", &edits);
+}
+
+/// What Shopify's CLI writes is read without a word about it in the config.
+#[test]
+fn definitions_that_the_config_does_not_name() {
+    let page = "{{ product.metafields.custom.lead_tme }}";
+    let config = "UndefinedMetafield:\n  enabled: true\n";
+    let files = [("templates/page.liquid", page), (CONFIG, config)];
+    let theme = theme("fresh-definitions", &files);
+    let edits = [
+        Save(".shopify/metafields.json", "{"),
+        Save(".shopify/metafields.json", DEFINITIONS),
+        Delete(".shopify"),
+    ];
+    expect_the_same("fresh-definitions", &theme, "", &edits);
 }
 
 #[test]

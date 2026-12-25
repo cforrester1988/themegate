@@ -8,6 +8,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::core::baseline::Baseline;
+use crate::core::model::definitions::SHOPIFY_FILE;
 use crate::core::project;
 use crate::core::project::Project;
 use crate::core::project::THEME_FOLDERS;
@@ -75,7 +76,12 @@ impl Places {
     /// `folder` is the one with the config. Gives the one with the theme's files.
     fn add_theme(&mut self, folder: &Path) -> PathBuf {
         self.paths.extend(config_files(folder));
-        self.paths.extend(definition_files(folder));
+        let mut definitions = definition_files(folder);
+        if definitions.is_empty() {
+            // It's read without a word about it in the config.
+            definitions.push(folder.join(SHOPIFY_FILE));
+        }
+        self.paths.extend(definitions);
         let root = config::root_of(folder).unwrap_or(folder.to_path_buf());
         self.theme_roots.push(root.clone());
         root

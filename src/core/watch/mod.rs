@@ -98,8 +98,9 @@ fn wait_until_quiet(
     printer: &mut Printer,
 ) -> io::Result<()> {
     loop {
-        if files.waited_too_long() {
+        if files.should_tell_user() {
             print_no_quiet_moment(files, has_result, printer)?;
+            files.remember_user_was_told();
         }
         if files.stay_quiet() {
             return Ok(());

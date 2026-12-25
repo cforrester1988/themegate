@@ -37,6 +37,16 @@ const FOLDERS: [(&str, FileKind); 7] = [
     ("snippets", FileKind::Snippet),
 ];
 
+/// The folders where nothing but Shopify's rules and the reading of settings and texts looks.
+const OTHER_FOLDERS: [&str; 3] = ["assets", "config", "locales"];
+
+/// Every folder of a theme in which a check opens files. `--watch` looks in the same ones, so a
+/// folder that is added above is watched too.
+pub fn theme_folders() -> Vec<&'static str> {
+    let folders = FOLDERS.iter().map(|(folder, _)| *folder);
+    folders.chain(OTHER_FOLDERS).collect()
+}
+
 /// The problem says which folder can't be read.
 pub fn list_liquid_files(theme_root: &Path) -> Result<Vec<LiquidPath>, Problem> {
     let mut files = Vec::new();

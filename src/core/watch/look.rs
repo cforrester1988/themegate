@@ -10,14 +10,16 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use crate::core::project::THEME_FOLDERS;
 use crate::core::project::all_files::find_all_files;
 use crate::core::project::app_paths::full_path;
 use crate::core::project::extension_folders::names_in;
 use crate::core::project::extension_folders::search;
+use crate::core::project::files::theme_folders;
+use crate::core::project::files_by_path::find_files_by_path;
 use crate::core::watch::places::Places;
 
-/// What was at each path. A file that a folder doesn't hold any more has no entry.
+/// What was at each path. A file that a folder doesn't hold any more has no entry, or `Nothing`
+/// where gate looks for it by its path.
 #[derive(PartialEq)]
 pub struct Look {
     seen: BTreeMap<PathBuf, Seen>,
@@ -59,18 +61,29 @@ impl Look {
         look
     }
 
+    pub fn covers(&self, path: &Path) -> bool {
+        self.seen.contains_key(path)
+    }
+
     /// The paths where something else was seen, or something in only one of the two.
     pub fn differences(&self, other: &Look) -> BTreeSet<PathBuf> {
         // Nearly always nothing changed, and this finds out much faster than the rest.
         if self.seen == other.seen {
             return BTreeSet::new();
         }
-        let is_different = |path: &&PathBuf| self.seen.get(*path) != other.seen.get(*path);
+        let is_different = |path: &&PathBuf| self.what_is_at(path) != other.what_is_at(path);
         let paths = self.seen.keys().chain(other.seen.keys());
         paths.filter(is_different).cloned().collect()
     }
 
+    fn what_is_at(&self, path: &Path) -> &Seen {
+        self.seen.get(path).unwrap_or(&Seen::Nothing)
+    }
+
     fn add(&mut self, path: &Path) {
+        if self.seen.contains_key(path) {
+            return;
+        }
         let seen = see(path).unwrap_or_else(|error| {
             // A link to nothing isn't the same as nothing: gate can't read it.
             if error.kind() == io::ErrorKind::NotFound && !path.is_symlink() {
@@ -93,34 +106,19 @@ impl Look {
 
     fn add_theme(&mut self, root: &Path) {
         self.add(root);
-        // Without one of them it's no theme.
-        for name in THEME_FOLDERS {
+        // Whether one is there matters too: without some of them it's no theme.
+        for name in theme_folders() {
             self.add(&root.join(name));
         }
-        let found = find_all_files(root);
-        for file in found.files {
-            self.add(&root.join(file));
-        }
-        for (folder, reason) in found.unreadable_folders {
-            let folder = root.join(folder);
-            self.seen.insert(folder, Seen::Unreadable(reason));
-        }
-        self.add_assets(&root.join("assets"));
-    }
-
-    /// Rules ask whether an asset is there and how large it is, and read the CSS and JavaScript.
-    fn add_assets(&mut self, folder: &Path) {
-        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            // Not a link to one, which could lead back to a folder above.
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                self.add_assets(&path);
-                continue;
+        for found in [find_all_files(root), find_files_by_path(root)] {
+            for file in found.files {
+                self.add(&root.join(file));
             }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            // Editors keep what isn't saved yet in hidden files.
-            if !name.starts_with('.') || name.ends_with(".css") || name.ends_with(".js") {
-                self.add(&path);
+            for (folder, reason) in found.unreadable_folders {
+                let folder = root.join(folder);
+                if self.seen.get(&folder) != Some(&Seen::Nothing) {
+                    self.seen.insert(folder, Seen::Unreadable(reason));
+                }
             }
         }
     }
@@ -135,6 +133,8 @@ impl Look {
             let path = full_path(app, &problem.path.unwrap_or_default());
             self.seen.insert(path, Seen::Unreadable(problem.message));
         }
+        // A folder without an extension in it leaves no other trace here. But when nothing fits
+        // what `extension_directories` names, that's a problem, which the first such folder ends.
         let directory = app.join(directory);
         let fitting = if search.has_fitting_folder {
             Seen::Folder(directory.clone())

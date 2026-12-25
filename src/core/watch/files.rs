@@ -29,11 +29,11 @@ pub struct WatchedFiles {
     last_look: Look,
     next_look: Instant,
     /// The files that changed and that no result has named yet.
-    changed: BTreeSet<String>,
+    changed: BTreeSet<PathBuf>,
     /// When the first of them did.
     changing_since: Option<Instant>,
-    /// Whether `waited_too_long` has said so since then.
-    has_said_too_long: bool,
+    /// Whether the user has heard since then that it takes long.
+    has_told_user: bool,
 }
 
 impl WatchedFiles {
@@ -47,7 +47,7 @@ impl WatchedFiles {
             next_look: Instant::now() + SHORTEST_REST,
             changed: BTreeSet::new(),
             changing_since: None,
-            has_said_too_long: false,
+            has_told_user: false,
         }
     }
 
@@ -60,17 +60,27 @@ impl WatchedFiles {
         if differences.is_empty() {
             return false;
         }
-        let names = differences.iter().map(|path| self.places.name_of(path));
-        self.changed.extend(names);
+        self.changed.extend(differences);
         self.changing_since.get_or_insert(start);
-
         self.last_look = look;
-        // The change can lead to other files, as a new name under `extends` does.
-        let places = Places::of(&self.path, self.uses_baseline);
-        if places != self.places {
-            (self.places, self.last_look) = look_everywhere(&self.path, self.uses_baseline);
-        }
+        self.follow_to_other_places();
         true
+    }
+
+    /// The change can lead to other files, as a new name under `extends` does. Those count as
+    /// changed too: they can have been saved together with it.
+    fn follow_to_other_places(&mut self) {
+        let places = Places::of(&self.path, self.uses_baseline);
+        if places == self.places {
+            return;
+        }
+        let (places, look) = look_everywhere(&self.path, self.uses_baseline);
+        let mut differences = look.differences(&self.last_look);
+        // A run doesn't read the others any more, and that's all that changed about them.
+        differences.retain(|path| look.covers(path) || !path.exists());
+        self.changed.extend(differences);
+        self.places = places;
+        self.last_look = look;
     }
 
     /// The same as `look` for a run to ask as often as it likes: between two looks it says no.
@@ -90,25 +100,38 @@ impl WatchedFiles {
         !self.look()
     }
 
+    /// Sorted, with the paths as the findings have them. A folder is among them only when that's
+    /// all there is to say, not beside the files in it.
     pub fn changed(&self) -> Vec<String> {
-        self.changed.iter().cloned().collect()
+        let mut names = BTreeSet::new();
+        for path in &self.changed {
+            // What's in a folder comes right after it.
+            let mut from_here = self.changed.range(path.clone()..);
+            let next = from_here.nth(1);
+            if !next.is_some_and(|next| next.starts_with(path)) {
+                names.insert(self.places.name_of(path));
+            }
+        }
+        names.into_iter().collect()
     }
 
-    /// Whether changes have waited for a result for so long that the user should hear why. Says
-    /// yes only once until there's a result.
-    pub fn waited_too_long(&mut self) -> bool {
+    /// Whether changes have waited for a result for so long that the user should hear why.
+    pub fn should_tell_user(&self) -> bool {
         let since = self.changing_since;
         let is_too_long = since.is_some_and(|since| since.elapsed() >= LONGEST_WAIT);
-        let is_news = is_too_long && !self.has_said_too_long;
-        self.has_said_too_long |= is_too_long;
-        is_news
+        is_too_long && !self.has_told_user
+    }
+
+    /// Once is enough until there's a result.
+    pub fn remember_user_was_told(&mut self) {
+        self.has_told_user = true;
     }
 
     /// After a result that covers all of them.
     pub fn forget_changes(&mut self) {
         self.changed.clear();
         self.changing_since = None;
-        self.has_said_too_long = false;
+        self.has_told_user = false;
     }
 }
 
@@ -118,8 +141,9 @@ fn rest_after(look: Duration) -> Duration {
     rest.clamp(SHORTEST_REST, LONGEST_REST).max(look)
 }
 
-/// Finds the places again after the look. When they aren't the same, a file that leads to them
-/// changed in between, and the look can have missed something.
+/// A first look at all places, which doesn't compare with an earlier one. It finds the places
+/// again afterwards: when they aren't the same, a file that leads to them changed in between, and
+/// the look can have missed something.
 fn look_everywhere(path: &Path, uses_baseline: bool) -> (Places, Look) {
     loop {
         let places = Places::of(path, uses_baseline);

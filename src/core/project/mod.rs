@@ -5,6 +5,7 @@ pub mod app_files;
 pub mod app_paths;
 pub mod extension_folders;
 pub mod files;
+pub mod files_by_path;
 pub mod find_extensions;
 pub mod replace_file;
 pub mod schema_text;
