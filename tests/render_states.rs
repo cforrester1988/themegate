@@ -357,3 +357,32 @@ fn a_region_uses_the_texts_of_its_language_and_a_theme_without_texts_needs_none(
     assert_eq!(report["rendered"]["languages"], json!(["en"]));
     assert_eq!(report["rendered"]["leftOut"], json!({}));
 }
+
+#[test]
+fn a_state_shows_the_data_of_the_theme_and_is_left_out_when_its_name_is_wrong() {
+    let data = json!({
+        "product": {
+            "clay-mug": { "variants": [{ "title": "Small" }, { "title": "Large" }] },
+            "cotton-scarf": { "title": "Our scarf" },
+        },
+        "globals": { "cart": { "currency": { "iso_code": "EUR" } } },
+    });
+    let name = "render-states-own-data";
+    let files = [
+        ("templates/product.liquid", "{{ product.title }}"),
+        (
+            "templates/cart.liquid",
+            "{{ cart.currency.iso_code }} {{ cart.item_count }} {{ cart.empty? }}",
+        ),
+        ("tests/store/data.json", &data.to_string()),
+    ];
+    let (folder, report) = html_of(name, &theme(name, &files));
+    let left_out = "templates/product.liquid with a product that has one variant, because the \
+        theme's own data makes `product/clay-mug` another one";
+    assert_eq!(report["rendered"]["leftOut"], json!({ left_out: 1 }));
+    let read = |path: &str| fs::read_to_string(folder.join(path)).unwrap();
+    let cart = read("states/empty-cart/templates/cart.liquid.html");
+    assert_eq!(cart, "EUR 0 true");
+    let product = read("states/sold-out/templates/product.liquid.html");
+    assert_eq!(product, "Our scarf");
+}

@@ -77,10 +77,23 @@ pub struct Page {
 
 impl PageBuilder<'_> {
     /// `path` is that of a template. The usual state comes first.
-    fn pages_of(&self, path: &str) -> Vec<Page> {
-        let states = states_of(&page_type_of(without_ending(path))).into_iter();
-        let states = states.filter(|state| state.is_none() || self.states);
-        states.map(|state| self.page_in(path, state)).collect()
+    fn pages_of(&mut self, path: &str) -> Vec<Page> {
+        let mut pages = Vec::new();
+        for state in states_of(&page_type_of(without_ending(path))) {
+            if state.is_some() && !self.states {
+                continue;
+            }
+            if let Some(state) = state.filter(|state| !state.is_true_in(&self.values.store)) {
+                let words = state.words;
+                let object = format!("{}/{}", state.page_type, state.handle.unwrap_or_default());
+                self.left_out.push(format!(
+                    "{path} {words}, because the theme's own data makes `{object}` another one"
+                ));
+                continue;
+            }
+            pages.push(self.page_in(path, state));
+        }
+        pages
     }
 
     /// `path` is that of a template.

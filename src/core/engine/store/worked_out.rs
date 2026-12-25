@@ -257,7 +257,7 @@ fn work_out_search(search: &mut Object, given: &Names) {
 }
 
 /// From the lines of the cart. gate doesn't work out what a discount changes.
-fn work_out_cart(cart: &mut Object, given: &Names) {
+pub fn work_out_cart(cart: &mut Object, given: &Names) {
     let Some(Value::Array(items)) = cart.get("items").cloned() else {
         return;
     };

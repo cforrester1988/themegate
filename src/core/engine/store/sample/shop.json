@@ -6,28 +6,6 @@
       "rgb": "51 79 180", "rgba": "51 79 180 / 1.0"
     }
   },
-  "cart": {
-    "empty": {
-      "items": [],
-      "item_count": 0,
-      "empty?": true,
-      "total_price": 0,
-      "original_total_price": 0,
-      "items_subtotal_price": 0,
-      "checkout_charge_amount": 0,
-      "total_discount": 0,
-      "total_weight": 0,
-      "currency": {"iso_code": "USD", "symbol": "$", "name": "United States Dollar"},
-      "cart_level_discount_applications": [],
-      "discount_applications": [],
-      "note": "",
-      "attributes": null,
-      "requires_shipping": false,
-      "taxes_included": false,
-      "duties_included": false,
-      "checkout_fees_enabled": false
-    }
-  },
   "globals": {
     "shop": {
       "id": "1",

@@ -48,6 +48,7 @@ use copies::Copies;
 use copies::CopyOfItself;
 use typed_values::TypedValues;
 use worked_out::work_out;
+use worked_out::work_out_cart;
 
 /// The name under which a file has the variables for every file.
 const GLOBALS: &str = "globals";
@@ -307,6 +308,21 @@ impl Store {
     /// Adds an object that belongs to the theme and not to the store, such as a color scheme.
     pub fn add_object(&mut self, id: String, object: Value) {
         self.objects.insert(id, object);
+    }
+
+    /// Nothing when it isn't known.
+    pub fn property(&self, kind: &str, handle: &str, property: &str) -> Option<&Value> {
+        self.objects.get(&format!("{kind}/{handle}"))?.get(property)
+    }
+
+    /// The shop's cart without its lines.
+    pub fn empty_cart(&self) -> Value {
+        let mut cart = self.globals.get("cart").cloned().unwrap_or_default();
+        if let Value::Object(cart) = &mut cart {
+            cart.insert("items".to_string(), json!([]));
+            work_out_cart(cart, &["items".to_string()].into());
+        }
+        cart
     }
 
     /// The value to pass to a render for one of the store's objects. Nothing when the
