@@ -223,6 +223,118 @@
       "selected_or_first_available_selling_plan_allocation": null,
       "quantity_price_breaks_configured?": false,
       "metafields": null
+    },
+    "cotton-scarf": {
+      "$handle": "straw-hat",
+      "id": 1101,
+      "title": "Cotton scarf",
+      "description": "<p>Thin enough for spring.</p>",
+      "content": "<p>Thin enough for spring.</p>",
+      "tags": ["cotton"],
+      "price": 2600,
+      "price_min": 2600,
+      "price_max": 2600,
+      "available": false,
+      "images": [{"$handle": "cotton-scarf-1.jpg"}],
+      "media": [{"$handle": "cotton-scarf-1.jpg", "$type": "image"}],
+      "featured_image": {"$handle": "cotton-scarf-1.jpg"},
+      "featured_media": {"$handle": "cotton-scarf-1.jpg", "$type": "image"},
+      "options_with_values": [
+        {
+          "name": "Size",
+          "position": 1,
+          "selected_value": {"$handle": "cotton-scarf-short"},
+          "values": [{"$handle": "cotton-scarf-short"}, {"$handle": "cotton-scarf-long"}]
+        }
+      ],
+      "variants": [{"$handle": "cotton-scarf-short"}, {"$handle": "cotton-scarf-long"}],
+      "first_available_variant": null,
+      "selected_or_first_available_variant": {"$handle": "cotton-scarf-short"},
+      "collections": [{"$handle": "all-products"}]
+    },
+    "paper-notebook": {
+      "$handle": "clay-mug",
+      "id": 1108,
+      "title": "Paper notebook",
+      "type": "Home",
+      "description": "<p>Eighty blank pages.</p>",
+      "content": "<p>Eighty blank pages.</p>",
+      "tags": ["paper"],
+      "price": 900,
+      "price_min": 900,
+      "price_max": 900,
+      "images": [],
+      "media": [],
+      "featured_image": null,
+      "featured_media": null,
+      "options_with_values": [
+        {
+          "name": "Title",
+          "position": 1,
+          "selected_value": {"$handle": "paper-notebook-default-title"},
+          "values": [{"$handle": "paper-notebook-default-title"}]
+        }
+      ],
+      "variants": [{"$handle": "paper-notebook-default-title"}],
+      "first_available_variant": {"$handle": "paper-notebook-default-title"},
+      "selected_or_first_available_variant": {"$handle": "paper-notebook-default-title"},
+      "collections": [{"$handle": "all-products"}]
+    },
+    "creme-brulee-dish": {
+      "$handle": "clay-mug",
+      "id": 1111,
+      "title": "Crème brûlée dish \"Grand-mère\" with a lid & two spoons, for slow Sunday evenings at a long table",
+      "type": "Home",
+      "description": "<p>For four people.</p>",
+      "content": "<p>For four people.</p>",
+      "tags": ["kitchen"],
+      "price": 5400,
+      "price_min": 5400,
+      "price_max": 5400,
+      "images": [{"$handle": "creme-brulee-dish-1.jpg"}],
+      "media": [{"$handle": "creme-brulee-dish-1.jpg", "$type": "image"}],
+      "featured_image": {"$handle": "creme-brulee-dish-1.jpg"},
+      "featured_media": {"$handle": "creme-brulee-dish-1.jpg", "$type": "image"},
+      "options_with_values": [
+        {
+          "name": "Title",
+          "position": 1,
+          "selected_value": {"$handle": "creme-brulee-dish-default-title"},
+          "values": [{"$handle": "creme-brulee-dish-default-title"}]
+        }
+      ],
+      "variants": [{"$handle": "creme-brulee-dish-default-title"}],
+      "first_available_variant": {"$handle": "creme-brulee-dish-default-title"},
+      "selected_or_first_available_variant": {"$handle": "creme-brulee-dish-default-title"},
+      "collections": [{"$handle": "all-products"}]
+    },
+    "beeswax-candle": {
+      "$handle": "clay-mug",
+      "id": 1115,
+      "title": "Beeswax candle",
+      "type": "Home",
+      "description": "",
+      "content": "",
+      "tags": ["beeswax"],
+      "price": 1200,
+      "price_min": 1200,
+      "price_max": 1200,
+      "images": [{"$handle": "beeswax-candle-1.jpg"}],
+      "media": [{"$handle": "beeswax-candle-1.jpg", "$type": "image"}],
+      "featured_image": {"$handle": "beeswax-candle-1.jpg"},
+      "featured_media": {"$handle": "beeswax-candle-1.jpg", "$type": "image"},
+      "options_with_values": [
+        {
+          "name": "Title",
+          "position": 1,
+          "selected_value": {"$handle": "beeswax-candle-default-title"},
+          "values": [{"$handle": "beeswax-candle-default-title"}]
+        }
+      ],
+      "variants": [{"$handle": "beeswax-candle-default-title"}],
+      "first_available_variant": {"$handle": "beeswax-candle-default-title"},
+      "selected_or_first_available_variant": {"$handle": "beeswax-candle-default-title"},
+      "collections": [{"$handle": "all-products"}]
     }
   },
   "variant": {
@@ -573,6 +685,64 @@
       "selling_plan_allocations": [],
       "store_availabilities": [],
       "metafields": null
+    },
+    "cotton-scarf-short": {
+      "$handle": "straw-hat-one-size",
+      "id": 1103,
+      "title": "Short",
+      "sku": "COT-1103",
+      "price": 2600,
+      "available": false,
+      "options": [{"$handle": "cotton-scarf-short"}],
+      "option1": "Short",
+      "options_with_values": [{"name": "Size", "value": {"$handle": "cotton-scarf-short"}}],
+      "url": "/products/cotton-scarf?variant=1103",
+      "product": {"$handle": "cotton-scarf"},
+      "inventory_quantity": 0
+    },
+    "cotton-scarf-long": {
+      "$handle": "straw-hat-large",
+      "id": 1104,
+      "title": "Long",
+      "sku": "COT-1104",
+      "price": 2600,
+      "available": false,
+      "options": [{"$handle": "cotton-scarf-long"}],
+      "option1": "Long",
+      "options_with_values": [{"name": "Size", "value": {"$handle": "cotton-scarf-long"}}],
+      "url": "/products/cotton-scarf?variant=1104",
+      "product": {"$handle": "cotton-scarf"},
+      "inventory_quantity": 0
+    },
+    "paper-notebook-default-title": {
+      "$handle": "clay-mug-default-title",
+      "id": 1109,
+      "sku": "PAP-1109",
+      "price": 900,
+      "options": [{"$handle": "paper-notebook-default-title"}],
+      "options_with_values": [{"name": "Title", "value": {"$handle": "paper-notebook-default-title"}}],
+      "url": "/products/paper-notebook?variant=1109",
+      "product": {"$handle": "paper-notebook"}
+    },
+    "creme-brulee-dish-default-title": {
+      "$handle": "clay-mug-default-title",
+      "id": 1112,
+      "sku": "CRE-1112",
+      "price": 5400,
+      "options": [{"$handle": "creme-brulee-dish-default-title"}],
+      "options_with_values": [{"name": "Title", "value": {"$handle": "creme-brulee-dish-default-title"}}],
+      "url": "/products/creme-brulee-dish?variant=1112",
+      "product": {"$handle": "creme-brulee-dish"}
+    },
+    "beeswax-candle-default-title": {
+      "$handle": "clay-mug-default-title",
+      "id": 1116,
+      "sku": "BEE-1116",
+      "price": 1200,
+      "options": [{"$handle": "beeswax-candle-default-title"}],
+      "options_with_values": [{"name": "Title", "value": {"$handle": "beeswax-candle-default-title"}}],
+      "url": "/products/beeswax-candle?variant=1116",
+      "product": {"$handle": "beeswax-candle"}
     }
   },
   "product_option_value": {
@@ -647,6 +817,35 @@
       "swatch": null,
       "product_url": null,
       "variant": {"$handle": "straw-hat-large"}
+    },
+    "cotton-scarf-short": {
+      "$handle": "straw-hat-one-size",
+      "id": 1105,
+      "name": "Short",
+      "available": false,
+      "variant": {"$handle": "cotton-scarf-short"}
+    },
+    "cotton-scarf-long": {
+      "$handle": "straw-hat-large",
+      "id": 1106,
+      "name": "Long",
+      "available": false,
+      "variant": {"$handle": "cotton-scarf-long"}
+    },
+    "paper-notebook-default-title": {
+      "$handle": "clay-mug-default-title",
+      "id": 1110,
+      "variant": {"$handle": "paper-notebook-default-title"}
+    },
+    "creme-brulee-dish-default-title": {
+      "$handle": "clay-mug-default-title",
+      "id": 1113,
+      "variant": {"$handle": "creme-brulee-dish-default-title"}
+    },
+    "beeswax-candle-default-title": {
+      "$handle": "clay-mug-default-title",
+      "id": 1117,
+      "variant": {"$handle": "beeswax-candle-default-title"}
     }
   }
 }

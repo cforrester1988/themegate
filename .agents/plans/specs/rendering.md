@@ -13,10 +13,12 @@ What `gate render` and tests in Vitest (D40) share: what gets rendered, with whi
 ## Data
 
 - **RN6 Typed by Shopify's list.** Every object in the data has a type from Shopify's object list plus our corrections (CK14). A property the type doesn't have is an error in the data. A property it has, but the data leaves out, is unknown. A value of another type than the list has is an error too, with the data file and line, so that the theme isn't blamed for it. For data written in a test, which has no data file, the error names the property.
+  - `{ "$handle": "linen-shirt" }` refers to another object. With other properties beside it, it's a copy of that object with these changes. Where an object is defined, such a copy gets a handle, an ID and an address of its own.
 - **RN7 The sample store** ships with `gate`: a small invented shop written for this project, with no text or pictures from Shopify's themes or anyone's store.
 - **RN8 A theme's own data** goes in `tests/store/` in the theme, in the same format, and wins over the sample store. Shopify ignores that folder.
 - **RN9 Stand-ins.** A setting that points to something only the real store has, such as a collection or a picture, gets the sample store's object under the real handle. The summary counts them.
 - **RN10 The same everywhere.** Date, time zone, language, currency and made-up IDs are fixed. Two runs on the same files print the same bytes.
+- **RN11 States.** A product page is also rendered with a sold-out product, one with one variant and one without a picture, a collection and the cart also empty, and search also without results and before a search. Only the sections whose code can read that object are rendered again, and the layout only for the empty cart. A finding names its state, unless the usual state shows it too.
 
 ## Parts of a page
 

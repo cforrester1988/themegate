@@ -54,7 +54,7 @@ pub fn report_on(
                     if error.kind == ErrorKind::Internal {
                         add_problem(&mut problems, fault_of_gate(&error, &place));
                     } else {
-                        findings.add(error, &place);
+                        findings.add(error, part);
                     }
                 }
             }
@@ -84,7 +84,7 @@ pub fn report_on(
             } else if *asked == Asked::Maybe {
                 summary.add_doubtful(error);
             } else {
-                findings.add(error, &place);
+                findings.add(error, part);
             }
         }
     }

@@ -47,7 +47,11 @@ fn path_of(part: &PlacedPart) -> String {
         },
     };
     let folders = path.split('/').chain(name);
-    let names: Vec<String> = folders.map(file_name_for).collect();
+    let mut names: Vec<String> = folders.map(file_name_for).collect();
+    // In a folder of its own, so that the usual pages are easy to tell from the others.
+    if let Some(state) = part.state {
+        names.splice(..0, ["states".to_string(), state.name.to_string()]);
+    }
     names.join("/")
 }
 

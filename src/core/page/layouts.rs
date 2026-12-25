@@ -8,8 +8,10 @@ use serde_json::Value;
 use crate::core::page::AskedBy;
 use crate::core::page::PartKind;
 use crate::core::page::liquid_tags::name_in_quotes;
+use crate::core::page::page_builder::Page;
 use crate::core::page::page_builder::PageBuilder;
 use crate::core::page::page_objects::page_objects;
+use crate::core::page::page_states::PageState;
 use crate::core::page::suffix_use::SuffixUse;
 use crate::core::page::template_name::name_of;
 use crate::core::page::template_name::page_type_of;
@@ -48,6 +50,7 @@ impl Layout {
 pub struct PageInLayout {
     /// Such as `templates/index.json`.
     pub template: String,
+    pub state: Option<&'static PageState>,
     pub layout: String,
     /// The place of the Liquid template that may choose this layout, if it has a tag for that.
     pub chosen_by: Option<usize>,
@@ -74,11 +77,12 @@ impl PageBuilder<'_> {
                 page.layout.clone(),
                 page_type_of(&template),
                 suffix.map(str::to_string),
+                page.state.map(|state| state.words),
                 page.chosen_by,
             );
             if done.insert(key) {
                 self.add_layout(page, &template);
-            } else if suffix_use == SuffixUse::Slightly {
+            } else if suffix_use == SuffixUse::Slightly && page.state.is_none() {
                 let layout = &page.layout;
                 let reason = format!("{layout} for a template with a suffix, where it may differ");
                 self.left_out.push(reason);
@@ -95,14 +99,18 @@ impl PageBuilder<'_> {
             }
             return;
         }
-        let mut globals = page_objects(template, &self.values.store);
-        globals.insert("content_for_layout".to_string(), page.content);
+        let mut objects = page_objects(template, page.state, &self.values.store);
+        objects.insert("content_for_layout".to_string(), page.content);
         let asked_by = page.chosen_by.map(|part| AskedBy {
             part,
             file: page.layout.clone(),
         });
-        let layout = &page.layout;
-        self.add_file(PartKind::Layout, layout, &page.template, asked_by, globals);
+        let in_state = Page {
+            template: page.template,
+            state: page.state,
+            objects,
+        };
+        self.add_file(PartKind::Layout, &page.layout, in_state, asked_by);
     }
 
     /// Whether the layout, or a section that it places, can be another one for `product.gift`

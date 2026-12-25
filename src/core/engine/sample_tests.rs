@@ -65,6 +65,43 @@ fn the_sample_store_fits_shopifys_list() {
     assert_eq!(store.err(), None);
 }
 
+/// So one render of a collection page shows the product cards in all these states.
+#[test]
+fn the_usual_collection_has_a_product_in_each_state() {
+    let conditions = [
+        "product.available == false",
+        "product.has_only_default_variant",
+        "product.compare_at_price > product.price",
+        "product.featured_image == nil",
+        "has_video",
+        "product.description == ''",
+        "product.title contains 'è' and product.title contains '\"' and product.title contains '&'",
+    ];
+    let counts: Vec<String> = conditions
+        .iter()
+        .map(|condition| {
+            format!(
+                "{{% assign found = 0 %}}{{% for product in collection.products %}}\
+                 {{% assign has_video = product.media | where: 'media_type', 'external_video' | size %}}\
+                 {{% if has_video == 0 %}}{{% assign has_video = false %}}{{% endif %}}\
+                 {{% if {condition} %}}{{% assign found = found | plus: 1 %}}{{% endif %}}\
+                 {{% endfor %}}{{{{ found }}}} "
+            )
+        })
+        .collect();
+    let mut shared = files(&[("sections/a.liquid", &counts.concat())]);
+    shared.data = sample_store(&reference_list()).unwrap();
+    let mut question = strict("sections/a", json!({}));
+    let collection = shared.data.object("collection", "all-products").unwrap();
+    question
+        .globals
+        .insert("collection".to_string(), collection);
+    let results = engine().render_all(&shared, &[question]).unwrap();
+    let rendered = results[0].as_ref().unwrap();
+    assert_eq!(rendered.errors, []);
+    assert_eq!(rendered.text, "1 5 1 1 1 1 1 ");
+}
+
 /// <https://shopify.dev/docs/api/liquid/objects/link#link-active>
 #[test]
 fn links_in_menus_know_the_page() {

@@ -12,9 +12,11 @@
 //! ```
 //!
 //! An object has the properties of Shopify's list, and a property's own type comes from
-//! there too. `$handle` refers to another object. `$type` says what an object is where the
-//! list doesn't. `globals` are the variables that every file can read.
+//! there too. `$handle` refers to another object, and properties beside it change a copy of that
+//! one, as in `{ "$handle": "linen-shirt", "available": false }`. `$type` says what an object is
+//! where the list doesn't. `globals` are the variables that every file can read.
 
+mod copies;
 pub mod sample;
 mod stand_ins;
 mod typed_values;
@@ -35,6 +37,9 @@ use crate::core::shopify::json_text::JsonContent;
 use crate::core::shopify::json_text::JsonProperty;
 use crate::core::shopify::json_text::read_json;
 use crate::core::shopify::source_text::SourceText;
+use copies::COPY_OF;
+use copies::Copies;
+use copies::CopyOfItself;
 use typed_values::TypedValues;
 
 /// The name under which a file has the variables for every file.
@@ -112,6 +117,7 @@ impl Store {
             let mut values = TypedValues::new(&entry.path, list, &known, &mut mistakes);
             store.add(entry, list, &mut values);
         }
+        mistakes.extend(store.make_copies(&entries));
         if mistakes.is_empty() {
             Ok(store)
         } else {
@@ -132,6 +138,10 @@ impl Store {
         }
 
         let mut object = values.read(value, &Type::object(&entry.kind));
+        // `{ "$handle": "linen-shirt" }` alone makes a copy here, with a handle of its own.
+        if let Some(original) = object.get("$object") {
+            object = json!({ COPY_OF: original });
+        }
         let has_handle = list.property_names(&entry.kind).contains(&"handle");
         if let Value::Object(properties) = &mut object
             && has_handle
@@ -142,6 +152,35 @@ impl Store {
         if self.objects.insert(entry.id(), object).is_some() {
             values.report(*line, format!("there is another {} `{name}`", entry.kind));
         }
+    }
+
+    /// Gives back what would need a copy of itself.
+    fn make_copies(&mut self, entries: &[Entry]) -> Vec<DataMistake> {
+        let written = self.objects.clone();
+        let mut mistakes = Vec::new();
+        for entry in entries {
+            let mut copies = Copies::of(&written);
+            let id = entry.id();
+            let name = &entry.property.name;
+            let (place, value) = match self.globals.get_mut(name) {
+                Some(global) if entry.kind == GLOBALS => {
+                    let value = copies.finish(global);
+                    (Some(global), value)
+                }
+                _ => (self.objects.get_mut(&id), copies.object(&id)),
+            };
+            match (place, value) {
+                (Some(place), Ok(value)) => *place = value,
+                (_, Err(CopyOfItself(original))) => mistakes.push(DataMistake {
+                    path: entry.path.clone(),
+                    line: entry.property.line,
+                    message: format!("`{original}` would need a copy of itself"),
+                }),
+                // Its mistake was reported already.
+                (None, _) => {}
+            }
+        }
+        mistakes
     }
 
     /// A variable that every file can read, such as `request`.

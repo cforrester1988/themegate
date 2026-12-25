@@ -229,6 +229,7 @@ A section with a mistake in its schema.
 
 - the sections of each JSON template, and each Liquid template
 - each layout with its section groups and other sections, once for each kind of page that uses it. It's rendered for `product.gift` as well as `product` only when its code depends on the suffix, as with `{% if template.suffix == 'gift' %}`. Where it only prints the suffix, or compares as in `template == 'product'`, `leftOut` counts the templates that weren't tried. Trying them too made a theme with 11 such templates take about 40% longer
+- the pages of a product, a collection, the cart and a search in [other states](render.md#pages-that-are-easy-to-forget), such as with a sold-out product
 - each section that no page has, once, with the settings and blocks of its first preset
 
 It finds what `gate check` can't see in the files alone:
@@ -274,7 +275,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 - `unchecked` has the entry `LiquidError`. Its `reasons` say what was unknown and in how many places of the theme.
 - An error or a missing text behind a condition or loop that an unknown value decided isn't a finding, because Shopify may never get there on that page. It's among the `reasons` as `an error behind a condition or loop that an unknown value decided`, or with `a missing translation` in place of `an error`. The same goes for what follows a `break` or `continue` behind such a condition, up to the end of the loop. A misspelled filter and a file that is missing or can't be parsed are reported anyway, since no value changes that.
 - An error in a section that the layout places behind such a condition isn't a finding either. It's among the `reasons` as `an error in a section that an unknown value put on the page`.
-- `rendered` has the number of `templates`, `layouts`, `sections` and `unusedSections`. The header counts as one section, although it's rendered for each kind of page. It also says how many output tags such as `{{ title }}` ran (`outputs`), and how many of them had a known value (`knownOutputs`). One in a loop counts on each turn.
+- `rendered` has the number of `templates`, `layouts`, `sections` and `unusedSections`. The header counts as one section, although it's rendered for each kind of page. It also says how many output tags such as `{{ title }}` ran (`outputs`), and how many of them had a known value (`knownOutputs`). One in a loop counts on each turn, and one on a page with several states in each of them.
 - `undecided` is the number of conditions and loops where an unknown value decided what ran. Other code can run there on Shopify. A condition also counts when it reads a variable that was set behind another such condition in the same file.
 - `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
 - `leftOut` names other parts that weren't rendered, so a mistake there isn't found: a template's or section group's changes for one market, a layout or section group that nothing asks for, a section that isn't on any page that was rendered, and the layout of a template when an unknown value chooses it.
@@ -283,7 +284,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 
 A section that no page has is rendered on the page that its `enabled_on` names, or on the home page if it can be added there. For one without a preset gate can't tell, so there everything about the page is unknown, such as `product`.
 
-A finding has one more field, `seenIn`: the templates, with the section, where the mistake came up. For a layout and its sections it's the file and one template for each kind of page, such as `sections/header-group.json (header) on templates/index.json`. The same mistake on several pages is one finding. It marks a whole line, because the engine doesn't know the column. A mistake in a setting has the place of the setting in the JSON file.
+A finding has one more field, `seenIn`: the templates, with the section, where the mistake came up. For a layout and its sections it's the file and one template for each kind of page, such as `sections/header-group.json (header) on templates/index.json`. On a page in another state than usual, the state follows, as in `templates/product.json (main) with a sold-out product`. The same mistake on several pages is one finding, and when a usual page shows it, `seenIn` leaves out the other states. It marks a whole line, because the engine doesn't know the column. A mistake in a setting has the place of the setting in the JSON file.
 
 `filesChecked` is the number of layouts, Liquid templates and section files that were rendered.
 

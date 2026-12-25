@@ -13,13 +13,17 @@
       "products": [
         {"$handle": "linen-shirt"},
         {"$handle": "wool-blanket"},
+        {"$handle": "cotton-scarf"},
+        {"$handle": "paper-notebook"},
+        {"$handle": "creme-brulee-dish"},
+        {"$handle": "beeswax-candle"},
         {"$handle": "clay-mug"},
         {"$handle": "straw-hat"}
       ],
-      "products_count": 4,
-      "all_products_count": 4,
-      "all_tags": ["kitchen", "linen", "summer", "wool"],
-      "tags": ["kitchen", "linen", "summer", "wool"],
+      "products_count": 8,
+      "all_products_count": 8,
+      "all_tags": ["beeswax", "cotton", "kitchen", "linen", "paper", "summer", "wool"],
+      "tags": ["beeswax", "cotton", "kitchen", "linen", "paper", "summer", "wool"],
       "all_types": ["Accessories", "Home", "Shirts"],
       "all_vendors": ["Sample maker"],
       "current_type": null,
@@ -40,7 +44,7 @@
               "label": "In stock",
               "value": "1",
               "param_name": "filter.v.availability",
-              "count": 4,
+              "count": 7,
               "active": false,
               "url_to_add": "/collections/all-products?filter.v.availability=1",
               "url_to_remove": "/collections/all-products",
@@ -53,7 +57,7 @@
               "label": "In stock",
               "value": "1",
               "param_name": "filter.v.availability",
-              "count": 4,
+              "count": 7,
               "active": false,
               "url_to_add": "/collections/all-products?filter.v.availability=1",
               "url_to_remove": "/collections/all-products",
@@ -65,7 +69,7 @@
             "label": "In stock",
             "value": "1",
             "param_name": "filter.v.availability",
-            "count": 4,
+            "count": 7,
             "active": false,
             "url_to_add": "/collections/all-products?filter.v.availability=1",
             "url_to_remove": "/collections/all-products",
@@ -76,7 +80,7 @@
             "label": "Out of stock",
             "value": "0",
             "param_name": "filter.v.availability",
-            "count": 0,
+            "count": 1,
             "active": false,
             "url_to_add": "/collections/all-products?filter.v.availability=0",
             "url_to_remove": "/collections/all-products",
@@ -400,6 +404,32 @@
         {"$type": "sort_option", "name": "Price, high to low", "value": "price-descending"}
       ],
       "metafields": null
+    },
+    "coming-soon": {
+      "id": 1119,
+      "title": "Coming soon",
+      "handle": "coming-soon",
+      "url": "/collections/coming-soon",
+      "description": "",
+      "template_suffix": "",
+      "published_at": "2023-11-02 09:30:00 +0000",
+      "image": null,
+      "featured_image": null,
+      "products": [],
+      "products_count": 0,
+      "all_products_count": 0,
+      "all_tags": [],
+      "tags": null,
+      "all_types": [],
+      "all_vendors": [],
+      "current_type": null,
+      "current_vendor": null,
+      "next_product": null,
+      "previous_product": null,
+      "sort_by": "",
+      "default_sort_by": "manual",
+      "sort_options": [{"$type": "sort_option", "name": "Featured", "value": "manual"}],
+      "metafields": null
     }
   },
   "blog": {
@@ -715,7 +745,19 @@
         {"$type": "sort_option", "name": "Relevance", "value": "relevance"},
         {"$type": "sort_option", "name": "Price, low to high", "value": "price-ascending"}
       ]
-    }
+    },
+    "no-results": {
+      "terms": "zeppelin",
+      "performed": true,
+      "results": [],
+      "results_count": 0,
+      "products_count": 0,
+      "types": ["article", "page", "product"],
+      "sort_by": "relevance",
+      "default_sort_by": "relevance",
+      "sort_options": [{"$type": "sort_option", "name": "Relevance", "value": "relevance"}]
+    },
+    "not-performed": {"performed": false, "default_sort_by": "relevance"}
   },
   "gift_card": {
     "sample": {

@@ -15,6 +15,7 @@ use crate::core::page::liquid_tags::Tag;
 use crate::core::page::liquid_tags::argument;
 use crate::core::page::liquid_tags::name_in_quotes;
 use crate::core::page::liquid_tags::tags_in;
+use crate::core::page::object_use::objects_read_in;
 use crate::core::page::suffix_use::SuffixUse;
 use crate::core::page::suffix_use::suffix_use;
 
@@ -32,6 +33,8 @@ pub struct Uses {
     /// What follows the name in each `{% layout %}`.
     pub layout_tags: Vec<String>,
     pub suffix: SuffixUse,
+    /// Those of the page's objects that it may read, such as `product`.
+    pub objects: BTreeSet<&'static str>,
 }
 
 /// What each Liquid file of the theme uses by itself.
@@ -118,6 +121,7 @@ impl ThemeUses {
         for tag in tags_in(text) {
             self.add_tag(&mut uses, &tag);
             add_inline_assets(&mut uses, tag.markup);
+            uses.objects.extend(objects_read_in(tag.markup));
             let suffix = match tag.name {
                 // `{% # a comment %}` has no name.
                 "" => SuffixUse::None,
@@ -171,6 +175,7 @@ impl Uses {
         self.sections.extend(other.sections);
         self.layout_tags.extend(other.layout_tags);
         self.suffix = self.suffix.max(other.suffix);
+        self.objects.extend(other.objects);
     }
 }
 

@@ -11,8 +11,10 @@ mod liquid_in_settings;
 mod liquid_tags;
 mod markers;
 mod named_files;
+mod object_use;
 mod page_builder;
 mod page_objects;
+pub mod page_states;
 mod part_schemas;
 mod resources;
 mod schema;
@@ -43,6 +45,7 @@ use crate::core::engine::translations::default_language;
 use crate::core::engine::translations::read_editor_texts;
 use crate::core::objects::list::ObjectList;
 use crate::core::page::page_builder::PageBuilder;
+use crate::core::page::page_states::PageState;
 use crate::core::page::part_schemas::PartSchemas;
 use crate::core::page::theme_settings::read_theme_settings;
 use crate::core::page::used_files::ThemeUses;
@@ -74,6 +77,8 @@ pub struct PlacedPart {
     pub name: Option<String>,
     /// The template of the page. Nothing for a section that no page has.
     pub page: Option<String>,
+    /// Nothing for the usual one.
+    pub state: Option<&'static PageState>,
     pub asked_by: Option<AskedBy>,
     /// What each `{% layout %}` of a Liquid template says.
     pub layout_tags: Vec<String>,
@@ -120,12 +125,16 @@ impl PlacedPart {
         }
     }
 
-    /// The same with the page, unless that's the file itself.
+    /// The same with the page, unless that's the file itself, and with its state.
     pub fn place(&self) -> String {
-        match &self.page {
-            Some(page) if *page != self.file => format!("{} on {page}", self.written_in()),
-            _ => self.written_in(),
+        let mut place = self.written_in();
+        if let Some(page) = self.page.as_ref().filter(|page| **page != self.file) {
+            place.push_str(&format!(" on {page}"));
         }
+        if let Some(state) = self.state {
+            place.push_str(&format!(" {}", state.words));
+        }
+        place
     }
 }
 

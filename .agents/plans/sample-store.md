@@ -1,6 +1,6 @@
 # States, languages and custom data (roadmap 25)
 
-Status: ready
+Status: in progress
 Repository: themegate · Branch: `feature/sample-store` from `main`
 Verified against: the plans it builds on, `docs/definitions.md` and the counts on the reference themes, 2026-12-23
 Specs: rendering.md (RN6 to RN10), checks.md (DF1 to DF6)
@@ -52,7 +52,23 @@ No store is contacted. Results from the private theme stay in the local log.
 3. Values from definitions (R4, A3, A5), then the documentation (R7, A7).
 
 ## Progress
-Not started.
+Step 1 is built but unfinished: its code compiles, and 4 unit tests fail. The tests in `tests/render_states.rs` have not run yet, and neither has the full check. Step 2 isn't started.
+
+Done in step 1:
+- The sample store has 8 products, an empty collection, an empty cart and two more searches, 75 KB in all.
+- Properties beside `$handle` change a copy of that object (`src/core/engine/store/copies.rs`). R5 and theme-tests can use the same.
+- States are in `src/core/page/page_states.rs`. Only sections whose code can read the changed object are rendered again (`object_use.rs`), and the layout only for the empty cart.
+- Findings name the state, and `--output` has a folder `states`. The documentation describes both.
+- A6, first measurement on the private theme, 5 runs in turns at nice 10 and a load of 5.5 to 9: 9.2 seconds (median) with all states, 8.4 before. So `--states` isn't needed so far.
+
+Left in step 1:
+- Fix the 4 failing tests. Three expect the old order or number of the sample objects: `closest_and_dynamic_sources_find_the_nearest_product`, `a_template_chooses_its_layout_and_its_page_has_the_right_object` and `a_list_has_the_items_of_the_first_page`, whose last expected number is wrong. Look into `settings_that_pick_something_get_the_object`.
+- `Store::object` is only used by tests now, so the build warns.
+- The full check, the same bytes with 1 and 4 engines, and the findings on the three themes.
+
+Plan for step 2: a run renders each language on its own, as that of a shop with only this language, so its addresses need no guess. The theme's data lists languages as `globals.shop.published_locales`. Files in `tests/store/` replace the properties they name, one function lists them, and a mistake in one is a problem with code 2.
+
+Next: the failing tests, then the full check and a commit for step 1.
 
 ## Review
 Not reviewed.

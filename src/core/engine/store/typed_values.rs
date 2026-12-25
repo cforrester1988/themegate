@@ -9,6 +9,7 @@ use serde_json::Value;
 use serde_json::json;
 
 use super::DataMistake;
+use super::copies::COPY_OF;
 use super::reference;
 use crate::core::objects::list::ObjectList;
 use crate::core::objects::list::Property;
@@ -118,16 +119,34 @@ impl<'a> TypedValues<'a> {
             && let Some(handle) = text_of(property)
         {
             let id = format!("{type_name}/{handle}");
-            return self.read_reference(property.line, properties, &id);
+            if !self.known.contains(&id) {
+                self.report(property.line, format!("the data has no `{id}`"));
+            }
+            let mut changes = self.read_properties(properties, &type_name);
+            if changes.is_empty() {
+                return reference(&id);
+            }
+            changes.insert(COPY_OF.to_string(), json!(id));
+            return Value::Object(changes);
         }
 
-        let mut typed = Map::new();
+        let mut typed = self.read_properties(properties, &type_name);
         typed.insert(TYPE.to_string(), json!(type_name));
+        Value::Object(typed)
+    }
+
+    /// Without those that say which object it is.
+    fn read_properties(
+        &mut self,
+        properties: &[JsonProperty],
+        type_name: &str,
+    ) -> Map<String, Value> {
+        let mut typed = Map::new();
         for JsonProperty { name, line, value } in properties {
-            if name == TYPE {
+            if [TYPE, HANDLE].contains(&name.as_str()) {
                 continue;
             }
-            let expected = match self.list.property(&type_name, name) {
+            let expected = match self.list.property(type_name, name) {
                 Property::Exists(expected) => expected,
                 Property::Unknown(reason) => Type::Unknown(reason),
                 Property::Missing => {
@@ -138,22 +157,7 @@ impl<'a> TypedValues<'a> {
             let value = self.read(value, &expected);
             typed.insert(name.clone(), value);
         }
-        Value::Object(typed)
-    }
-
-    fn read_reference(&mut self, line: usize, properties: &[JsonProperty], id: &str) -> Value {
-        let is_other = |property: &&JsonProperty| ![TYPE, HANDLE].contains(&&*property.name);
-        if let Some(other) = properties.iter().find(is_other) {
-            let message = format!(
-                "`{}` can't stand beside `{HANDLE}`, which takes the other object as it is",
-                other.name
-            );
-            self.report(other.line, message);
-        }
-        if !self.known.contains(id) {
-            self.report(line, format!("the data has no `{id}`"));
-        }
-        reference(id)
+        typed
     }
 }
 

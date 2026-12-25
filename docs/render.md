@@ -51,6 +51,21 @@ So a clean run shows that:
 
 It doesn't show how a page looks, whether its texts and links are right, whether a script works, or what happens with your shop's own products. For that there's [Shopify's preview](https://shopify.dev/docs/api/shopify-cli/theme/theme-dev).
 
+## Pages that are easy to forget
+
+Themes often break on the page that nobody opened while they were made. So gate also renders some pages in other states than the usual one:
+
+| Page | Also with |
+| --- | --- |
+| Product | a sold-out product, one with a single variant, and one without a picture |
+| Collection | no products |
+| Cart | nothing in it, also for the layout and its header |
+| Search | no results, and before anything was searched |
+
+Only the sections whose code reads the product, the collection, the cart or the search are rendered again. The collection of the usual collection page has a product in each state: sold out, with one variant, on sale, without a picture, with a video, without a description, and with a long name that has an accent, quotes and an `&`.
+
+A finding names the state that it needs, as in `seen in templates/product.json (main) with a sold-out product`. One that the usual page shows as well is told once, without the others.
+
 ## For a coding agent
 
 These lines can go in the instructions of a project, such as `AGENTS.md`:
@@ -95,6 +110,7 @@ Files ../before/templates/collection.json/main.html and ../after/templates/colle
 ```
 
 - Each template has a folder, such as `templates/collection.json`, with its sections, its layout and the sections of that layout. The layout of the usual template stands for others of the same kind. `unused` has the sections that no page has.
+- `states` has the pages in other states than the usual one, such as `states/sold-out/templates/product.json`.
 - A layout has a comment such as `<!-- sections/footer.liquid -->` where a section or the template belongs, because those are files of their own.
 - An unknown value is written as `[unknown: ...]` with its cause.
 - The folder has to be new, empty or from an earlier run. gate keeps a list of its files there, in `.gate-render`. Each run replaces them all, also when it renders only some files. If the folder has any other file, gate changes nothing and ends with code 2.
