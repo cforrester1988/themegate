@@ -16,7 +16,7 @@ Integrate: automatically, once the checks and review pass
 - R4 A misspelled name in test data can be made an error, at any depth of `{% render %}`.
 - R5 One start serves a whole run: many renders share one engine, and one render can't change the next.
 - R6 An error in the Liquid, in the engine or in starting it is reported with its cause. It never looks like empty output.
-- R7 One broken tag doesn't stop the rest: the error comes back with its file and line, and the rest of the text still renders. A filter, tag or name the engine doesn't know comes back the same way, and never passes its input through unchanged. [Whole pages](page-rendering.md) depend on this.
+- R7 One broken tag doesn't stop the rest: the error comes back with its file and line, and the rest of the text still renders. A filter, tag or name the engine doesn't know comes back the same way, and never passes its input through unchanged. [Whole pages](page-rendering.done.md) depend on this.
 - R8 A whole theme can be loaded: the engine takes all of a theme's Liquid at once, or only the files a render uses, whichever the measurement in A2 favours.
 
 ## Acceptance criteria

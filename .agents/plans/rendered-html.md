@@ -23,7 +23,7 @@ Some mistakes give no error, but show in the HTML: `&amp;amp;` in a heading, a C
 - [ ] A2 Precision (R7): on Horizon, Dawn and the private theme every report is looked up by hand, and fewer than 1 in 20 is wrong or meant that way. With no reports at all, the check stays off. Shown by: a table of counts per check in Progress.
 - [ ] A3 Unknown values (R5): a section with an unsupported filter in an attribute and in a style gives no finding. Shown by: a test.
 - [ ] A4 Known mistakes (R1, R2): the three recorded escaping defects are found on copies of the code that had them. Shown by: the local log.
-- [ ] A5 Speed: the limits of [page-rendering](page-rendering.md) hold. Shown by: timed runs.
+- [ ] A5 Speed: the limits of [page-rendering](page-rendering.done.md) hold. Shown by: timed runs.
 
 ## Out of scope
 - Checking CSS itself, contrast, layout and scripts, which need a browser.
@@ -39,7 +39,7 @@ D33, D34 from the decisions log.
 None.
 
 ## Boundaries
-Starts only if [page-rendering](page-rendering.md) has passed its judgement in the roadmap's "When to stop".
+Starts only if [page-rendering](page-rendering.done.md) has passed its judgement in the roadmap's "When to stop".
 
 ## Checks
 - The project's check command and the reference-theme test pass.

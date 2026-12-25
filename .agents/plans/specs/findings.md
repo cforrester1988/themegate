@@ -67,7 +67,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 
 ## Rendering
 
-Built by [page-rendering](../page-rendering.md); [rendering.md](rendering.md) says what counts as a finding.
+Built by [page-rendering](../page-rendering.done.md); [rendering.md](rendering.md) says what counts as a finding.
 
 - **FN27 A rendered finding** has the fields of FN1 and points to the Liquid file, or to the template when the mistake is in a setting. The engine knows only the line, so the whole line is marked. An error that Shopify doesn't show, as in an `assign`, is a `SilentLiquidError` and a warning. A theme block that can't be parsed has the mistake itself, not the file that asks for its blocks. `seenIn` lists the template, section, language and state of each place it was found, and for a layout or a section in it one template for each kind of page.
 - **FN28 Finished** for `gate render` means that every template, layout and section asked for was rendered to its end or stopped by a reported error, and that every schema, template and data file it needed could be read. A section stopped by a limit isn't finished, and neither is one where gate's own code failed: that's a problem with the code `crashed`, never a finding. A Liquid file that no render came to is named in `notRun`, and doesn't make the run unfinished.
