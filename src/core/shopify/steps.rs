@@ -112,6 +112,8 @@ pub fn read_steps(document: &Document, text: &str) -> Vec<Step> {
     };
     loop {
         let asked_before = reader.names_asked_about.len();
+        // The last reading can have ended inside a `{% snippet %}` that's never closed.
+        reader.in_inline_snippet = false;
         let steps = reader.steps_in(NodeRef::Document(document));
         // The question can come after the `assign`, so then the file is read once more.
         if reader.names_asked_about.len() == asked_before {

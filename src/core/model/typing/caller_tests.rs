@@ -202,6 +202,12 @@ fn callers_of_every_kind() {
         ),
     ];
     assert_eq!(types_in(&texts, &objects), [FROM_OTHER_FILE]);
+    // It can pass itself, with what's inside its tag.
+    let texts = [
+        ("snippets/a.liquid", "{{ x.content.probe }}"),
+        ("blocks/b.liquid", "{% render 'a', x: block %}"),
+    ];
+    assert_eq!(types_in(&texts, &objects), [Type::Text]);
 }
 
 #[test]

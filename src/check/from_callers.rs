@@ -9,9 +9,9 @@ use crate::core::model::typing::with_callers::FromCallers;
 const FOR_SOMETHING_ELSE: &str =
     "it doesn't work with what other files pass now, but it may be meant for something else";
 
-/// Leaves a mistake unchecked when it isn't sure that the code counts on such a value. Otherwise the
-/// hint tells which files pass the values, because the snippet doesn't show it. The baseline
-/// knows a finding by its message, so that can't have a line number.
+/// Leaves a mistake unchecked when it isn't sure that the code counts on such a value.
+/// Otherwise the hint tells which files pass the values, because the snippet doesn't show it.
+/// The baseline knows a finding by its message, so that can't have a line number.
 pub fn with_callers(verdict: Verdict, callers: Option<&FromCallers>) -> Verdict {
     match (verdict, callers) {
         (Verdict::Mistake { .. }, Some(callers)) if !callers.is_sure => {
@@ -200,6 +200,7 @@ mod tests {
             "{% assign x = item.author | escape %}{{ x }}",
             "{% assign x = item.author %}{% if x == 'x' %}{% endif %}",
             "{% render 'other', x: item.author %}",
+            "{% if x %}{% endif %}{{ item.author }}{% snippet never_closed %}",
             "{% case item.author %}{% when 'x' %}{% endcase %}",
             "{% case type %}{% when 'x' %}{% when item.author %}{% endcase %}",
             "{% for x in list %}{% if x %}{% break %}{% endif %}{% endfor %}{{ item.author }}",
