@@ -20,18 +20,10 @@ use crate::core::report::rendered::Rendered;
 /// sees that the line goes on and writes `...` there.
 const NEAR: usize = 1_000;
 
-pub fn format(report: &Report, colour: bool) -> String {
-    let renderer = if colour {
-        Renderer::styled()
-    } else {
-        Renderer::plain()
-    };
+const NOT_FINISHED: &str = "This run isn't finished, so there can be more to find.\n";
 
-    let mut text = String::new();
-    for finding in &report.findings {
-        text.push_str(&format_finding(finding, &renderer));
-        text.push_str("\n\n");
-    }
+pub fn format(report: &Report, colour: bool) -> String {
+    let mut text = format_findings(&report.findings, colour);
     text.push_str(&format_extensions(report));
     text.push_str(&format_summary(report));
     text.push('\n');
@@ -44,7 +36,36 @@ pub fn format(report: &Report, colour: bool) -> String {
         text.push('\n');
     }
     if !report.is_finished() {
-        text.push_str("This run isn't finished, so there can be more to find.\n");
+        text.push_str(NOT_FINISHED);
+    }
+    text
+}
+
+/// Each finding with its line of code.
+pub fn format_findings(findings: &[Finding], colour: bool) -> String {
+    let renderer = if colour {
+        Renderer::styled()
+    } else {
+        Renderer::plain()
+    };
+    let mut text = String::new();
+    for finding in findings {
+        text.push_str(&format_finding(finding, &renderer));
+        text.push_str("\n\n");
+    }
+    text
+}
+
+/// How many findings there are, on one line, and whether there can be more.
+pub fn format_total(report: &Report) -> String {
+    let mut text = format_nothing_to_check(report);
+    // "0 errors" would look like a clean result of a run that didn't look at anything.
+    if report.is_finished() || !report.files.is_empty() {
+        text.push_str(&format_summary(report));
+        text.push('\n');
+    }
+    if !report.is_finished() {
+        text.push_str(NOT_FINISHED);
     }
     text
 }
@@ -94,10 +115,7 @@ fn cut_far_away(line: &str, marked: Range<usize>) -> (&str, Range<usize>) {
 
 /// Names what was checked, so an extension that's missing here stands out. Empty for a theme.
 fn format_extensions(report: &Report) -> String {
-    if report.has_nothing_to_check() {
-        return format!("{NO_EXTENSION}\n");
-    }
-    let mut text = String::new();
+    let mut text = format_nothing_to_check(report);
     for extension in report.extensions.iter().flatten() {
         let files = count(extension.files, "file");
         text.push_str(&format!(
@@ -106,6 +124,15 @@ fn format_extensions(report: &Report) -> String {
         ));
     }
     text
+}
+
+/// Empty when there was something.
+fn format_nothing_to_check(report: &Report) -> String {
+    if report.has_nothing_to_check() {
+        format!("{NO_EXTENSION}\n")
+    } else {
+        String::new()
+    }
 }
 
 /// How many places of a finding, and how many causes, are written out.
@@ -212,8 +239,8 @@ fn format_not_run(rendered: &Rendered) -> String {
 /// Empty when the baseline changed nothing.
 fn format_baseline(report: &Report) -> String {
     let mut text = String::new();
-    if report.baselined > 0 {
-        let left_out = count(report.baselined, "accepted finding");
+    if !report.accepted.is_empty() {
+        let left_out = count(report.accepted.len(), "accepted finding");
         text.push_str(&format!("Baseline: {left_out} left out\n"));
     }
     let stale = report.stale_baseline().unwrap_or(0);

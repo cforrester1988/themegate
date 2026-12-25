@@ -1,7 +1,9 @@
 //! Why a run isn't finished, which matters more than what it found: without
 //! this, a run that couldn't look would seem to have found nothing.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProblemCode {
     /// The command line has a mistake in it.
     WrongOptions,
@@ -26,9 +28,33 @@ pub enum ProblemCode {
     RenderStopped,
     /// The folder for the HTML can't be used.
     BadOutput,
+    /// Only with `--watch`: there was no quiet moment to run in.
+    FilesKeepChanging,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+impl ProblemCode {
+    /// What the output calls it. Scripts depend on these names.
+    pub fn name(self) -> &'static str {
+        match self {
+            ProblemCode::WrongOptions => "wrong-options",
+            ProblemCode::NoTheme => "no-theme",
+            ProblemCode::BadConfig => "bad-config",
+            ProblemCode::BadBaseline => "bad-baseline",
+            ProblemCode::BadDefinitions => "bad-definitions",
+            ProblemCode::Crashed => "crashed",
+            ProblemCode::NoObjectList => "no-object-list",
+            ProblemCode::NoEngine => "no-engine",
+            ProblemCode::UnreadableFile => "unreadable-file",
+            ProblemCode::UnreadableSchema => "unreadable-schema",
+            ProblemCode::BrokenTemplate => "broken-template",
+            ProblemCode::RenderStopped => "render-stopped",
+            ProblemCode::BadOutput => "bad-output",
+            ProblemCode::FilesKeepChanging => "files-keep-changing",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
     pub code: ProblemCode,
     pub message: String,

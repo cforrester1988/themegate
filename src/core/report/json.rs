@@ -17,12 +17,29 @@ use crate::core::report::Severity;
 use crate::core::report::Source;
 use crate::core::report::fingerprint::Fingerprint;
 use crate::core::report::problem::Problem;
-use crate::core::report::problem::ProblemCode;
 use crate::core::report::rendered::Rendered;
+use crate::core::report::watched::SinceLast;
 
 const SCHEMA_VERSION: u32 = 1;
 
 pub fn format(report: &Report) -> String {
+    // The `#` spreads the object over several lines.
+    format!("{:#}\n", report_json(report))
+}
+
+/// One run of `--watch`, on one line, so that a program can read line by line.
+pub fn format_line(report: &Report, since_last: &SinceLast) -> String {
+    let mut output = report_json(report);
+    let list = |findings: &Vec<Finding>| findings.iter().map(finding_json).collect::<Vec<_>>();
+    output["watch"] = json!({
+        "changed": since_last.changed,
+        "new": since_last.new.as_ref().map(list),
+        "fixed": since_last.fixed.as_ref().map(list),
+    });
+    format!("{output}\n")
+}
+
+fn report_json(report: &Report) -> Value {
     let problems: Vec<Value> = report.problems.iter().map(problem_json).collect();
     let findings: Vec<Value> = report.findings.iter().map(finding_json).collect();
     let mut unchecked = Map::new();
@@ -50,7 +67,7 @@ pub fn format(report: &Report) -> String {
             "warnings": report.count(Severity::Warning),
             "infos": report.count(Severity::Info),
             "filesChecked": report.files.len(),
-            "baselined": report.baselined,
+            "baselined": report.accepted.len(),
             "staleBaseline": report.stale_baseline(),
         },
     });
@@ -60,8 +77,7 @@ pub fn format(report: &Report) -> String {
     if let Some(rendered) = &report.rendered {
         output["rendered"] = rendered_json(rendered);
     }
-    // The `#` spreads the object over several lines.
-    format!("{output:#}\n")
+    output
 }
 
 fn extension_json(extension: &CheckedExtension) -> Value {
@@ -69,22 +85,7 @@ fn extension_json(extension: &CheckedExtension) -> Value {
 }
 
 fn problem_json(problem: &Problem) -> Value {
-    let code = match problem.code {
-        ProblemCode::WrongOptions => "wrong-options",
-        ProblemCode::NoTheme => "no-theme",
-        ProblemCode::BadConfig => "bad-config",
-        ProblemCode::BadBaseline => "bad-baseline",
-        ProblemCode::BadDefinitions => "bad-definitions",
-        ProblemCode::Crashed => "crashed",
-        ProblemCode::NoObjectList => "no-object-list",
-        ProblemCode::NoEngine => "no-engine",
-        ProblemCode::UnreadableFile => "unreadable-file",
-        ProblemCode::UnreadableSchema => "unreadable-schema",
-        ProblemCode::BrokenTemplate => "broken-template",
-        ProblemCode::RenderStopped => "render-stopped",
-        ProblemCode::BadOutput => "bad-output",
-    };
-    json!({ "code": code, "message": problem.message, "path": problem.path })
+    json!({ "code": problem.code.name(), "message": problem.message, "path": problem.path })
 }
 
 fn finding_json(finding: &Finding) -> Value {

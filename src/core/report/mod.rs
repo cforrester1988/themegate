@@ -8,11 +8,15 @@ mod merge;
 pub mod problem;
 pub mod rendered;
 mod text;
+pub mod transfer;
+pub mod watched;
 
 use std::collections::BTreeMap;
 use std::env;
 use std::io::{self, IsTerminal};
 use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
 
 use crate::core::report::code::Code;
 use crate::core::report::problem::Problem;
@@ -29,7 +33,9 @@ pub enum Format {
 }
 
 /// From most to least serious, so `Error < Warning`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum, Serialize, Deserialize,
+)]
 pub enum Severity {
     Error,
     Warning,
@@ -38,30 +44,32 @@ pub enum Severity {
 
 /// A place in a file as VS Code shows it: lines and columns count from 1, and
 /// columns count UTF-16 units, so `é` is one column wide and most emoji two.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Position {
     pub line: usize,
     pub column: usize,
 }
 
 /// A piece of code in one of the theme's files.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     /// Relative to the theme's root, with `/` between folders.
     pub path: String,
     pub start: Position,
     pub end: Position,
+    /// Goes from one program to another in a form of its own, see `transfer.rs`.
+    #[serde(skip)]
     pub code: Code,
 }
 
 /// Whose check it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     Shopify,
     Gate,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Finding {
     /// The check's name, such as `UnknownFilter`.
     pub check: String,
@@ -80,7 +88,7 @@ pub struct Finding {
 }
 
 /// How much one of our checks could decide.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Coverage {
     pub check: String,
     /// What the check looks at, such as `settings reads`.
@@ -94,6 +102,7 @@ pub struct Coverage {
 }
 
 /// One theme app extension of an app.
+#[derive(Serialize, Deserialize)]
 pub struct CheckedExtension {
     /// From the app's folder, or `.` when only this extension is checked.
     pub path: String,
@@ -108,7 +117,7 @@ const NO_EXTENSION: &str = "Nothing to check: this app has no theme app extensio
 const AMBIGUOUS: &str = "The baseline accepts some findings like this one, but there are more \
                          now. gate can't tell which are new, so it shows all of them.";
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Report {
     /// Where the theme's files are, or the app's own folder. The paths in the findings start there.
     pub theme_root: PathBuf,
@@ -122,8 +131,11 @@ pub struct Report {
     pub rendered: Option<Rendered>,
     /// Whether the config loads checks written in JavaScript, which gate can't run.
     pub custom_checks_skipped: bool,
-    /// How many findings were left out because the baseline accepts them.
-    pub baselined: usize,
+    /// Whether Shopify could be asked for the newest object list. Otherwise a copy that this
+    /// computer has was used, or none.
+    pub has_newest_list: bool,
+    /// The findings that were left out because the baseline accepts them.
+    pub accepted: Vec<Finding>,
     /// How many findings the baseline accepts that weren't found.
     pub not_found: usize,
     /// The files that Shopify's parser can't get through, which can be why findings
@@ -177,10 +189,7 @@ impl Report {
     /// The text for standard output.
     pub fn format(&self, format: Format) -> String {
         match format {
-            Format::Text => {
-                let colour = io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none();
-                text::format(self, colour)
-            }
+            Format::Text => text::format(self, has_colour()),
             Format::Json => json::format(self),
             Format::Github => github::format(self),
         }
@@ -192,6 +201,10 @@ impl Report {
             .filter(|finding| finding.severity == severity)
             .count()
     }
+}
+
+fn has_colour() -> bool {
+    io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none()
 }
 
 /// The text for standard output when a run stopped before it checked anything.

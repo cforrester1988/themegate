@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-#[derive(Debug, Default, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rendered {
     /// Those of the pages that were rendered, JSON and Liquid.
     pub templates: usize,

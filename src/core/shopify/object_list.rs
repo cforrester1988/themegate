@@ -18,6 +18,9 @@ use crate::core::report::problem::ProblemCode;
 const NEEDED: [&str; 4] = ["filters", "objects", "tags", "shopify_system_translations"];
 const MANIFEST: &str = "manifest_";
 
+/// How the library's message begins when it couldn't ask Shopify for the list.
+const NOT_ASKED: &str = "Failed to setup with the following error: ";
+
 const WITHOUT_LIST: &str = "so Shopify's rules have no result";
 
 /// The folder with the list, or why there's no list to use. `log` holds the library's
@@ -27,9 +30,7 @@ pub fn find_list(log: &[String]) -> Result<PathBuf, Problem> {
     let folder = saved_copy();
     let folder = folder.display();
 
-    let failed_download = log
-        .iter()
-        .find_map(|line| line.strip_prefix("Failed to setup with the following error: "));
+    let failed_download = log.iter().find_map(|line| line.strip_prefix(NOT_ASKED));
     if loaded.is_empty()
         && let Some(reason) = failed_download
     {
@@ -56,6 +57,11 @@ pub fn find_list(log: &[String]) -> Result<PathBuf, Problem> {
              network connection"
         ),
     ))
+}
+
+/// Whether the library could ask Shopify for the newest list, whatever it then used.
+pub fn is_newest(log: &[String]) -> bool {
+    !log.iter().any(|line| line.starts_with(NOT_ASKED))
 }
 
 fn folder_of_objects(loaded: &[PathBuf]) -> Option<PathBuf> {
