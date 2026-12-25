@@ -25,7 +25,7 @@ pub fn snippet_call(
     let source = &context.file.source;
     let place = source.place(tag.span.start, tag.span.end);
     let mut arguments = Vec::new();
-    for argument in &tag.arguments {
+    for argument in &arguments_that_count(tag, &snippet) {
         let value = value_passed(argument, tag.is_in_snippet, value_of);
         let place = source.place(argument.span.start, argument.span.end);
         arguments.push(passed_argument(
@@ -42,22 +42,11 @@ pub fn snippet_call(
     if tag.shares_names && !tag.is_in_snippet {
         // What the file sets itself is left to `Meanings`, which says that it's shared.
         let given = context.meanings.given_names().map(String::as_str);
-        let mut written = tag.arguments.iter();
-        let has_with = written.any(|argument| argument.passes == Passes::ValueOrEachItem);
-        for name in given.chain(["forloop", &snippet]) {
+        for name in given.chain(["forloop"]) {
             if arguments.iter().any(|argument| argument.name == name) {
                 continue;
             }
-            let value = value_of(&Expression::Lookup(Lookup {
-                variable: name.to_string(),
-                keys: Vec::new(),
-            }));
-            // `include 'card'` does the same as `include 'card' with card`.
-            let value = if name == snippet && !has_with {
-                itself_or_item(value)
-            } else {
-                value
-            };
+            let value = value_of(&variable(name));
             arguments.push(passed_argument(name, value, place.clone(), context));
         }
     }
@@ -73,6 +62,34 @@ pub fn snippet_call(
         snippet,
         is_sure: is_sure || !depends_on_others,
         arguments,
+    })
+}
+
+/// The last thing that `include 'card'` sets is the name after `with`. Without a `with` that's
+/// `card`, from the variable of this file with the same name. So another argument with that name
+/// is lost, even when the variable has no value.
+fn arguments_that_count(tag: &RenderTag, snippet: &str) -> Vec<Argument> {
+    let mut arguments = tag.arguments.clone();
+    if !tag.shares_names {
+        return arguments;
+    }
+    let mut written = arguments.iter();
+    let with = written.find(|argument| argument.passes == Passes::ValueOrEachItem);
+    let set_last = with.cloned().unwrap_or_else(|| Argument {
+        name: snippet.to_string(),
+        value: variable(snippet),
+        passes: Passes::ValueOrEachItem,
+        span: tag.span,
+    });
+    arguments.retain(|argument| argument.name != set_last.name);
+    arguments.push(set_last);
+    arguments
+}
+
+fn variable(name: &str) -> Expression {
+    Expression::Lookup(Lookup {
+        variable: name.to_string(),
+        keys: Vec::new(),
     })
 }
 
@@ -92,15 +109,11 @@ fn value_passed(
             texts: value.texts.item(true),
             ..value
         },
-        Passes::ValueOrEachItem => itself_or_item(value),
-    }
-}
-
-fn itself_or_item(value: Value) -> Value {
-    Value {
-        its_type: value.its_type.itself_or_item(),
-        texts: Texts::unknown(),
-        ..value
+        Passes::ValueOrEachItem => Value {
+            its_type: value.its_type.itself_or_item(),
+            texts: Texts::unknown(),
+            ..value
+        },
     }
 }
 

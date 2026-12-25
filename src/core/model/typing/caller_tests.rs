@@ -360,7 +360,8 @@ fn an_included_snippet_also_sees_what_its_caller_got() {
     assert_eq!(types[0], Type::Unknown(Reason::MaybeSetInTemplate));
 }
 
-/// `{% include 'media' %}` works like `{% include 'media' with media %}`.
+/// `{% include 'media' %}` works like `{% include 'media' with media %}`, and that's set after
+/// the other arguments.
 #[test]
 fn an_included_snippet_gets_the_variable_with_its_own_name() {
     let form = "{% form 'cart' %}{% include 'form' %}{% endform %}";
@@ -374,6 +375,31 @@ fn an_included_snippet_gets_the_variable_with_its_own_name() {
             "{% include 'media' with other as x %}",
             list,
             Type::list_of(object("media")),
+        ),
+        (
+            "media",
+            "{% include 'media', media: product %}",
+            "{% render 'b', media: shop %}",
+            object("shop"),
+        ),
+        (
+            "media",
+            "{% include 'media' with other, media: product %}",
+            "{% render 'b', other: shop %}",
+            object("shop"),
+        ),
+        (
+            "media",
+            "{% include 'media', media: product %}",
+            "{% render 'b' %}",
+            FROM_OTHER_FILE,
+        ),
+        // In there, nobody knows what `media` is.
+        (
+            "media",
+            "",
+            "{% snippet s %}{% include 'media', media: 's' %}{% endsnippet %}",
+            UNCLEAR,
         ),
     ] {
         let path = format!("snippets/{name}.liquid");
