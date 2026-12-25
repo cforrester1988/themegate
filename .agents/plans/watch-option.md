@@ -1,6 +1,6 @@
 # Checking on every save (roadmap 27)
 
-Status: in progress, step 1 built
+Status: in progress, step 1 is in `main` since 2026-12-25 (2349356), step 2 is next
 Repository: themegate · Branch: `feature/watch-option` from `main`
 Verified against: `main` at `c04614c` and `feature/whole-pages` at `d308ba1`, with the times under Measured, 2026-12-24
 Specs: findings.md (FN5, FN11, FN12, FN21, FN28, and new ones for a run that stays open), architecture.md (AR6), overview.md
