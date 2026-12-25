@@ -136,6 +136,24 @@ pub fn find_meanings(files: &[LiquidFile]) -> Vec<Meanings> {
     }
 }
 
+/// The names in code that isn't one of the files, such as a setting. It can include some of
+/// them, but it's left out of what their names mean.
+pub fn names_outside_files(code: &LiquidFile, files: &[LiquidFile], all: &[Meanings]) -> Meanings {
+    let mut meanings = Meanings::new(code);
+    for setter in &code.setters {
+        add(&mut meanings.set, &setter.name, Meaning::Other);
+    }
+    for call in code.calls.iter().filter(|call| call.shares_names) {
+        for snippet in called_files(call, files) {
+            for (name, meaning) in &all[snippet].set {
+                add(&mut meanings.set, name, *meaning);
+                meanings.shared.insert(name.clone());
+            }
+        }
+    }
+    meanings
+}
+
 /// Gives a file and the snippet it includes the same names. Through a snippet that
 /// two files include, the names of one also reach the other. That's more than
 /// Liquid does, but it only matters when both use a name for different things.
@@ -182,6 +200,10 @@ impl Meanings {
 
     pub fn given_names(&self) -> impl Iterator<Item = &String> {
         self.given.keys()
+    }
+
+    pub fn names_set(&self) -> impl Iterator<Item = &String> {
+        self.set.keys()
     }
 
     /// Whether a file that this one includes, or that includes it, can set the name.

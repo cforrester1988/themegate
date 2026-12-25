@@ -74,7 +74,7 @@ fn every_way_to_pass_a_value() {
         ("{% include 'a' with product as x %}", object("product")),
         (
             "{% include 'a' with product.media as x %}",
-            Type::OneOf(vec![Type::list_of(object("media")), object("media")]),
+            Type::OneOf(vec![object("media"), Type::list_of(object("media"))]),
         ),
         // Both set it.
         (
@@ -104,7 +104,7 @@ fn every_caller_counts() {
     let unread = Type::Unknown(Reason::UnreadCode);
     for (second, expected) in [
         (PRODUCT, object("product")),
-        (COLLECTION, either("product", "collection")),
+        (COLLECTION, either("collection", "product")),
         // `nil` isn't a type of its own.
         ("{% render 'a' %}", object("product")),
         ("{% render 'a', x: nil %}", object("product")),
@@ -360,13 +360,107 @@ fn an_included_snippet_also_sees_what_its_caller_got() {
     assert_eq!(types[0], Type::Unknown(Reason::MaybeSetInTemplate));
 }
 
+/// `include` shares every name, so what it doesn't name counts too. Beside each caller here,
+/// another one passes a text.
+#[test]
+fn an_include_passes_whatever_its_file_has_under_the_name() {
+    let elsewhere = Type::Unknown(Reason::NotInThisFile);
+    let text_or = |other: &str| Type::OneOf(vec![Type::Text, object(other)]);
+    let in_form = |code: &str| format!("{{% form 'contact' %}}{code}{{% endform %}}");
+    let block = "{% schema %}{\"settings\": [\
+                 {\"id\": \"form\", \"type\": \"product\"}]}{% endschema %}";
+    for (path, caller, expected) in [
+        (
+            "sections/b.liquid",
+            in_form("{% include 'a' %}"),
+            text_or("form"),
+        ),
+        // Shopify gives it, and it isn't known to whom.
+        (
+            "sections/b.liquid",
+            in_form("{% render 'a' %}"),
+            elsewhere.clone(),
+        ),
+        (
+            "sections/b.liquid",
+            in_form("{% include kind %}"),
+            elsewhere,
+        ),
+        (
+            "blocks/b.liquid",
+            format!("{{% include 'a' %}}{block}"),
+            text_or("product"),
+        ),
+        (
+            "blocks/b.liquid",
+            format!("{{% include kind %}}{block}"),
+            Type::Unknown(Reason::UnreadCode),
+        ),
+        // What it gets itself.
+        (
+            "snippets/b.liquid",
+            "{% doc %}\n @param {product} form\n{% enddoc %}{% include 'a' %}".to_string(),
+            text_or("product"),
+        ),
+        // In there, nobody knows what the name is.
+        (
+            "sections/b.liquid",
+            "{% snippet s %}{% include 'a' %}{% endsnippet %}".to_string(),
+            UNCLEAR,
+        ),
+    ] {
+        let texts = [
+            ("snippets/a.liquid", "{{ form.probe }}"),
+            ("sections/main.liquid", "{% render 'a', form: 'contact' %}"),
+            (path, caller.as_str()),
+        ];
+        let types = types_in(&texts, &reference_objects());
+        assert_eq!(types, [expected], "{path}: {caller}");
+    }
+    // A block's setting comes before Shopify's own object, also when nobody else passes it.
+    let caller = "{% include 'a' %}{% schema %}{\"settings\": [\
+                  {\"id\": \"product\", \"type\": \"collection\"}]}{% endschema %}";
+    let texts = [
+        ("snippets/a.liquid", "{{ product.probe }}"),
+        ("blocks/b.liquid", caller),
+    ];
+    let types = types_in(&texts, &reference_objects());
+    assert_eq!(types, [object("collection")]);
+}
+
+/// Such a call can leave out what the others pass, and then the snippet has Shopify's own.
+#[test]
+fn a_call_that_cannot_be_followed_counts_too() {
+    let snippet = "{{ product.probe }}";
+    let passed = "{% render 'a', product: collection %}";
+    let both = either("collection", "product");
+    for (call, expected) in [
+        ("{% include kind %}", both.clone()),
+        ("{% render 'a', y: = 1 %}", both.clone()),
+        ("{% if %}{% render 'a' %}", both),
+        ("{% render block %}", object("collection")),
+        ("{% zzz y: 1 %}", object("collection")),
+    ] {
+        let texts = [
+            ("snippets/a.liquid", snippet),
+            ("sections/main.liquid", passed),
+            ("sections/other.liquid", call),
+        ];
+        assert_eq!(types_in(&texts, &reference_objects()), [expected], "{call}");
+    }
+    // The name after `with` is that of the snippet, whichever it is.
+    let caller = "{% include kind with shop %}{% render 'a', a: product %}";
+    let unread = Type::Unknown(Reason::UnreadCode);
+    assert_eq!(types_with("{{ a.probe }}", caller), [unread]);
+}
+
 /// `{% include 'media' %}` works like `{% include 'media' with media %}`, and that's set after
 /// the other arguments.
 #[test]
 fn an_included_snippet_gets_the_variable_with_its_own_name() {
     let form = "{% form 'cart' %}{% include 'form' %}{% endform %}";
     let list = "{% render 'b', media: product.media, other: product.media %}";
-    let list_or_item = Type::OneOf(vec![Type::list_of(object("media")), object("media")]);
+    let list_or_item = Type::OneOf(vec![object("media"), Type::list_of(object("media"))]);
     for (name, snippet, caller, expected) in [
         ("form", "", form, object("form")),
         ("media", "{% include 'media' %}", list, list_or_item),
@@ -455,6 +549,16 @@ fn snippets_that_render_each_other_end_the_same_in_any_order() {
                 either("product", "shop"),
                 object("shop"),
             ],
+        ),
+        // Each gets a type of its own, and the other's.
+        (
+            vec![
+                ("snippets/a.liquid", "{{ x.probe }}{% render 'b', x: x %}"),
+                ("snippets/b.liquid", "{{ x.probe }}{% render 'a', x: x %}"),
+                ("snippets/y.liquid", PRODUCT),
+                ("snippets/z.liquid", "{% render 'b', x: shop %}"),
+            ],
+            vec![either("product", "shop"), either("product", "shop")],
         ),
         // Nobody else renders these two, so nobody knows what `x` is, or `y` made from it.
         (

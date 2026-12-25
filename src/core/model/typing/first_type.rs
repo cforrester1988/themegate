@@ -56,9 +56,9 @@ pub fn first_value(name: &str, context: &Context) -> Value {
     let mut its_type = passed.its_type.clone();
     let mut texts = passed.texts.clone();
     if passed.is_left_out
-        && let Some(from_shopify) = type_from_shopify(name, context)
+        && let Some(without_it) = type_when_left_out(name, context)
     {
-        its_type = Type::one_of(vec![its_type, from_shopify]);
+        its_type = Type::one_of(vec![its_type, without_it]);
         texts = Texts::unknown();
     }
     Value {
@@ -134,7 +134,7 @@ fn first_type(name: &str, context: &Context) -> Type {
     if let Some(parameter) = parameters.find(|parameter| parameter.name == name) {
         return parameter_type(parameter.type_name.as_ref(), context);
     }
-    if context.meanings.is_given(name) {
+    if context.is_given(name) {
         return Type::Unknown(Reason::FromOtherFile);
     }
     if let Some(from_shopify) = type_from_shopify(name, context) {
@@ -162,6 +162,13 @@ fn type_from_shopify(name: &str, context: &Context) -> Option<Type> {
     } else {
         context.objects.variable_in_every_file(name)
     }
+}
+
+/// What a snippet has when a file that renders it doesn't pass the name. Nothing when that's
+/// surely no value.
+fn type_when_left_out(name: &str, context: &Context) -> Option<Type> {
+    let elsewhere = || is_known_elsewhere(name).then_some(Type::Unknown(Reason::NotInThisFile));
+    type_from_shopify(name, context).or_else(elsewhere)
 }
 
 /// Whether Shopify gives the name to other files, or to the content of a tag.

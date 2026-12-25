@@ -1,6 +1,7 @@
 //! What each name in a theme stands for: its definitions and its settings.
 
 mod calls;
+pub mod code_in_settings;
 pub mod definition_file;
 pub mod definitions;
 mod json_reads;

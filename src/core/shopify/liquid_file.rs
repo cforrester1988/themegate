@@ -128,11 +128,14 @@ pub struct Call {
     pub kind: FileKind,
     /// Nothing when it can be any file of this kind.
     pub name: Option<String>,
-    /// What the other file gets.
+    /// What the other file gets. One has an empty name in `{% include kind with product %}`,
+    /// where it's called after the snippet, whichever that is.
     pub arguments: Vec<Setter>,
     /// `{% include %}` runs the other file as if its code stood here, so all
     /// names are shared, in both directions.
     pub shares_names: bool,
+    /// Whether Shopify's parser left the tag as text, so it can pass less than `arguments`.
+    pub is_unread: bool,
 }
 
 pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
@@ -458,6 +461,7 @@ fn render_call(render: &RenderMarkup, shares_names: bool) -> Call {
         name,
         arguments,
         shares_names,
+        is_unread: false,
     }
 }
 
@@ -473,6 +477,7 @@ fn block_call(content_for: &ContentForMarkup) -> Call {
         },
         arguments: to_setters(&content_for.args),
         shares_names: false,
+        is_unread: false,
     }
 }
 
@@ -482,6 +487,7 @@ fn named_call(kind: FileKind, markup: &BlockMarkup) -> Call {
         name: Some(markup.name.value.to_string()),
         arguments: to_setters(&markup.args),
         shares_names: false,
+        is_unread: false,
     }
 }
 

@@ -1,6 +1,6 @@
 //! Why the type of something isn't known.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reason {
     /// Nothing gives the name a value, as far as gate can see.
     Undeclared,

@@ -983,21 +983,21 @@ snippets/fit.liquid:1:14: warning[MetafieldValue]: `regulr` isn't one of the cho
     let run = gate_check("own-callers-unused", &folder, &[]);
     assert!(!run.stdout.contains("gate can't tell"), "{}", run.stdout);
 
-    // A template that can't be opened, here because it's a folder, can pass anything.
-    let config = format!("{config}ignore: [templates/old.json]\n");
-    let with_folder = [
-        &[
-            (".theme-check.yml", config.as_str()),
-            ("templates/old.json/a.txt", ""),
-        ],
-        &files[1..],
-    ]
-    .concat();
-    let folder = theme("own-callers-old", &with_folder);
-    let run = gate_check("own-callers-old", &folder, &[]);
-    assert!(
-        places(&run.stdout, "MetafieldValue").is_empty(),
-        "{}",
-        run.stdout
-    );
+    // One of these that can't be opened, here because it's a folder, can pass anything.
+    for unread in ["templates/old.json", "config/settings_data.json"] {
+        let config = format!("{config}ignore: [{unread}]\n");
+        let file_inside = format!("{unread}/a.txt");
+        let with_folder = [
+            &[
+                (".theme-check.yml", config.as_str()),
+                (file_inside.as_str(), ""),
+            ],
+            &files[1..],
+        ]
+        .concat();
+        let folder = theme("own-callers-old", &with_folder);
+        let run = gate_check("own-callers-old", &folder, &[]);
+        let found = places(&run.stdout, "MetafieldValue");
+        assert!(found.is_empty(), "{unread}: {}", run.stdout);
+    }
 }

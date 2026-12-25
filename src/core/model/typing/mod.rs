@@ -15,11 +15,13 @@ mod known_names;
 mod known_texts;
 mod metafields;
 pub mod metaobjects;
+pub mod names_given;
 pub mod passed;
 mod property;
 pub mod property_reads;
 mod snippet_call;
 pub mod theme_types;
+pub mod unclear_arguments;
 pub mod with_callers;
 
 #[cfg(test)]

@@ -148,59 +148,140 @@ mod tests {
     }
 
     #[test]
-    fn arguments_that_are_unclear_are_listed_once() {
-        let theme = typed_theme_of(&[
-            ("snippets/a.liquid", "{% include 'b' %}"),
-            ("snippets/b.liquid", "{{ x.title }}{{ y.title }}"),
-            (
-                "sections/main.liquid",
-                "{% render 'a', x: product, y: product %}\n\
-                 {% render 'a', x: product[z],\n y: product[z] %}",
-            ),
-        ]);
-        let mut found = Vec::new();
-        for place in theme.types.unwrap().unclear_arguments {
-            found.push(format!("{}:{}", place.path, place.start.line));
+    fn arguments_that_leave_something_unchecked_are_listed_once() {
+        let caller = "{% render 'a', x: product, y: product %}\n\
+                      {% render 'a', x: product[z],\n y: product[z] %}";
+        let doc = "{% doc %}\n @param {product} x\n{% enddoc %}{{ x.title }}{{ y.title }}";
+        for (snippet, expected) in [
+            ("{{ x.title }}{{ y.title }}{{ y.price }}", &[2, 3][..]),
+            // The file says itself what it is, or doesn't read it.
+            (doc, &[3]),
+            ("{{ x }}", &[]),
+        ] {
+            let theme = typed_theme_of(&[
+                ("snippets/a.liquid", snippet),
+                ("sections/main.liquid", caller),
+            ]);
+            let places = theme.types.unwrap().unclear_arguments;
+            let lines: Vec<usize> = places.iter().map(|place| place.start.line).collect();
+            assert_eq!(lines, expected, "{snippet}");
         }
-        let expected = [
-            "sections/main.liquid:2",
-            "sections/main.liquid:3",
-            "snippets/a.liquid:1",
-        ];
-        assert_eq!(found, expected);
     }
 
+    /// Each file has a setting that renders the snippet for an article, beside a section that
+    /// does it for a product. So `author` isn't a mistake, and `titel` is one.
     #[test]
-    fn code_in_a_setting_can_render_a_snippet_too() {
-        let settings = |code: &str| {
-            format!(
-                r#"{{ "sections": {{ "a": {{ "settings": {{ "custom_liquid": "{code}" }} }} }} }}"#
-            )
+    fn code_in_a_setting_is_a_caller_like_any_file() {
+        let in_template = |code: &str| {
+            format!(r#"{{"sections": {{"a": {{"settings": {{"custom_liquid": "{code}"}}}}}}}}"#)
         };
-        let unclear = "a file that renders this one passes something unknown";
+        let definition = |default: &str| {
+            format!(r#"{{"settings": [{{"id": "l", "type": "liquid", "default": "{default}"}}]}}"#)
+        };
         let render = "{% render 'a', item: article %}";
-        for (path, json, expected) in [
-            ("templates/page.json", settings(render), unclear),
-            ("config/settings_data.json", settings(render), unclear),
-            // Broken JSON.
-            ("templates/page.json", render.to_string(), unclear),
+        let default = definition(render);
+        let schema = |json: &str| format!("{{% schema %}}{json}{{% endschema %}}");
+        for (path, text) in [
+            ("templates/page.json", in_template(render)),
             (
                 "templates/page.json",
-                settings("{% render 'b', item: article %}"),
-                ITEM,
+                in_template("{% assign item = article %}{% include 'a' %}"),
             ),
             (
                 "templates/page.json",
-                settings("{% render 'a', x: article %}"),
-                ITEM,
+                in_template("{% render 'a' for blog.articles as item %}"),
+            ),
+            ("config/settings_data.json", in_template(render)),
+            (
+                "config/settings_data.json",
+                format!(r#"{{"current": {{"l": "{render}"}}}}"#),
+            ),
+            ("config/settings_schema.json", format!("[{default}]")),
+            ("sections/b.liquid", schema(&default)),
+            ("blocks/b.liquid", schema(&default)),
+            (
+                "sections/b.liquid",
+                schema(&format!(r#"{{"blocks": [{default}]}}"#)),
+            ),
+            (
+                "locales/en.default.schema.json",
+                format!(r#"{{"example": "{render}"}}"#),
             ),
         ] {
             let found = verdicts_in(&[
-                ("snippets/a.liquid", "{{ item.titel }}"),
+                ("snippets/a.liquid", "{{ item.author }}{{ item.titel }}"),
                 ("sections/main.liquid", PRODUCT),
-                (path, &json),
+                (path, &text),
             ]);
-            assert_eq!(found, [expected], "{path}: {json}");
+            assert!(
+                found[0] == "fine" && found[1].starts_with("`item` (as in "),
+                "{path}: {text}: {found:?}"
+            );
+        }
+
+        // The snippet is only wrong for the section's product, so these say nothing about it.
+        let other_type = default.replace("liquid", "text");
+        for (path, text) in [
+            (
+                "templates/page.json",
+                in_template("{% render 'b', item: article %}"),
+            ),
+            ("sections/b.liquid", schema(&other_type)),
+        ] {
+            let found = verdicts_in(&[
+                ("snippets/a.liquid", "{{ item.author }}"),
+                ("sections/main.liquid", PRODUCT),
+                (path, &text),
+            ]);
+            assert_eq!(found, [ITEM], "{path}: {text}");
+        }
+
+        // Nobody knows what broken JSON renders.
+        let found = verdicts_in(&[
+            ("snippets/a.liquid", "{{ item.author }}"),
+            ("sections/main.liquid", PRODUCT),
+            ("templates/page.json", render),
+        ]);
+        assert_eq!(
+            found,
+            ["the value comes from the file that renders this one"]
+        );
+    }
+
+    #[test]
+    fn code_in_a_setting_can_leave_out_or_replace_an_object_of_shopify() {
+        for (code, others, expected) in [
+            (
+                "{% render 'a' %}",
+                "{% render 'a', product: collection %}",
+                "fine",
+            ),
+            // The price is only on a product, and this passes a collection.
+            (
+                "{% render 'a', product: collection %}",
+                "",
+                "`product` (as in templates/page.json:1).",
+            ),
+            (
+                "{% assign product = collection %}{% include 'a' %}",
+                "",
+                "`product` (as in templates/page.json:1).",
+            ),
+            // Another snippet has set it.
+            (
+                "{% include 'set' %}{% include 'a' %}",
+                "",
+                "a file that renders this one passes something unknown",
+            ),
+        ] {
+            let json = format!(r#"{{"settings": {{"custom_liquid": "{code}"}}}}"#);
+            let found = verdicts_in(&[
+                ("snippets/a.liquid", "{{ product.price }}"),
+                ("snippets/set.liquid", "{% assign product = collection %}"),
+                ("sections/main.liquid", others),
+                ("templates/page.json", &json),
+            ]);
+            assert_eq!(found, [expected], "{code}");
         }
     }
 

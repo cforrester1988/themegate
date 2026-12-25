@@ -11,14 +11,14 @@ use crate::core::shopify::liquid_file::Lookup;
 /// A longer list is more likely a store's content than code.
 const MOST_TEXTS: usize = 50;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Texts {
     Known(KnownTexts),
     /// It can hold anything else, or too much.
     Unknown(Reason),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct KnownTexts {
     /// `None` is for `nil`.
     possible: BTreeSet<Option<String>>,

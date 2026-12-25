@@ -22,12 +22,10 @@ pub fn snippet_call(
     value_of: &impl Fn(&Expression) -> Value,
 ) -> Option<SnippetCall> {
     let snippet = tag.snippet.clone()?;
-    let source = &context.file.source;
-    let place = source.place(tag.span.start, tag.span.end);
     let mut arguments = Vec::new();
-    for argument in &arguments_that_count(tag, &snippet) {
+    for argument in &arguments_that_count(tag, &snippet, context) {
         let value = value_passed(argument, tag.is_in_snippet, value_of);
-        let place = source.place(argument.span.start, argument.span.end);
+        let place = context.place(argument.span.start, argument.span.end);
         arguments.push(passed_argument(
             &argument.name,
             value,
@@ -39,21 +37,13 @@ pub fn snippet_call(
             arguments.push(passed_argument("forloop", forloop, place, context));
         }
     }
-    if tag.shares_names && !tag.is_in_snippet {
-        // What the file sets itself is left to `Meanings`, which says that it's shared.
-        let given = context.meanings.given_names().map(String::as_str);
-        for name in given.chain(["forloop"]) {
-            if arguments.iter().any(|argument| argument.name == name) {
-                continue;
-            }
-            let value = value_of(&variable(name));
-            arguments.push(passed_argument(name, value, place.clone(), context));
-        }
-    }
 
     let mut depends_on_others = false;
     let mut is_sure = true;
-    for argument in &arguments {
+    let with_value = arguments
+        .iter()
+        .filter(|argument| !argument.value.its_type.has_no_value());
+    for argument in with_value {
         let basis = &argument.value.basis;
         depends_on_others |= !basis.parameters.is_empty();
         is_sure &= basis.is_sure;
@@ -65,10 +55,13 @@ pub fn snippet_call(
     })
 }
 
+/// With `include` that's also every name that the snippet gets from anybody, because this file
+/// can have it too. Whatever it has here is what the snippet gets, or nothing.
+///
 /// The last thing that `include 'card'` sets is the name after `with`. Without a `with` that's
 /// `card`, from the variable of this file with the same name. So another argument with that name
 /// is lost, even when the variable has no value.
-fn arguments_that_count(tag: &RenderTag, snippet: &str) -> Vec<Argument> {
+fn arguments_that_count(tag: &RenderTag, snippet: &str, context: &Context) -> Vec<Argument> {
     let mut arguments = tag.arguments.clone();
     if !tag.shares_names {
         return arguments;
@@ -83,6 +76,18 @@ fn arguments_that_count(tag: &RenderTag, snippet: &str) -> Vec<Argument> {
     });
     arguments.retain(|argument| argument.name != set_last.name);
     arguments.push(set_last);
+    let given = context.names_given.get(snippet);
+    let given = given.into_iter().flat_map(|given| &given.names);
+    for name in given.map(String::as_str).chain(["forloop"]) {
+        if arguments.iter().all(|argument| argument.name != name) {
+            arguments.push(Argument {
+                name: name.to_string(),
+                value: variable(name),
+                passes: Passes::TheValue,
+                span: tag.span,
+            });
+        }
+    }
     arguments
 }
 

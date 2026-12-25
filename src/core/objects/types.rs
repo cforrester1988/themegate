@@ -5,7 +5,7 @@ use std::slice;
 use crate::core::objects::reason::Reason;
 use crate::core::shopify::type_names::TypeName;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
     Text,
     Number,
@@ -52,7 +52,7 @@ pub enum Type {
 }
 
 /// A metafield, or the field of a metaobject, by its place in the definitions.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FieldName {
     Metafield {
         kind: String,
@@ -66,7 +66,7 @@ pub enum FieldName {
 }
 
 /// A value together with where it comes from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StoredValue {
     pub origin: Origin,
     /// Unknown for JSON, for example.
@@ -74,7 +74,7 @@ pub struct StoredValue {
 }
 
 /// What a value has to do with metafields.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Origin {
     /// It's exactly what this metafield holds, or an item of that.
     Metafield(FieldName),
@@ -85,7 +85,7 @@ pub enum Origin {
 }
 
 /// Whose settings they are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SettingsOf {
     Theme,
     Section,

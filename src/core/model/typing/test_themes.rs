@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::rc::Rc;
 
 use crate::core::model::definitions::Definitions;
 use crate::core::model::meanings::find_meanings;
@@ -40,17 +41,19 @@ pub fn reads_of_files(
     for (index, file) in files.iter().enumerate() {
         contexts.push(Context {
             file,
+            in_setting: None,
             meanings: &meanings[index],
             template_names: &template_names[index],
             settings: &settings,
             objects,
             definitions: &definitions,
             metaobject: metaobject_in_template(&file.source.path),
+            names_given: Rc::default(),
             is_rendered: false,
             passed: BTreeMap::new(),
         });
     }
-    let followed = follow_files(&mut contexts, Some(&[]));
+    let followed = follow_files(&mut contexts, true);
     let mut reads = Vec::new();
     for (followed, context) in followed.into_iter().zip(&contexts) {
         let uses = combine_uses(followed, context);
