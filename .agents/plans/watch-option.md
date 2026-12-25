@@ -121,7 +121,22 @@ On Horizon most edits of a snippet therefore mean a run of about 2 seconds. The 
 Not measured: an idle computer, macOS, how much memory an engine takes that waits without a theme, and a network drive.
 
 ## Progress
-Not started.
+Step 1, `gate check --watch`: the code and its tests are committed. The 20 tests in `tests/watch/` and clippy passed on `f80b45f`, the source rules just before it. `scripts/check.py` hasn't run on it yet.
+
+Left in step 1, in this order:
+- Time how much looking for files that can't be parsed (`find_broken_files` in `src/check/own_program.rs`) adds to a check. It parses the whole theme again on each run. If that shows, do it only when a known finding is missing.
+- A1 on Horizon by a script, and A7: idle load, memory, and memory after 10 and 500 saves.
+- `docs/output.md`: `--watch`, `--list-all`, the `watch` field, `files-keep-changing`. findings.md: new entries for a run that stays open. architecture.md: the `watch` part, AR6, and that gate starts only itself.
+- `scripts/check.py`, and the same bytes as `main` without `--watch` on Horizon and Dawn.
+
+Choices so far:
+- A look also compares the time of the last change of anything about a file (ctime). Only that tells of new permissions and of a file moved over another with the same size and time.
+- The result for files that keep changing doesn't use up `changed`: the next finished one names those files too.
+- A problem without a file has the path `.` with `--list-all`. Whether VS Code shows that is for step 4.
+- When only some of several like findings are new, the last ones count as new.
+- `tests/source_rules.rs` lets one file start gate itself, for P2.
+
+A3 to A5 have tests, but "a section that never ends" in A4 belongs to `gate render`, so to step 3.
 
 ## Review
 The plan was read once by someone who hadn't written it, and their points are worked in. The code isn't written.
