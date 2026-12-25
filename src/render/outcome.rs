@@ -66,7 +66,8 @@ pub fn report_on(
                 add_problem(&mut problems, not_there(file, &place));
             }
         }
-        if !part.layout_tags.is_empty() {
+        // In other states it's the same layout.
+        if !part.layout_tags.is_empty() && part.state.is_none() {
             match layout_of(part, &rendered) {
                 Ok(Layout::File(file)) if !pages.shared.files.contains_key(&file) => {
                     add_problem(&mut problems, not_there(&file, &place));

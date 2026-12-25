@@ -255,8 +255,9 @@ fn closest_and_dynamic_sources_find_the_nearest_product() {
         ("templates/product.json", template.as_str()),
         ("templates/product.gift.json", template.as_str()),
     ];
-    // The second product template shows the same product.
-    for rendered in &render("closest", &files)[..2] {
+    // The second product template shows the same product. Between them are the other states.
+    let results = render("closest", &files);
+    for rendered in [&results[0], &results[4]] {
         let expected = [
             "<Linen shirt>=Linen shirt;",
             "<Straw hat>=Straw hat;",
@@ -382,7 +383,7 @@ fn settings_that_pick_something_get_the_object() {
         {{ s.path }} {{ s.path.type }}|{{ s.video }} {{ s.video.type }} {{ s.video.id }}|\
         {{ s.font.family }} {{ s.font.style }} {{ s.font.weight }}|{{ s.menu.title }}>";
     let rendered = render_settings("picked", settings, saved, text);
-    let expected = "<clay-mug Clay mug Clay mug|sale /collections/sale 2 3|2 clay-mug gone|\
+    let expected = "<clay-mug Clay mug Clay mug|sale /collections/sale 2 4|2 clay-mug gone|\
         files/hero.jpg|/collections/sale collection_link sale|/pages/about#top relative_link|\
         https://www.youtube.com/watch?v=_9VUPq3SxOc youtube _9VUPq3SxOc|\
         Assistant italic 700|Main menu>";

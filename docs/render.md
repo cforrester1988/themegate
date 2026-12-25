@@ -18,7 +18,7 @@ snippets/column-width.liquid:1:1: error[LiquidError]: Liquid error: divided by 0
   = note: seen in templates/collection.json (main)
 
 Rendered 1 template, 0 layouts, 1 section and 0 unused sections: 1 error, 0 warnings, 0 infos
-Known values: 2 of 2 outputs (100%)
+Known values: 4 of 4 outputs (100%)
 gate finds some mistakes. Only Shopify's preview shows whether a page is right
 ```
 
@@ -38,7 +38,7 @@ In the theme's folder, without a file:
 ```console
 $ gate render
 Rendered 2 templates, 1 layout, 2 sections and 0 unused sections: 0 errors, 0 warnings, 0 infos
-Known values: 5 of 5 outputs (100%)
+Known values: 6 of 6 outputs (100%)
 gate finds some mistakes. Only Shopify's preview shows whether a page is right
 ```
 
@@ -91,7 +91,7 @@ With `--output`, gate also writes the HTML to a folder, one file for each sectio
 ```console
 $ gate render --output ../before
 Rendered 2 templates, 1 layout, 2 sections and 0 unused sections: 0 errors, 0 warnings, 0 infos
-Known values: 5 of 5 outputs (100%)
+Known values: 6 of 6 outputs (100%)
 gate finds some mistakes. Only Shopify's preview shows whether a page is right
 ```
 
@@ -100,12 +100,13 @@ After a change in `snippets/column-width.liquid`:
 ```console
 $ gate render --output ../after
 Rendered 2 templates, 1 layout, 2 sections and 0 unused sections: 0 errors, 0 warnings, 0 infos
-Known values: 6 of 6 outputs (100%)
+Known values: 8 of 8 outputs (100%)
 gate finds some mistakes. Only Shopify's preview shows whether a page is right
 ```
 
 ```console
 $ diff -rq ../before ../after
+Files ../before/states/empty-collection/templates/collection.json/main.html and ../after/states/empty-collection/templates/collection.json/main.html differ
 Files ../before/templates/collection.json/main.html and ../after/templates/collection.json/main.html differ
 ```
 

@@ -122,7 +122,8 @@ pub fn page_objects(
     let mut handle = Value::Null;
     if let Some((kind, usual)) = SHOWN.iter().find(|(kind, _)| *kind == page_type) {
         let shown = state.map_or(*usual, |state| state.handle);
-        objects.insert(kind.to_string(), reference(&format!("{kind}/{shown}")));
+        let object = store.object(kind, shown);
+        objects.insert(kind.to_string(), object.unwrap_or(Value::Null));
         path = Some(match *kind {
             "search" => json!("/search"),
             "gift_card" => unknown("the path of a gift_card page"),
@@ -138,8 +139,8 @@ pub fn page_objects(
     }
     // Every page has a cart, and this one is in place of it.
     if let Some(state) = state.filter(|state| state.page_type == "cart") {
-        let cart = reference(&format!("cart/{}", state.handle));
-        objects.insert("cart".to_string(), cart);
+        let cart = store.object("cart", state.handle);
+        objects.insert("cart".to_string(), cart.unwrap_or(Value::Null));
     }
     for (kind, object) in NOT_IN_STORE {
         if kind == page_type {

@@ -92,8 +92,9 @@ impl PageBuilder<'_> {
 
     fn add_layout(&mut self, page: PageInLayout, template: &str) {
         if !self.files.contains_key(&page.layout) {
-            // One that a tag may choose is only missing when the tag runs.
-            if page.chosen_by.is_none() {
+            // One that a tag may choose is only missing when the tag runs. For another state of the
+            // page, the problem is there already.
+            if page.chosen_by.is_none() && page.state.is_none() {
                 let reason = format!("{} needs {}, which isn't there", page.template, page.layout);
                 self.add_problem(&page.template, &reason);
             }

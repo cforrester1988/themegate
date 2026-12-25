@@ -174,7 +174,7 @@ fn a_template_chooses_its_layout_and_its_page_has_the_right_object() {
         ("templates/gift_card.liquid", "2500"),
         (
             "templates/list-collections.liquid",
-            "all-products summer /collections",
+            "all-products coming-soon /collections",
         ),
         ("templates/robots.txt.liquid", unknown),
     ];
