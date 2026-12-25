@@ -72,6 +72,37 @@ pub fn watch_command(name: &str, theme: &Path, options: &[&str]) -> Command {
     command
 }
 
+/// Saves in one step, with any new folders. `fs::write` empties the file first, and when the disk
+/// is slow just then, gate rightly has a result for the empty file.
+pub fn save(theme: &Path, path: &str, text: &str) {
+    let file = theme.join(path);
+    let mut new = file.as_path();
+    while !new.parent().unwrap().exists() {
+        new = new.parent().unwrap();
+    }
+    let prepared = empty_place_beside(theme);
+    let inside = file.strip_prefix(new.parent().unwrap()).unwrap();
+    fs::create_dir_all(prepared.join(inside).parent().unwrap()).unwrap();
+    fs::write(prepared.join(inside), text).unwrap();
+    fs::rename(prepared.join(new.file_name().unwrap()), new).unwrap();
+}
+
+/// Also in one step, for a file or a whole folder.
+pub fn delete(theme: &Path, path: &str) {
+    let gone = empty_place_beside(theme).join("gone");
+    fs::rename(theme.join(path), gone).unwrap();
+}
+
+/// A folder on the same disk that gate doesn't look at.
+fn empty_place_beside(theme: &Path) -> PathBuf {
+    let place = theme.with_extension("beside");
+    if place.exists() {
+        fs::remove_dir_all(&place).unwrap();
+    }
+    fs::create_dir(&place).unwrap();
+    place
+}
+
 /// The lines as they come. The thread ends with the program.
 fn read_lines(output: ChildStdout) -> Receiver<String> {
     let (sender, receiver) = mpsc::channel();

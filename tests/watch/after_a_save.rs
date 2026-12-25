@@ -8,17 +8,11 @@ use std::time::{Duration, Instant};
 
 use crate::common::small_themes::{folder, theme};
 use crate::common::{command_for, gate_check, run};
-use crate::watching::{SlowList, Watching, changed, fresh_result, without_watch};
+use crate::watching::{SlowList, Watching, changed, delete, fresh_result, save, without_watch};
 use serde_json::{Value, json};
 
 const JSON: [&str; 2] = ["--format", "json"];
 const PAGE: &str = "templates/page.liquid";
-
-fn save(theme: &Path, path: &str, text: &str) {
-    let file = theme.join(path);
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
-    fs::write(file, text).unwrap();
-}
 
 /// The messages of the new or fixed findings, or nothing when they aren't known.
 fn messages(result: &Value, which: &str) -> Option<Vec<String>> {
@@ -48,8 +42,12 @@ fn files_saved_together_give_one_result() {
     assert_eq!(first["watch"], nothing_yet);
 
     let files = ["a", "b", "c", "d", "e"].map(|name| format!("snippets/{name}.liquid"));
+    // Written before, because a slow disk could make it take longer than gate waits.
     for file in &files {
-        save(&theme, file, "saved");
+        save(&theme, &format!("{file}.new"), "saved");
+    }
+    for file in &files {
+        fs::rename(theme.join(format!("{file}.new")), theme.join(file)).unwrap();
     }
     expect_only_this(&watching, &theme, &files.each_ref().map(String::as_str));
 }
@@ -121,8 +119,7 @@ fn files_that_keep_changing_give_an_unfinished_result_and_then_a_finished_one() 
     let start = Instant::now();
     let mut unfinished = None;
     while unfinished.is_none() || start.elapsed() < Duration::from_secs(12) {
-        save(&theme, "new-page", "{{ nothing }}");
-        fs::rename(theme.join("new-page"), theme.join(PAGE)).unwrap();
+        save(&theme, PAGE, "{{ nothing }}");
         thread::sleep(Duration::from_millis(50));
         let result = watching.result_until_now();
         unfinished = unfinished.or(result.filter(|result| result["finished"] == false));
@@ -137,6 +134,34 @@ fn files_that_keep_changing_give_an_unfinished_result_and_then_a_finished_one() 
     let finished = watching.next_result();
     assert_eq!(changed(&finished), [PAGE]);
     assert_eq!(without_watch(&finished), fresh_result("watch-busy", &theme));
+}
+
+/// Here there's time to begin a check after each save, but not to finish it.
+#[test]
+fn checks_that_are_never_done_in_time_say_so_once() {
+    let theme = theme("watch-late", &[]);
+    let list = SlowList::new("watch-late", &theme);
+    let watching = Watching::start_command(list.command("watch-late", &theme, &JSON));
+    watching.next_result();
+
+    list.hold_checks();
+    let start = Instant::now();
+    let mut results = Vec::new();
+    while results.is_empty() || start.elapsed() < Duration::from_secs(13) {
+        save(&theme, PAGE, "{{ nothing }}");
+        thread::sleep(Duration::from_millis(400));
+        results.extend(watching.result_until_now());
+        assert!(start.elapsed() < Duration::from_secs(90));
+    }
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["problems"][0]["code"], "files-keep-changing");
+
+    let held = list.wait_for_check();
+    list.let_checks_go();
+    drop(held);
+    let finished = watching.next_result();
+    assert_eq!(finished["finished"], true);
+    assert_eq!(changed(&finished), [PAGE]);
 }
 
 #[test]
@@ -202,6 +227,15 @@ fn findings_that_were_only_hidden_are_neither_new_nor_fixed() {
     }
 }
 
+/// The example under "With --watch".
+fn documented_text() -> String {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/output.md");
+    let text = fs::read_to_string(file).unwrap();
+    let (_, section) = text.split_once("\n## With --watch\n").unwrap();
+    let (_, example) = section.split_once("```text\n").unwrap();
+    example.split_once("\n```").unwrap().0.to_string()
+}
+
 #[test]
 fn people_see_what_is_new_what_is_fixed_and_the_total() {
     let theme = theme("watch-text", &[(PAGE, "{{ one }}\n")]);
@@ -212,21 +246,11 @@ fn people_see_what_is_new_what_is_fixed_and_the_total() {
         assert_eq!(watching.next_line(), line);
     }
 
-    save(&theme, PAGE, "{{ one }}\n{{ two }}\n");
-    let expected = "\
-templates/page.liquid:2:4: warning[UndefinedObject]: Unknown object 'two' used.
-  |
-2 | {{ two }}
-  |    ^^^
-
-Checked 4 files: 0 errors, 2 warnings, 0 infos";
-    assert_eq!(watching.lines_until("Checked").join("\n"), expected);
-
     save(&theme, PAGE, "\n{{ two }}\n");
-    let expected = "\
-Fixed: templates/page.liquid:1:4: UndefinedObject: Unknown object 'one' used.
-Checked 4 files: 0 errors, 1 warning, 0 infos";
-    assert_eq!(watching.lines_until("Checked").join("\n"), expected);
+    assert_eq!(
+        watching.lines_until("Checked").join("\n"),
+        documented_text()
+    );
 
     save(&theme, PAGE, "\n{{ two }}\n");
     let total = "Checked 4 files: 0 errors, 1 warning, 0 infos";
@@ -247,7 +271,7 @@ fn an_editor_gets_every_finding_and_problem_between_two_lines() {
             "Checked 4 files: 0 errors, 1 warning, 0 infos"
         );
         save(&theme, "snippets/a.liquid", "{{ 'a' }}");
-        fs::remove_file(theme.join("snippets/a.liquid")).unwrap();
+        delete(&theme, "snippets/a.liquid");
         save(&theme, PAGE, "{{ one }}\n");
     }
 
@@ -301,7 +325,7 @@ fn a_run_that_could_not_finish_never_looks_clean() {
         "watch-config",
         "bad-config",
         |theme| save(theme, CONFIG, "ignore: [\n"),
-        |theme| fs::remove_file(theme.join(CONFIG)).unwrap(),
+        |theme| delete(theme, CONFIG),
     );
     break_and_repair(
         "watch-crash",
@@ -313,7 +337,7 @@ fn a_run_that_could_not_finish_never_looks_clean() {
         "watch-schema",
         "unreadable-schema",
         |theme| save(theme, "sections/b.liquid", "{% schema %}{,{% endschema %}"),
-        |theme| fs::remove_file(theme.join("sections/b.liquid")).unwrap(),
+        |theme| delete(theme, "sections/b.liquid"),
     );
     break_and_repair(
         "watch-moved",

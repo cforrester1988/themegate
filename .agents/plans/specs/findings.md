@@ -47,6 +47,7 @@ What scripts, CI and coding agents can rely on. [shopify-checks](../shopify-chec
 | `findings` | `{check, source, severity, message, hint, path, start: {line, column}, end: {line, column}, fingerprint, ambiguous}` |
 | `unchecked` | Per check: `{checked, count, reasons, unreadCode}`. `checked` is how many places the check could decide and `count` how many it couldn't. `reasons` holds counts by reason, and `unreadCode` the places of code that can be the cause and that no finding mentions. A check that didn't run is left out. |
 | `extensions` | Only for an app: `{path, filesChecked}` for each theme app extension that was checked. Empty when there was nothing to check. |
+| `watch` | Only with `--watch`: `{changed, new, fixed}` (FN33) |
 | `summary` | `{errors, warnings, infos, filesChecked, baselined, staleBaseline}`; the first three count new findings only. The last two count findings, not entries, and `staleBaseline` is `null` when it isn't known (FN21) |
 
 - **FN15** Adding a field keeps the version. Removing one, renaming one or changing what it means raises it.
@@ -72,6 +73,16 @@ Built by [page-rendering](../page-rendering.done.md); [rendering.md](rendering.m
 - **FN27 A rendered finding** has the fields of FN1 and points to the Liquid file, or to the template when the mistake is in a setting. The engine knows only the line, so the whole line is marked. An error that Shopify doesn't show, as in an `assign`, is a `SilentLiquidError` and a warning. A theme block that can't be parsed has the mistake itself, not the file that asks for its blocks. `seenIn` lists the template, section, language and state of each place it was found, and for a layout or a section in it one template for each kind of page.
 - **FN28 Finished** for `gate render` means that every template, layout and section asked for was rendered to its end or stopped by a reported error, and that every schema, template and data file it needed could be read. A section stopped by a limit isn't finished, and neither is one where gate's own code failed: that's a problem with the code `crashed`, never a finding. A Liquid file that no render came to is named in `notRun`, and doesn't make the run unfinished.
 - **FN29 Unknown values** are counted under `unchecked` by cause, and never change the exit code. They stand under `LiquidError`, because an error in a tag with such a value isn't reported. Neither is one behind a condition or loop that such a value decided, which has a reason of its own there, or in a section that the layout places behind one. `rendered` holds `{templates, layouts, sections, unusedSections, outputs, knownOutputs, undecided, standIns, leftOut, notUsed, notRun}`.
+
+## Staying open
+
+Built by [watch-option](../watch-option.md) for `gate check`; `gate render` follows.
+
+- **FN31 The same as a fresh run.** With `--watch` every result has the findings, problems and counts that a new run on the same files would give. The one exception is Shopify's object list, which stays as it is once asking for it has worked. Every save of a file that a run reads gives a result.
+- **FN32 One result for what belongs together.** Files saved within 100 ms of each other give one run. A run that a newer save has overtaken gives none. After 10 seconds without a quiet moment there's one unfinished result with the problem `files-keep-changing`.
+- **FN33 New and fixed** go by the fingerprint and how often it occurs, against a list of known findings. What's fixed is `null` in a run that isn't finished or has a file that can't be parsed (as in FN21), and the list then only gains. Any other run replaces it. `changed` names the files since the last run that was printed.
+- **FN34 Forms.** Text prints the first run as without `--watch`, then only new, fixed and the total. `--list-all` prints every finding, and every problem in the form of a finding, between the lines `Run begins` and `Run ends`. JSON is one object per line, also for an error at the start. The two lines change only with a note in the changelog.
+- **FN35 The end.** It ends by the signal of Ctrl+C or with code 2, never with 0 or 1: when the first run isn't possible, when a result can't be printed, and within 5 seconds of the end of the program that started it.
 
 ## Configuration
 

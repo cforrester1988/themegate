@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::common::small_themes::{folder, theme};
-use crate::watching::{Watching, changed, fresh_result, without_watch};
+use crate::watching::{Watching, changed, delete, fresh_result, save, without_watch};
 
 #[derive(Debug)]
 enum Edit {
@@ -18,19 +18,8 @@ use Edit::{Delete, Rename, Save};
 impl Edit {
     fn make(&self, folder: &Path) {
         match self {
-            Save(path, text) => {
-                let file = folder.join(path);
-                fs::create_dir_all(file.parent().unwrap()).unwrap();
-                fs::write(file, text).unwrap();
-            }
-            Delete(path) => {
-                let path = folder.join(path);
-                if path.is_dir() {
-                    fs::remove_dir_all(path).unwrap();
-                } else {
-                    fs::remove_file(path).unwrap();
-                }
-            }
+            Save(path, text) => save(folder, path, text),
+            Delete(path) => delete(folder, path),
             Rename(from, to) => fs::rename(folder.join(from), folder.join(to)).unwrap(),
         }
     }

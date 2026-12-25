@@ -1,7 +1,7 @@
 //! Searches the code for what the architecture spec forbids and no lint
 //! covers: AR1 (modules stay apart), AR2 (one adapter), CR4 (no unsafe code but
-//! one exception), CR5 (no macros) and D29 (gate starts no program but itself and opens no
-//! connection).
+//! one exception), CR5 (no macros), AR9 (gate starts no program but itself) and D29 (it opens
+//! no connection).
 //!
 //! It reads text, not Rust, so an import that renames a crate can get past it.
 
@@ -50,7 +50,7 @@ fn code_follows_the_architecture_rules() {
 
     assert!(
         problems.is_empty(),
-        "See AR1, AR2, CR4 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
+        "See AR1, AR2, AR9, CR4 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
         problems.join("\n")
     );
     assert_eq!(unsafe_lines, 1, "only one call may be unsafe, see CR4");

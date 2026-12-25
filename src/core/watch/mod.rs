@@ -12,7 +12,6 @@ pub mod starter;
 
 use std::io;
 use std::path::Path;
-use std::time::Duration;
 
 use crate::core::report::Report;
 use crate::core::report::problem::Problem;
@@ -24,10 +23,6 @@ use crate::core::watch::print::Printer;
 use crate::core::watch::starter::end_with_starter;
 
 pub use print::Style;
-
-/// After this long without a quiet moment, a result says so. Silence would look like a save
-/// without mistakes.
-const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
 /// What one run gave.
 pub struct Outcome {
@@ -102,11 +97,9 @@ fn wait_until_quiet(
     has_result: bool,
     printer: &mut Printer,
 ) -> io::Result<()> {
-    let mut has_told = false;
     loop {
-        if !has_told && files.waiting_for() >= LONGEST_WAIT {
+        if files.waited_too_long() {
             print_no_quiet_moment(files, has_result, printer)?;
-            has_told = true;
         }
         if files.stay_quiet() {
             return Ok(());

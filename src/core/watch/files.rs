@@ -13,6 +13,8 @@ use crate::core::watch::places::Places;
 const BETWEEN_LOOKS: Duration = Duration::from_millis(200);
 /// Files saved within this time of each other belong together.
 const QUIET: Duration = Duration::from_millis(100);
+/// Longer silence would look like a save without mistakes.
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
 pub struct WatchedFiles {
     /// What the user asked to check.
@@ -25,6 +27,8 @@ pub struct WatchedFiles {
     changed: BTreeSet<String>,
     /// When the first of them did.
     changing_since: Option<Instant>,
+    /// Whether `waited_too_long` has said so since then.
+    has_said_too_long: bool,
 }
 
 impl WatchedFiles {
@@ -38,6 +42,7 @@ impl WatchedFiles {
             next_look: Instant::now() + BETWEEN_LOOKS,
             changed: BTreeSet::new(),
             changing_since: None,
+            has_said_too_long: false,
         }
     }
 
@@ -85,16 +90,21 @@ impl WatchedFiles {
         self.changed.iter().cloned().collect()
     }
 
-    /// How long changes have been waiting for a result.
-    pub fn waiting_for(&self) -> Duration {
-        self.changing_since
-            .map_or(Duration::ZERO, |since| since.elapsed())
+    /// Whether changes have waited for a result for so long that the user should hear why. Says
+    /// yes only once until there's a result.
+    pub fn waited_too_long(&mut self) -> bool {
+        let since = self.changing_since;
+        let is_too_long = since.is_some_and(|since| since.elapsed() >= LONGEST_WAIT);
+        let is_news = is_too_long && !self.has_said_too_long;
+        self.has_said_too_long |= is_too_long;
+        is_news
     }
 
     /// After a result that covers all of them.
     pub fn forget_changes(&mut self) {
         self.changed.clear();
         self.changing_since = None;
+        self.has_said_too_long = false;
     }
 }
 

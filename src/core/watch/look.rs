@@ -61,6 +61,10 @@ impl Look {
 
     /// The paths where something else was seen, or something in only one of the two.
     pub fn differences(&self, other: &Look) -> BTreeSet<PathBuf> {
+        // Nearly always nothing changed, and this finds out much faster than the rest.
+        if self.seen == other.seen {
+            return BTreeSet::new();
+        }
         let is_different = |path: &&PathBuf| self.seen.get(*path) != other.seen.get(*path);
         let paths = self.seen.keys().chain(other.seen.keys());
         paths.filter(is_different).cloned().collect()
@@ -108,11 +112,9 @@ impl Look {
     fn add_assets(&mut self, folder: &Path) {
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             let path = entry.path();
-            if path.is_dir() {
-                // A link could lead back to a folder above.
-                if !path.is_symlink() {
-                    self.add_assets(&path);
-                }
+            // Not a link to one, which could lead back to a folder above.
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                self.add_assets(&path);
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();

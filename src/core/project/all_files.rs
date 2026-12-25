@@ -1,7 +1,7 @@
 //! Finds every file that Shopify's rules read as a part of the theme: all Liquid and JSON
 //! files below its folder, also those that Shopify itself doesn't use.
 
-use std::fs::{self, DirEntry};
+use std::fs::{self, DirEntry, FileType};
 use std::io;
 use std::path::Path;
 
@@ -50,10 +50,12 @@ fn add_folder(theme_root: &Path, folder: &str, with_subfolders: bool, found: &mu
             continue;
         }
         let path = path_in(folder, &name);
-        // The first says no for a link to a folder. The second says no in a folder
-        // whose names can be listed but not opened.
-        let is_real_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-        if is_real_folder || entry.path().is_dir() {
+        // The folder above knows this about it, also when it can't be opened. A link can lead
+        // to a file or a folder. Asking that of every file would double the time.
+        let kind = entry.file_type();
+        let is_real_folder = kind.as_ref().is_ok_and(FileType::is_dir);
+        let is_real_file = kind.as_ref().is_ok_and(FileType::is_file);
+        if is_real_folder || !is_real_file && entry.path().is_dir() {
             if with_subfolders {
                 add_folder(theme_root, &path, is_real_folder, found);
             }
