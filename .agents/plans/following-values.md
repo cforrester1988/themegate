@@ -106,11 +106,11 @@ The two that stay open are `background_color_` with a value from a setting after
 All three themes with a limit in the overview stay below it. Horizon with all checks on types is the closest, with 0.94 s of 1 s. The last three are public themes with much code from page builders.
 
 ### Deliberate breaks
-The code for callers, for `replace` and for questions was broken on purpose in 113 ways, each against all tests. The ones that no test noticed got a test, or the code went because it had no effect. Two are left that no small theme shows:
+The code for callers, for `replace` and for questions was broken on purpose in 115 ways, each against all tests. The ones that no test noticed got a test, or the code went because it had no effect. Two are left that no small theme shows:
 - The most rounds over the callers (`MAX_ROUNDS` in `callers.rs`). The limit on texts ends every case we know before it.
 - That the snippet's own answer wins for a comparison or a loop (`is_open` in `with_callers.rs`). It only matters when following the file with its callers takes too many rounds, and without them doesn't.
 
-The tests showed one mistake, which is fixed: `{% include 'media' %}` in a snippet that got a list `media` passes the items, like `include 'media' with media`. `media.alt` was reported there as missing on a list.
+Two mistakes in how `{% include 'media' %}` passes on the file's own variable `media` came up on the way, and both are fixed. For a list the snippet gets the items, so `media.alt` isn't missing. And that variable is set last, so it wins over an argument, as in `{% include 'media', media: product %}`.
 
 ### Comparison with Shopify's CLI
 `scripts/parity.py` shows no differences on Horizon (50 findings), Dawn (27) and the private theme (52).
