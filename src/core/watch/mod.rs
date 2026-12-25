@@ -78,7 +78,7 @@ fn print_outcome(
         only_problem(problem)
     });
     let Some(known) = known else {
-        *known = Some(Known::new(&report.findings));
+        *known = Some(Known::new(&report, &outcome.broken_files));
         return printer.print_first(&report, &messages);
     };
     let difference = known.compare(&report, &outcome.broken_files, &changed);

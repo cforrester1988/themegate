@@ -268,6 +268,53 @@ fn a_mistake_made_again_beside_a_half_tag_is_new_again() {
     }
 }
 
+/// The section isn't saved, but the half tag was there before too, so it hides nothing more.
+#[test]
+fn a_file_deleted_again_beside_a_half_tag_is_a_new_mistake_again() {
+    const SNIPPET: &str = "snippets/price.liquid";
+    let section = "{% render 'price' %}{{ one }}";
+    let files = [
+        (HALF, "{% if "),
+        (SNIPPET, "a"),
+        ("sections/a.liquid", section),
+    ];
+    let theme = theme("watch-deleted-again", &files);
+    let watching = Watching::start("watch-deleted-again", &theme, &JSON);
+    watching.next_result();
+    let missing = || Some(vec!["'snippets/price.liquid' does not exist".to_string()]);
+    delete(&theme, SNIPPET);
+    assert_eq!(messages(&watching.next_result(), "new"), missing());
+    save(&theme, SNIPPET, "a");
+    assert_eq!(messages(&watching.next_result(), "new"), Some(vec![]));
+    delete(&theme, SNIPPET);
+    assert_eq!(messages(&watching.next_result(), "new"), missing());
+
+    // Another half tag hides what's in the section, also in the runs after that.
+    save(&theme, "sections/a.liquid", &format!("{section}{{% if "));
+    watching.next_result();
+    save(&theme, SNIPPET, "a");
+    watching.next_result();
+    delete(&theme, SNIPPET);
+    watching.next_result();
+    save(&theme, "sections/a.liquid", section);
+    assert_eq!(messages(&watching.next_result(), "new"), Some(vec![]));
+}
+
+#[test]
+fn one_of_two_alike_is_fixed_once_the_half_tag_is_gone() {
+    let files = [(HALF, "{% if "), (PAGE, "{{ one }}\n{{ one }}\n")];
+    let theme = theme("watch-twins", &files);
+    let watching = Watching::start("watch-twins", &theme, &JSON);
+    watching.next_result();
+    for (file, text) in [(PAGE, "{{ one }}\n"), ("templates/cart.liquid", "a")] {
+        save(&theme, file, text);
+        assert_eq!(messages(&watching.next_result(), "fixed"), None);
+    }
+    save(&theme, HALF, "");
+    let fixed = messages(&watching.next_result(), "fixed").unwrap();
+    assert!(fixed.contains(&unknown_object("one")), "{fixed:?}");
+}
+
 #[test]
 fn accepted_findings_leave_without_a_word() {
     const BASELINE: &str = ".themegate-baseline.json";

@@ -11,13 +11,19 @@ use crate::core::report::fingerprint::Fingerprint;
 use crate::core::report::problem::ProblemCode;
 
 pub struct Known {
-    /// Those that are there, or that a run may only have missed.
-    findings: Vec<Finding>,
-    /// Those that went away while something else kept a run from seeing everything. They're
-    /// called fixed once a run has seen everything and they still aren't there.
+    /// Those of the last run.
+    there: Vec<Finding>,
+    /// Those that the last run may only have missed.
+    hidden: Vec<Finding>,
+    /// Those that went away while something kept a run from seeing everything. They're called
+    /// fixed once a run has seen everything and they still aren't there.
     gone: Vec<Finding>,
     /// The files that changed and that no run has read since.
     changed: BTreeSet<String>,
+    /// What can have hidden findings from the last run.
+    hiding: BTreeSet<String>,
+    /// Whether that isn't the same any more, so that more can be hidden now.
+    hiding_changed: bool,
 }
 
 pub struct Difference {
@@ -27,11 +33,14 @@ pub struct Difference {
 }
 
 impl Known {
-    pub fn new(findings: &[Finding]) -> Known {
+    pub fn new(report: &Report, broken_files: &[String]) -> Known {
         Known {
-            findings: findings.to_vec(),
+            there: report.findings.clone(),
+            hidden: Vec::new(),
             gone: Vec::new(),
             changed: BTreeSet::new(),
+            hiding: what_hides_findings(report, broken_files),
+            hiding_changed: false,
         }
     }
 
@@ -44,6 +53,11 @@ impl Known {
         changed: &[String],
     ) -> Difference {
         self.changed.extend(changed.iter().cloned());
+        let hiding = what_hides_findings(report, broken_files);
+        let is_the_same =
+            hiding == self.hiding && !changed.iter().any(|file| hiding.contains(file));
+        self.hiding_changed |= !is_the_same;
+        self.hiding = hiding;
         if has_problem(report, ProblemCode::BadBaseline) {
             // All the accepted findings are listed, and nothing tells which these are.
             return Difference {
@@ -51,10 +65,13 @@ impl Known {
                 fixed: None,
             };
         }
-        let new = those_not_in(&self.findings, &report.findings);
-        let saw_everything = report.is_finished() && broken_files.is_empty();
-        let fixed = if saw_everything {
-            Some(self.replace(report))
+        let known = [self.there.clone(), self.hidden.clone()].concat();
+        let new = those_not_in(&known, &report.findings);
+        let fixed = if report.is_finished() && broken_files.is_empty() {
+            let before = [known, self.gone.clone()].concat();
+            *self = Known::new(report, broken_files);
+            // One that is accepted now is still there, so it isn't fixed.
+            Some(those_not_in(&still_there(report), &before))
         } else {
             self.update(report, broken_files, &new);
             None
@@ -62,37 +79,65 @@ impl Known {
         Difference { new, fixed }
     }
 
-    /// Gives the fixed ones. One that is accepted now is still there, so it isn't fixed.
-    fn replace(&mut self, report: &Report) -> Vec<Finding> {
-        let before = [self.findings.clone(), self.gone.clone()].concat();
-        let still_there = [report.findings.clone(), report.accepted.clone()].concat();
-        *self = Known::new(&report.findings);
-        those_not_in(&still_there, &before)
-    }
-
-    /// After a run that can have missed some of the known ones. Without a reason to think that
-    /// one went away, it stays in the list, or it would come back as a new one later.
+    /// After a run that can have missed some of the known ones.
     fn update(&mut self, report: &Report, broken_files: &[String], new: &[Finding]) {
-        let still_there = [report.findings.clone(), report.accepted.clone()].concat();
-        let mut went_away = those_not_in(&still_there, &self.findings);
-        went_away.retain(|finding| {
+        let still_there = still_there(report);
+        let missing_now = those_not_in(&still_there, &self.there);
+        // What isn't one of the last run's can be one that was hidden.
+        let others = those_not_in(&self.there, &still_there);
+        let missing_before = those_not_in(&others, &self.hidden);
+
+        let was_changed = |finding: &Finding| {
             let path = &finding.place.path;
             self.changed.contains(path)
                 && !broken_files.contains(path)
                 && was_looked_for(finding, report)
-        });
+        };
+        let mut gone = those_not_in(new, &self.gone);
+        let mut hidden = Vec::new();
+        for finding in missing_now {
+            // When nothing more is hidden than in the last run, it can't be hidden either.
+            if !self.hiding_changed || was_changed(&finding) {
+                gone.push(finding);
+            } else {
+                hidden.push(finding);
+            }
+        }
+        for finding in missing_before {
+            if was_changed(&finding) {
+                gone.push(finding);
+            } else {
+                hidden.push(finding);
+            }
+        }
 
-        let to_take_out = [went_away.clone(), report.accepted.clone()].concat();
-        self.findings = those_not_in(&to_take_out, &self.findings);
-        self.findings.extend(new.iter().cloned());
-        self.gone = those_not_in(&still_there, &self.gone);
-        self.gone.extend(went_away);
-
+        self.there = report.findings.clone();
+        self.hidden = hidden;
+        self.gone = gone;
+        self.hiding_changed = false;
         if every_check_ran(report) {
             self.changed
                 .retain(|file| !report.files.contains(file) || broken_files.contains(file));
         }
     }
+}
+
+/// Also those that the baseline accepts.
+fn still_there(report: &Report) -> Vec<Finding> {
+    [report.findings.clone(), report.accepted.clone()].concat()
+}
+
+/// The files that can't be used, and the other problems by their code. A baseline that can't be
+/// used hides nothing.
+fn what_hides_findings(report: &Report, broken_files: &[String]) -> BTreeSet<String> {
+    let mut hiding: BTreeSet<String> = broken_files.iter().cloned().collect();
+    for problem in &report.problems {
+        if problem.code != ProblemCode::BadBaseline {
+            let code = problem.code.name().to_string();
+            hiding.insert(problem.path.clone().unwrap_or(code));
+        }
+    }
+    hiding
 }
 
 /// Whether the run read the file and ran the check that found this before.
