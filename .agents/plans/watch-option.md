@@ -31,7 +31,7 @@ A look asks for each file's size and time and doesn't open it. It covers what a 
 - R5 For people: the first run prints what the command prints without `--watch`. Later ones print the new findings with their code, one line for each fixed one, and the total. If nothing changed, only the total.
 - R6 `--list-all`, only with `--watch`, prints every finding after each run instead. An editor's task needs that, because it empties its list of problems when a run begins. A run that couldn't finish prints each of its problems as a line in the form of a finding, or the editor's empty list would look clean.
 - R7 For programs: with `--format json` each run prints its object from `docs/output.md` on one line, at once. A field `watch` is added, with `changed` (the files since the last printed run), `new` and `fixed` (findings). On the first run `changed` is an empty list, and the other two are `null`. An error that ends the command at the start is one line too.
-- R8 New and fixed go by the fingerprint and how often it occurs, compared with a list of known findings that is kept from run to run. What's fixed isn't always known, as FN21 says: not in an unfinished run, and not while a file or schema can't be parsed, as when someone saves half a tag, although that run counts as finished. `fixed` is `null` then, and the list only gains the new findings. Any other run replaces the list. So findings that were only hidden don't come back as new.
+- R8 New and fixed go by the fingerprint and how often it occurs, compared with a list of known findings that is kept from run to run. What's fixed isn't always known, as FN21 says: not in an unfinished run, and not while a file or schema can't be parsed, as when someone saves half a tag, although that run counts as finished. `fixed` is `null` then, and the list gains the new findings. One that is missing in such a run although its file changed and could be read is marked as gone. It's new if it comes back, and fixed if it's still missing after the next run that saw everything. One that is missing for any other reason stays known, so findings that were only hidden don't come back as new. A run that saw everything replaces the list. Findings that the baseline accepts by now leave it without a word, and while the baseline can't be read, nothing is new or fixed and the list stays as it is.
 - R9 An honest end: a run that couldn't finish has `finished: false` and says why, and the next save tries again. That also goes for a config that broke meanwhile. What makes no run possible at the start, such as a folder without a theme or a missing engine, ends the command with code 2.
 - R10 It goes when it should: with Ctrl+C, at the next result when nobody reads its output any more, and within 5 seconds of the end of the program that started it, however that ended. A check that it started ends with its own run at the latest. The command never ends with code 0 or 1, because those stand for a finished run.
 - R11 Works everywhere `gate` does, including a theme on the Windows drive in WSL (`/mnt/c`) that a Windows program edits, a network drive and a container.
@@ -140,10 +140,35 @@ Choices:
 - A check that the system stops, as one with a stack overflow, also ends the command when it's the first one.
 - `tests/source_rules.rs` lets one file start gate itself, for P2, and architecture.md has that as AR9.
 
-Known limit: on a disk that keeps times only to the second, as some USB sticks do, a second save within the same second that leaves the size as it was goes unnoticed.
+Known limits:
+- A `curl` of Shopify's library that hangs outlives the check that started it when that is stopped, because only gate's own program is. This is from reading the code and wasn't tried.
+- A hidden file in `assets` that isn't CSS or JavaScript isn't looked at, because editors keep unsaved text in such files. A theme that names one with `asset_url` gets no result when it comes or goes.
+- On a disk that keeps times only to the second, as some USB sticks do, a second save within the same second that leaves the size as it was goes unnoticed.
 
 ## Review
-The plan was read once by someone who hadn't written it, and their points are worked in. The code isn't written.
+The plan was read once by someone who hadn't written it, and their points are worked in.
+
+Step 1 was reviewed at `6486d98` by reading. Each point was reproduced with a test first and then fixed, unless it says otherwise.
+
+Silent where a fresh run reports:
+- A file that the config needs under `require` was deleted or came back. No third key in the config names a file.
+- A save in `templates/customers` or `templates/metaobject` when `templates` is a link. Looking now takes its folders from the list that the checks use, and follows every link in them.
+- Found while fixing these two: `.shopify/metafields.json` when the config doesn't name it, a file under `extends` with a `:` in its name, a link in `node_modules` that is made to lead elsewhere, a snippet or asset in a folder inside a linked one, hidden Liquid files, which Shopify's rules count as users of a snippet, and a folder `blocks` without files.
+- While a file couldn't be parsed, a mistake that was removed and made again wasn't new (R8).
+
+Wrong or missing in a result:
+- Findings that were accepted into the baseline were called fixed, and those listed because the baseline was half saved were called new.
+- `changed` left out files that gate reads only since the same save, such as those of a new extension, and gave the path of the config from the wrong folder after a change of `root`.
+- With `--list-all`, the result for files that keep changing had `Run ends` without `Run begins`.
+- An app that lost its last extension showed `Checked 0 files: 0 errors` and not that there was nothing to check.
+- A warning that went and came back wasn't shown again.
+
+In the code and tests:
+- `tests/source_rules.rs` didn't notice `Command::new` with another program's name.
+- A test could fail when the computer stalled between two of its saves.
+- Three places had to be read twice: a question that also changed something, and two comments that were missing.
+
+Kept: the test for the end waits up to 30 seconds and not 5, because a busy computer needs that. `curl` is under the known limits.
 
 ## References
 - [notify](https://docs.rs/notify/latest/notify/#known-problems) names the same limits: no events from Windows programs in WSL and from network drives. [The WSL issue](https://github.com/microsoft/WSL/issues/4739).

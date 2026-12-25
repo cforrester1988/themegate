@@ -304,7 +304,7 @@ In a folder with `shopify.app.toml` or a variant such as `shopify.app.staging.to
 
 ## With --watch
 
-`gate check --watch` stays open. It checks the whole theme once, and again after every save of a file that a check reads. That includes `.theme-check.yml` and what it extends, the baseline, definitions files and an app's TOML files. Adding, renaming or deleting a file counts as a save. Every save gives a result, also when nothing got better or worse, and it's the same that a new `gate check` would give.
+`gate check --watch` stays open. It checks the whole theme once, and again after every save of a file that a check reads. That includes `.theme-check.yml` and what it extends or requires, the baseline, definitions files and an app's TOML files. Adding, renaming or deleting a file counts as a save. Every save gives a result, also when nothing got better or worse, and it's the same that a new `gate check` would give.
 
 Files that are saved within a tenth of a second of each other give one result. When something is saved during a check, that check is stopped, and the next result covers both saves.
 
@@ -322,7 +322,9 @@ Checked 4 files: 0 errors, 1 warning, 0 infos
 
 A finding is known by its `fingerprint`, so one that only moved is neither new nor fixed, and one on a line that was edited is both. When a line with a finding is copied, the last of them counts as the new one, because nothing tells which it really is.
 
-**What's fixed isn't always known.** A run that isn't finished can have missed a finding, and so can one with a file that can't be parsed, as when you save half a tag. No finding is called fixed then, and those that were only hidden don't come back as new ones.
+**What's fixed isn't always known.** A run that isn't finished can have missed a finding, and so can one with a file that can't be parsed, as when you save half a tag. No finding is called fixed then, and those that were only hidden don't come back as new ones. One that is missing from a file you changed, and that can be read, is called fixed later, in the first result that sees everything. If you make the same mistake again before that, it's new.
+
+Findings that you accept into the baseline meanwhile are neither new nor fixed. When the baseline can't be read, all accepted findings are listed, but none is called new or fixed.
 
 `gate check --watch --list-all` prints every finding after each run, for an editor that empties its list when a run begins. Each run stands between the lines `Run begins` and `Run ends`. When a run is stopped by a new save, the next one goes on under the same `Run begins`. Every problem that keeps a run from finishing is a line in the form of a finding, such as `sections/price.liquid:1:1: error[unreadable-schema]: ...`. Its position is always 1:1, and the path is `.` for a problem that isn't about one file.
 
@@ -330,7 +332,7 @@ With `--format json` each run prints its object on one line, with one more field
 
 | Field | Holds |
 | --- | --- |
-| `changed` | The files that were saved, added, renamed or deleted since the last run that was printed. Paths start as those of the findings do, so a config above the theme's root is `../.theme-check.yml`. Empty for the first run. A result with `files-keep-changing` isn't a run, so the next one names the same files again. |
+| `changed` | The files that were saved, added, renamed or deleted since the last run that was printed. Paths start as those of the findings do, so a config above the theme's root is `../.theme-check.yml`. Files that gate reads only because of the change are in it too, such as those of a new `root`. Empty for the first run. A result with `files-keep-changing` isn't a run, so the next one names the same files again. |
 | `new` | The findings that the run before didn't have, or `null` for the first run |
 | `fixed` | The findings that are gone, with the place they had, or `null` for the first run and when it isn't known |
 
