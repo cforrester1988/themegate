@@ -6,6 +6,7 @@ use crate::core::model::theme::files_of;
 use crate::core::model::typing::test_themes::reads_of_files;
 use crate::core::model::typing::test_themes::reference_objects;
 use crate::core::model::typing::test_themes::types_in;
+use crate::core::objects::list::ObjectList;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::SettingsOf;
 use crate::core::objects::types::Type;
@@ -417,15 +418,42 @@ fn an_include_passes_whatever_its_file_has_under_the_name() {
         let types = types_in(&texts, &reference_objects());
         assert_eq!(types, [expected], "{path}: {caller}");
     }
-    // A block's setting comes before Shopify's own object, also when nobody else passes it.
-    let caller = "{% include 'a' %}{% schema %}{\"settings\": [\
-                  {\"id\": \"product\", \"type\": \"collection\"}]}{% endschema %}";
-    let texts = [
-        ("snippets/a.liquid", "{{ product.probe }}"),
-        ("blocks/b.liquid", caller),
-    ];
-    let types = types_in(&texts, &reference_objects());
-    assert_eq!(types, [object("collection")]);
+}
+
+/// What a block has comes before Shopify's own objects, also when nobody else passes it, and
+/// through a second snippet.
+#[test]
+fn an_included_snippet_sees_what_only_the_block_has() {
+    let setting = "{% schema %}{\"settings\": [\
+                   {\"id\": \"product\", \"type\": \"collection\"}]}{% endschema %}";
+    let passes = "{% content_for 'block', type: 'b', id: 'x', product: collection %}";
+    for (snippet, after_include, section, expected) in [
+        ("{{ product.probe }}", setting, "", object("collection")),
+        ("{{ content.probe }}", "", "", Type::Text),
+        ("{{ product.probe }}", "", passes, UNCLEAR),
+        // Any name can be one of its settings.
+        (
+            "{{ product.probe }}",
+            "{% schema %}{ broken {% endschema %}",
+            "",
+            FROM_OTHER_FILE,
+        ),
+    ] {
+        for (block, other_snippet) in [
+            ("{% include 'a' %}", ""),
+            ("{% include 'c' %}", "{% include 'a' %}"),
+        ] {
+            let block = format!("{block}{after_include}");
+            let texts = [
+                ("snippets/a.liquid", snippet),
+                ("snippets/c.liquid", other_snippet),
+                ("blocks/b.liquid", &block),
+                ("sections/main.liquid", section),
+            ];
+            let types = types_in(&texts, &reference_objects());
+            assert_eq!(types, slice::from_ref(&expected), "{block}{section}");
+        }
+    }
 }
 
 /// Such a call can leave out what the others pass, and then the snippet has Shopify's own.
@@ -437,7 +465,8 @@ fn a_call_that_cannot_be_followed_counts_too() {
     for (call, expected) in [
         ("{% include kind %}", both.clone()),
         ("{% render 'a', y: = 1 %}", both.clone()),
-        ("{% if %}{% render 'a' %}", both),
+        ("{% if %}{% render 'a' %}", both.clone()),
+        ("{%render'a'%}", both),
         ("{% render block %}", object("collection")),
         ("{% zzz y: 1 %}", object("collection")),
     ] {
@@ -511,25 +540,33 @@ fn an_included_snippet_gets_the_variable_with_its_own_name() {
     }
 }
 
+/// What each `.probe` is read from, with the path of its file, sorted by that.
+fn types_in_order(texts: &[(&str, &str)], objects: &ObjectList) -> Vec<(String, Type)> {
+    let (files, settings) = files_of(texts);
+    let mut types = Vec::new();
+    for (reads, (path, _)) in reads_of_files(&files, settings, objects).iter().zip(texts) {
+        for read in reads {
+            if read.key.name.as_deref() == Some("probe") {
+                types.push((path.to_string(), read.owner.clone()));
+            }
+        }
+    }
+    types.sort_by(|one, other| one.0.cmp(&other.0));
+    types
+}
+
 /// The answer mustn't depend on which file comes first.
 #[test]
 fn snippets_that_render_each_other_end_the_same_in_any_order() {
     let objects = reference_objects();
-    let types_in_order = |texts: &[(&str, &str)]| {
-        let (files, settings) = files_of(texts);
-        let mut types = Vec::new();
-        for (reads, (path, _)) in reads_of_files(&files, settings, &objects).iter().zip(texts) {
-            for read in reads {
-                if read.key.name.as_deref() == Some("probe") {
-                    types.push((path.to_string(), read.owner.clone()));
-                }
-            }
-        }
-        types.sort_by(|one, other| one.0.cmp(&other.0));
-        types
-    };
     let growing = "{{ x[k] }}{{ x.probe }}{% assign k = k | append: 's' %}\
                    {% render 'a', x: x, k: k %}";
+    let numbers: Vec<String> = (0..60).map(|number| number.to_string()).collect();
+    let many_texts = format!(
+        "{{% assign list = '{}' | split: ',' %}}\
+         {{% for x in list %}}{{% render 'b', x: x %}}{{% endfor %}}",
+        numbers.join(",")
+    );
     for (files, expected) in [
         // A tree, such as a menu.
         (
@@ -559,6 +596,16 @@ fn snippets_that_render_each_other_end_the_same_in_any_order() {
                 ("snippets/z.liquid", "{% render 'b', x: shop %}"),
             ],
             vec![either("product", "shop"), either("product", "shop")],
+        ),
+        // The same with two reasons why the text isn't known.
+        (
+            vec![
+                ("snippets/a.liquid", "{{ x.probe }}{% render 'b', x: x %}"),
+                ("snippets/b.liquid", "{{ x.probe }}{% render 'a', x: x %}"),
+                ("snippets/y.liquid", "{% render 'a', x: product.title %}"),
+                ("snippets/z.liquid", &many_texts),
+            ],
+            vec![Type::Text, Type::Text],
         ),
         // Nobody else renders these two, so nobody knows what `x` is, or `y` made from it.
         (
@@ -602,13 +649,16 @@ fn snippets_that_render_each_other_end_the_same_in_any_order() {
         let mut order = files.clone();
         for _ in 0..files.len() {
             order.rotate_left(1);
-            let types: Vec<Type> = types_in_order(&order)
+            let types: Vec<Type> = types_in_order(&order, &objects)
                 .into_iter()
                 .map(|one| one.1)
                 .collect();
             assert_eq!(types, expected, "{order:?}");
             let reversed: Vec<(&str, &str)> = order.iter().rev().copied().collect();
-            assert_eq!(types_in_order(&reversed), types_in_order(&order));
+            assert_eq!(
+                types_in_order(&reversed, &objects),
+                types_in_order(&order, &objects)
+            );
         }
     }
 }

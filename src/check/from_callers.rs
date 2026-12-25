@@ -149,14 +149,20 @@ mod tests {
 
     #[test]
     fn arguments_that_leave_something_unchecked_are_listed_once() {
-        let caller = "{% render 'a', x: product, y: product %}\n\
-                      {% render 'a', x: product[z],\n y: product[z] %}";
+        let caller = "{% render 'a', x: product.metafields.a.b, y: product, k: 's' %}\n\
+                      {% render 'a', x: product[z],\n y: product[z],\n k: 's' %}";
         let doc = "{% doc %}\n @param {product} x\n{% enddoc %}{{ x.title }}{{ y.title }}";
         for (snippet, expected) in [
             ("{{ x.title }}{{ y.title }}{{ y.price }}", &[2, 3][..]),
             // The file says itself what it is, or doesn't read it.
             (doc, &[3]),
             ("{{ x }}", &[]),
+            ("{{ y[0] }}", &[]),
+            ("{{ y[k] }}", &[3]),
+            // Such a comparison or loop is only looked at when it can be a metafield.
+            ("{% if y == 's' %}{% endif %}", &[]),
+            ("{% if x == 's' %}{% endif %}", &[2]),
+            ("{% for z in x %}{% endfor %}", &[2]),
         ] {
             let theme = typed_theme_of(&[
                 ("snippets/a.liquid", snippet),
@@ -260,12 +266,17 @@ mod tests {
             (
                 "{% render 'a', product: collection %}",
                 "",
-                "`product` (as in templates/page.json:1).",
+                "`product` (as in templates/page.json:2).",
             ),
             (
                 "{% assign product = collection %}{% include 'a' %}",
                 "",
-                "`product` (as in templates/page.json:1).",
+                "`product` (as in templates/page.json:2).",
+            ),
+            (
+                "{% assign product = collection %}{% include 'b' %}",
+                "",
+                "`product` (as in snippets/b.liquid:1).",
             ),
             // Another snippet has set it.
             (
@@ -274,9 +285,14 @@ mod tests {
                 "a file that renders this one passes something unknown",
             ),
         ] {
-            let json = format!(r#"{{"settings": {{"custom_liquid": "{code}"}}}}"#);
+            let json = format!("{{\n\"settings\": {{\"custom_liquid\": \"{code}\"}}}}");
+            let is_used = code.contains("'b'");
             let found = verdicts_in(&[
                 ("snippets/a.liquid", "{{ product.price }}"),
+                (
+                    "snippets/b.liquid",
+                    if is_used { "{% include 'a' %}" } else { "" },
+                ),
                 ("snippets/set.liquid", "{% assign product = collection %}"),
                 ("sections/main.liquid", others),
                 ("templates/page.json", &json),
@@ -425,6 +441,9 @@ mod tests {
             "{% render 'a', item: nil, key: 'zzz' %}",
         );
         assert_eq!(verdicts(snippet, &[owner, key]), ["for something else"]);
+        // Such a call can leave out the key.
+        let any = "{% render 'a', item: product, key: 'zzz' %}{% include kind %}";
+        assert_eq!(verdicts(snippet, &[any]), ["for something else"]);
         let through_another = [
             ("snippets/a.liquid", snippet),
             ("snippets/b.liquid", "{% render 'a', item: i, key: k %}"),
@@ -454,6 +473,9 @@ mod tests {
         let always = "{% render 'a', item: item %}";
         let origin = "`item` (as in snippets/b.liquid:1).";
         assert_eq!(with_call(always, snippet, ""), [origin]);
+        // It has no `other` to share, which changes nothing about the item.
+        let has_other = "{% render 'a', other: shop %}";
+        assert_eq!(with_call("{% include 'a' %}", snippet, has_other), [origin]);
         let of_list = "{% for x in list %}{% render 'a', item: x %}{% endfor %}";
         let list = "{% render 'b', list: product.media %}";
         let missing = "{{ item.zzz }}";

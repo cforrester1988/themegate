@@ -16,6 +16,7 @@ use crate::core::model::typing::names_given::snippet_calls;
 use crate::core::model::typing::passed::Passed;
 use crate::core::model::typing::passed::PassedArgument;
 use crate::core::model::typing::passed::SnippetCall;
+use crate::core::model::typing::unclear_arguments::is_unclear;
 use crate::core::model::typing::with_callers::Followed;
 use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
@@ -255,8 +256,8 @@ fn passed_by_all(name: &str, calls: &[&SnippetCall], is_left_out: bool) -> Passe
             if !its_type.has_no_value() {
                 all.is_sure |= call.is_sure;
                 every_text_is_sure &= call.is_sure;
-                let is_first_unknown = its_type.is_unknown() && !types.iter().any(Type::is_unknown);
-                if all.argument.is_none() || is_first_unknown {
+                let is_first_unclear = is_unclear(&its_type) && !types.iter().any(is_unclear);
+                if all.argument.is_none() || is_first_unclear {
                     all.argument = Some(argument.place.clone());
                 }
             }

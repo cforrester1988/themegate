@@ -39,7 +39,8 @@ pub struct Passed {
     /// Whether at least one of them surely does. A snippet can render another one for a kind of
     /// thing that nothing passes to it yet.
     pub is_sure: bool,
-    /// The argument to look at: the first that isn't known, or else the first with a value.
+    /// The argument to look at: the first that nobody can tell the type of, or else the first
+    /// with a value.
     pub argument: Option<Place>,
 }
 

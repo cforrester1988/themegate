@@ -43,6 +43,7 @@ pub fn unclear_arguments(uses: &PlacedUses, context: &Context) -> Vec<Place> {
     places
 }
 
-fn is_unclear(its_type: &Type) -> bool {
+/// Whether a file that renders the snippet passes something unknown.
+pub fn is_unclear(its_type: &Type) -> bool {
     its_type.without_origin() == Type::Unknown(Reason::UnclearArgument)
 }
