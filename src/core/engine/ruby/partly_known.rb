@@ -20,6 +20,11 @@ module PartlyKnown
     false
   end
 
+  # What a filter makes of it when that is known in some places too, else nil.
+  def after_filter(_filter)
+    nil
+  end
+
   def known_comparison?(_operator, _other)
     false
   end

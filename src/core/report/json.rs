@@ -82,6 +82,7 @@ fn problem_json(problem: &Problem) -> Value {
         ProblemCode::UnreadableSchema => "unreadable-schema",
         ProblemCode::BrokenTemplate => "broken-template",
         ProblemCode::RenderStopped => "render-stopped",
+        ProblemCode::BadOutput => "bad-output",
     };
     json!({ "code": code, "message": problem.message, "path": problem.path })
 }
@@ -117,12 +118,16 @@ fn finding_json(finding: &Finding) -> Value {
 fn rendered_json(rendered: &Rendered) -> Value {
     json!({
         "templates": rendered.templates,
+        "layouts": rendered.layouts,
         "sections": rendered.sections,
+        "unusedSections": rendered.unused_sections,
         "outputs": rendered.outputs,
         "knownOutputs": rendered.known_outputs,
         "undecided": rendered.undecided,
         "standIns": rendered.stand_ins,
         "leftOut": rendered.left_out,
+        "notUsed": rendered.not_used,
+        "notRun": rendered.not_run,
     })
 }
 

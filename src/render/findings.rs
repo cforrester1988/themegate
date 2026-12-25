@@ -89,8 +89,9 @@ impl Findings {
             message,
         );
         let seen = self.seen.entry(key).or_default();
-        if seen.last().is_none_or(|last| last != seen_in) {
-            seen.push(seen_in.to_string());
+        let seen_in = seen_in.to_string();
+        if !seen.contains(&seen_in) {
+            seen.push(seen_in);
         }
     }
 

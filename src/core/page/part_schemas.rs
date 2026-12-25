@@ -54,6 +54,13 @@ impl PartSchemas {
         self.readable.get(file)
     }
 
+    /// The files of all sections with a schema that can be read, such as `sections/header`.
+    pub fn sections(&self) -> impl Iterator<Item = (&String, &PartSchema)> {
+        self.readable
+            .iter()
+            .filter(|(file, _)| file.starts_with("sections/"))
+    }
+
     pub fn is_broken(&self, file: &str) -> bool {
         self.broken.contains_key(file)
     }

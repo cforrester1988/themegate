@@ -24,6 +24,8 @@ pub enum ProblemCode {
     BrokenTemplate,
     /// A part of the theme that was stopped while it was rendered.
     RenderStopped,
+    /// The folder for the HTML can't be used.
+    BadOutput,
 }
 
 #[derive(Clone, Debug, PartialEq)]

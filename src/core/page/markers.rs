@@ -47,3 +47,9 @@ pub fn palette(colors: Value) -> Value {
 pub fn settings(values: Value) -> Value {
     setting("settings", values)
 }
+
+/// What gate renders by itself, such as the template inside a layout. There is a comment in
+/// its place, between `before` and `after`.
+pub fn rendered_apart(what: &str, before: &str, after: &str) -> Value {
+    json!({ "$rendered_apart": what, "before": before, "after": after })
+}

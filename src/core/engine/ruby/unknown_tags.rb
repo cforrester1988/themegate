@@ -5,9 +5,6 @@
 # error. What's inside it still renders.
 
 class UnknownTag < Liquid::Tag
-  # These give their content a variable of their own name, such as `form.errors`.
-  WITH_VARIABLE = ["form", "paginate"].freeze
-
   def initialize(name, markup, parse_context)
     super
     # Noted here and not when it's rendered, because the tag can be in a part that isn't
@@ -27,9 +24,7 @@ class UnknownTag < Liquid::Tag
     raise error_in(context.template_name) unless context.registers[:shopify_tags].include?(tag_name)
 
     context.line_number = line_number
-    value = context.unknown("the tag #{tag_name}")
-    context.scopes.last[tag_name] = value if WITH_VARIABLE.include?(tag_name)
-    output << value.to_s
+    output << context.unknown("the tag #{tag_name}").to_s
   end
 end
 

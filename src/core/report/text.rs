@@ -124,9 +124,11 @@ fn seen_in(places: &[String]) -> String {
 fn format_summary(report: &Report) -> String {
     let looked_at = match &report.rendered {
         Some(rendered) => format!(
-            "Rendered {} of {}",
+            "Rendered {}, {}, {} and {}",
+            count(rendered.templates, "template"),
+            count(rendered.layouts, "layout"),
             count(rendered.sections, "section"),
-            count(rendered.templates, "template")
+            count(rendered.unused_sections, "unused section"),
         ),
         None => format!("Checked {}", count(report.files.len(), "file")),
     };
@@ -181,12 +183,30 @@ fn format_rendered(rendered: &Rendered) -> String {
     for (what, times) in &rendered.left_out {
         text.push_str(&format!("Left out: {what} ({times})\n"));
     }
+    for file in &rendered.not_used {
+        text.push_str(&format!("Nothing that gate renders uses {file}\n"));
+    }
+    text.push_str(&format_not_run(rendered));
     text.push_str(
-        "Not rendered yet: layouts, section groups, Liquid templates, and sections that no \
-         template uses\n\
-         gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
+        "gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
     );
     text
+}
+
+/// A mistake in these files isn't found.
+fn format_not_run(rendered: &Rendered) -> String {
+    let files = &rendered.not_run;
+    if files.is_empty() {
+        return String::new();
+    }
+    if !rendered.has_named_files {
+        let files = count(files.len(), "Liquid file");
+        return format!("No code ran in {files}, which --format json lists under notRun\n");
+    }
+    let lines = files.iter().map(|file| {
+        format!("No code ran in {file}, because no page got to the place that uses it\n")
+    });
+    lines.collect()
 }
 
 /// Empty when the baseline changed nothing.

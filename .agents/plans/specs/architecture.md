@@ -14,7 +14,7 @@ gate (commands and options)
      ├─ model     what each name is: settings, blocks, snippet parameters, types
      ├─ objects   Shopify's list of objects and filters, with our corrections
      ├─ engine    Shopify's Ruby Liquid, its filters and the sample store
-     ├─ page      the sections of a theme's pages, with their settings, blocks and data, for the engine
+     ├─ page      the parts of a theme's pages, with their settings, blocks and data, for the engine
      ├─ report    findings, unchecked counts, output formats, exit codes
      └─ baseline  the accepted findings: the file, and leaving them out of a report
 ```
