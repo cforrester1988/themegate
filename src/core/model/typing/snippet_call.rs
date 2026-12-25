@@ -42,6 +42,8 @@ pub fn snippet_call(
     if tag.shares_names && !tag.is_in_snippet {
         // What the file sets itself is left to `Meanings`, which says that it's shared.
         let given = context.meanings.given_names().map(String::as_str);
+        let mut written = tag.arguments.iter();
+        let has_with = written.any(|argument| argument.passes == Passes::ValueOrEachItem);
         for name in given.chain(["forloop", &snippet]) {
             if arguments.iter().any(|argument| argument.name == name) {
                 continue;
@@ -50,6 +52,12 @@ pub fn snippet_call(
                 variable: name.to_string(),
                 keys: Vec::new(),
             }));
+            // `include 'card'` does the same as `include 'card' with card`.
+            let value = if name == snippet && !has_with {
+                itself_or_item(value)
+            } else {
+                value
+            };
             arguments.push(passed_argument(name, value, place.clone(), context));
         }
     }
@@ -84,11 +92,15 @@ fn value_passed(
             texts: value.texts.item(true),
             ..value
         },
-        Passes::ValueOrEachItem => Value {
-            its_type: value.its_type.itself_or_item(),
-            texts: Texts::unknown(),
-            ..value
-        },
+        Passes::ValueOrEachItem => itself_or_item(value),
+    }
+}
+
+fn itself_or_item(value: Value) -> Value {
+    Value {
+        its_type: value.its_type.itself_or_item(),
+        texts: Texts::unknown(),
+        ..value
     }
 }
 

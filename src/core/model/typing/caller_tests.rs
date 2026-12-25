@@ -360,6 +360,37 @@ fn an_included_snippet_also_sees_what_its_caller_got() {
     assert_eq!(types[0], Type::Unknown(Reason::MaybeSetInTemplate));
 }
 
+/// `{% include 'media' %}` works like `{% include 'media' with media %}`.
+#[test]
+fn an_included_snippet_gets_the_variable_with_its_own_name() {
+    let form = "{% form 'cart' %}{% include 'form' %}{% endform %}";
+    let list = "{% render 'b', media: product.media, other: product.media %}";
+    let list_or_item = Type::OneOf(vec![Type::list_of(object("media")), object("media")]);
+    for (name, snippet, caller, expected) in [
+        ("form", "", form, object("form")),
+        ("media", "{% include 'media' %}", list, list_or_item),
+        (
+            "media",
+            "{% include 'media' with other as x %}",
+            list,
+            Type::list_of(object("media")),
+        ),
+    ] {
+        let path = format!("snippets/{name}.liquid");
+        let probe = format!("{{{{ {name}.probe }}}}");
+        let texts = [
+            (path.as_str(), probe.as_str()),
+            ("snippets/b.liquid", snippet),
+            ("sections/main.liquid", caller),
+        ];
+        assert_eq!(
+            types_in(&texts, &reference_objects()),
+            [expected],
+            "{snippet}{caller}"
+        );
+    }
+}
+
 /// The answer mustn't depend on which file comes first.
 #[test]
 fn snippets_that_render_each_other_end_the_same_in_any_order() {
