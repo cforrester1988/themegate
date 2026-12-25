@@ -71,6 +71,7 @@ impl PageBuilder<'_> {
             file: format!("{file}.liquid"),
             name: Some(name.to_string()),
             page: None,
+            state: None,
             asked_by: None,
             layout_tags: Vec::new(),
             role: Role::Wanted,
@@ -83,10 +84,13 @@ impl PageBuilder<'_> {
         let store = &self.values.store;
         match place_of(schema) {
             Place::Template(kind) => {
-                let page = page_objects(&format!("templates/{kind}"), store);
+                let page = page_objects(&format!("templates/{kind}"), None, store);
                 (page, json!("template"))
             }
-            Place::Group(group_type) => (page_objects("templates/index", store), json!(group_type)),
+            Place::Group(group_type) => (
+                page_objects("templates/index", None, store),
+                json!(group_type),
+            ),
             Place::Unknown => {
                 let location = unknown("section.location of a section without a page");
                 (objects_of_any_page(store), location)

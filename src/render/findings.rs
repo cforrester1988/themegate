@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::core::engine::ErrorKind;
 use crate::core::engine::LiquidError;
 use crate::core::error::Error;
+use crate::core::page::PlacedPart;
 use crate::core::project::files::liquid_path;
 use crate::core::project::files::read_text;
 use crate::core::report::Finding;
@@ -18,6 +19,7 @@ use crate::core::shopify::config::ThemeConfig;
 use crate::core::shopify::liquid_file::read_liquid_file;
 use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::source_text::SourceText;
+use crate::render::language_run::LanguageRun;
 
 /// Name, severity, and whether it's on when the config doesn't mention it. The last two are
 /// the ones that `gate check` has as well.
@@ -73,12 +75,19 @@ impl Checks {
 /// and the message.
 #[derive(Default)]
 pub struct Findings {
-    seen: BTreeMap<(&'static str, String, usize, String), Vec<String>>,
+    seen: BTreeMap<(&'static str, String, usize, String), SeenIn>,
+}
+
+/// The places of one mistake.
+#[derive(Default)]
+struct SeenIn {
+    usual: Vec<String>,
+    /// Those on a page in another state or language than the usual one.
+    elsewhere: Vec<String>,
 }
 
 impl Findings {
-    /// `seen_in` names the template and the section.
-    pub fn add(&mut self, error: LiquidError, seen_in: &str) {
+    pub fn add(&mut self, error: LiquidError, run: &LanguageRun, part: &PlacedPart) {
         let Some((check, message)) = check_and_message(&error) else {
             return;
         };
@@ -89,9 +98,14 @@ impl Findings {
             message,
         );
         let seen = self.seen.entry(key).or_default();
-        let seen_in = seen_in.to_string();
-        if !seen.contains(&seen_in) {
-            seen.push(seen_in);
+        let places = if run.is_usual(part) {
+            &mut seen.usual
+        } else {
+            &mut seen.elsewhere
+        };
+        let place = run.place_of(part);
+        if !places.contains(&place) {
+            places.push(place);
         }
     }
 
@@ -105,7 +119,7 @@ impl Findings {
     ) -> Vec<Finding> {
         let mut sources: BTreeMap<String, ReadFile> = BTreeMap::new();
         let mut findings = Vec::new();
-        for ((check, path, line, message), seen_in) in self.seen {
+        for ((check, path, line, message), seen) in self.seen {
             let Some((severity, settings)) = checks.enabled.get(check) else {
                 continue;
             };
@@ -129,7 +143,12 @@ impl Findings {
                 severity: *severity,
                 message,
                 hint: None,
-                seen_in,
+                // A mistake that the usual pages show is told without the others.
+                seen_in: if seen.usual.is_empty() {
+                    seen.elsewhere
+                } else {
+                    seen.usual
+                },
                 place,
                 hides_others: false,
                 ambiguous: false,

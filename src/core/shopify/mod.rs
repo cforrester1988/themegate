@@ -17,6 +17,7 @@ mod object_list;
 pub mod path_pattern;
 pub mod render_tag;
 pub mod schema;
+pub mod schema_tags;
 pub mod silencing;
 pub mod source_text;
 pub mod steps;

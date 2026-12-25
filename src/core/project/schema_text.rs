@@ -1,7 +1,8 @@
 //! Finds the JSON in a `{% schema %}` tag, for code that reads it without Shopify's parser.
 
-/// What stands between `{% schema %}` and `{% endschema %}`, or nothing without them.
-pub fn schema_text(file: &str) -> Option<String> {
+/// What stands between the first `{% schema %}` and `{% endschema %}`, or nothing without them.
+/// It can be in a comment, so this is for files that the parser can't read (schema_tags.rs).
+pub fn find_schema_text(file: &str) -> Option<String> {
     let (_, start) = find_tag(file, 0, "schema")?;
     // The JSON can have Liquid of its own, in the default of a setting.
     let (end, _) = find_tag(file, start, "endschema")?;

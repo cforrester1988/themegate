@@ -168,6 +168,7 @@ fn unknown_parts_are_named_and_the_rest_renders() {
 
     let report = json_of(&run);
     let expected = json!({
+        "languages": ["en"],
         "templates": 1,
         "layouts": 1,
         "sections": 1,

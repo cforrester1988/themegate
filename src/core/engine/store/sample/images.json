@@ -1,5 +1,50 @@
 {
   "image": {
+    "cotton-scarf-1.jpg": {
+      "$handle": "clay-mug-1.jpg",
+      "id": 1102,
+      "alt": "Folded cotton scarf",
+      "product_id": 1101,
+      "preview_image": {
+        "src": "files/cotton-scarf-1.jpg",
+        "width": 5760,
+        "height": 5760,
+        "aspect_ratio": 1.0,
+        "alt": "Folded cotton scarf",
+        "id": null,
+        "presentation": null
+      }
+    },
+    "creme-brulee-dish-1.jpg": {
+      "$handle": "clay-mug-1.jpg",
+      "id": 1114,
+      "alt": "Round dish with a lid",
+      "product_id": 1111,
+      "preview_image": {
+        "src": "files/creme-brulee-dish-1.jpg",
+        "width": 5760,
+        "height": 5760,
+        "aspect_ratio": 1.0,
+        "alt": "Round dish with a lid",
+        "id": null,
+        "presentation": null
+      }
+    },
+    "beeswax-candle-1.jpg": {
+      "$handle": "clay-mug-1.jpg",
+      "id": 1118,
+      "alt": "Three yellow candles",
+      "product_id": 1115,
+      "preview_image": {
+        "src": "files/beeswax-candle-1.jpg",
+        "width": 5760,
+        "height": 5760,
+        "aspect_ratio": 1.0,
+        "alt": "Three yellow candles",
+        "id": null,
+        "presentation": null
+      }
+    },
     "linen-shirt-1.jpg": {
       "id": 1002,
       "src": "files/linen-shirt-1.jpg",
@@ -229,6 +274,34 @@
         "presentation": null
       },
       "presentation": {"focal_point": {"x": 50, "y": 50}}
+    }
+  },
+  "video": {
+    "cotton-scarf-video": {
+      "id": 1130,
+      "aspect_ratio": 1.779,
+      "duration": 12400,
+      "alt": "Cotton scarf being folded",
+      "media_type": "video",
+      "position": 2,
+      "preview_image": {
+        "src": "files/cotton-scarf-video.jpg",
+        "width": 1920,
+        "height": 1080,
+        "aspect_ratio": 1.7777777777777777,
+        "alt": "Cotton scarf being folded",
+        "id": null,
+        "presentation": null
+      },
+      "sources": [
+        {
+          "format": "mp4",
+          "mime_type": "video/mp4",
+          "width": 1920,
+          "height": 1080,
+          "url": "//sample-shop.example/cdn/shop/videos/c/vp/cotton-scarf/cotton-scarf.HD-1080p-7.2Mbps.mp4?v=0"
+        }
+      ]
     }
   },
   "external_video": {

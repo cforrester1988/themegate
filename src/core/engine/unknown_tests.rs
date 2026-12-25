@@ -588,3 +588,59 @@ fn a_mistake_in_the_data_has_its_line() {
     let broken = store("{\n  \"product\": {\n").err().unwrap();
     assert_eq!(broken[0].line, 3, "{broken:?}");
 }
+
+/// `{ "$handle": ... }` with other properties beside it.
+#[test]
+fn an_object_can_be_a_changed_copy_of_another() {
+    let data = r#"{
+        "product": {
+            "shirt": {
+                "id": 1, "title": "Shirt", "url": "/products/shirt", "available": true,
+                "variants": [{ "$handle": "small" }]
+            },
+            "sold-out-shirt": { "$handle": "shirt", "available": false },
+            "sold-out-hat": { "$handle": "sold-out-shirt", "title": "Hat" },
+            "tent": { "variants": [{ "$handle": "large" }] }
+        },
+        "variant": {
+            "small": { "title": "Small", "id": 18, "url": "/products/shirt?variant=18" },
+            "large": { "$handle": "small", "title": "Large" }
+        },
+        "globals": {
+            "collection": { "products": [
+                { "$handle": "shirt", "variants": [{ "$handle": "small", "title": "S" }] }
+            ] }
+        }
+    }"#;
+    let line =
+        "{{ p.title }} {{ p.handle }} {{ p.url }} {{ p.available }} {{ p.variants[0].title }}";
+    let text = format!(
+        "{{% assign hat = all_products['sold-out-hat'] %}}{}\n\
+         {{% assign shirt = collection.products[0] %}}{}\n\
+         {{% if hat != product and shirt == product %}}right{{% endif %}}\n\
+         {{% assign tent = all_products['tent'].variants[0] %}}{{{{ tent.id }}}} {{{{ tent.url }}}}",
+        line.replace("p.", "hat."),
+        line.replace("p.", "shirt.")
+    );
+    let rendered = render(&[("sections/a.liquid", &text)], data);
+    let expected = "Hat sold-out-hat /products/sold-out-hat false Small\n\
+                    Shirt shirt /products/shirt true S\n";
+    // The address has the ID of the copy.
+    let (before, tent) = rendered.text.rsplit_once('\n').unwrap();
+    assert_eq!(before, format!("{expected}right"));
+    let (id, address) = tent.split_once(' ').unwrap();
+    assert_ne!(id, "18");
+    assert_eq!(address, format!("/products/shirt?variant={id}"));
+
+    let data = r#"{ "product": {
+        "a": { "$handle": "b" },
+        "b": { "variants": [{ "product": { "$handle": "a", "title": "A" } }] }
+    } }"#;
+    let mistakes = store(data).err().unwrap();
+    let mistakes: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
+    let expected = [
+        "tests/store/data.json:2: `product/a` would need a copy of itself",
+        "tests/store/data.json:3: `product/b` would need a copy of itself",
+    ];
+    assert_eq!(mistakes, expected);
+}

@@ -14,6 +14,8 @@ pub enum ProblemCode {
     BadBaseline,
     /// A definitions file is missing or can't be used, or two of them disagree.
     BadDefinitions,
+    /// A theme's own data for its pages can't be used.
+    BadData,
     /// Something that a check needs, a check or Shopify's library as a whole.
     Crashed,
     /// Shopify's list of filters, objects and tags is missing or damaged.
@@ -41,6 +43,7 @@ impl ProblemCode {
             ProblemCode::BadConfig => "bad-config",
             ProblemCode::BadBaseline => "bad-baseline",
             ProblemCode::BadDefinitions => "bad-definitions",
+            ProblemCode::BadData => "bad-data",
             ProblemCode::Crashed => "crashed",
             ProblemCode::NoObjectList => "no-object-list",
             ProblemCode::NoEngine => "no-engine",

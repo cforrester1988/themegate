@@ -3,6 +3,7 @@
 //! will tests of a theme's code.
 
 mod addresses;
+mod changed_names;
 mod colors;
 mod fonts;
 pub mod layouts;
@@ -11,8 +12,10 @@ mod liquid_in_settings;
 mod liquid_tags;
 mod markers;
 mod named_files;
+mod object_use;
 mod page_builder;
 mod page_objects;
+pub mod page_states;
 mod part_schemas;
 mod resources;
 mod schema;
@@ -27,6 +30,8 @@ mod used_files;
 mod wrapper;
 
 #[cfg(test)]
+mod skipped_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod whole_page_tests;
@@ -39,10 +44,11 @@ use crate::core::engine::Render;
 use crate::core::engine::Shared;
 use crate::core::engine::store::Store;
 use crate::core::engine::theme_files::read_theme;
-use crate::core::engine::translations::default_language;
 use crate::core::engine::translations::read_editor_texts;
 use crate::core::objects::list::ObjectList;
+use crate::core::page::changed_names::names_that_change;
 use crate::core::page::page_builder::PageBuilder;
+use crate::core::page::page_states::PageState;
 use crate::core::page::part_schemas::PartSchemas;
 use crate::core::page::theme_settings::read_theme_settings;
 use crate::core::page::used_files::ThemeUses;
@@ -74,6 +80,8 @@ pub struct PlacedPart {
     pub name: Option<String>,
     /// The template of the page. Nothing for a section that no page has.
     pub page: Option<String>,
+    /// Nothing for the usual one.
+    pub state: Option<&'static PageState>,
     pub asked_by: Option<AskedBy>,
     /// What each `{% layout %}` of a Liquid template says.
     pub layout_tags: Vec<String>,
@@ -120,13 +128,28 @@ impl PlacedPart {
         }
     }
 
-    /// The same with the page, unless that's the file itself.
+    /// The same with the page, unless that's the file itself, and with its state.
     pub fn place(&self) -> String {
-        match &self.page {
-            Some(page) if *page != self.file => format!("{} on {page}", self.written_in()),
-            _ => self.written_in(),
+        let mut place = self.written_in();
+        if let Some(page) = self.page.as_ref().filter(|page| **page != self.file) {
+            place.push_str(&format!(" on {page}"));
         }
+        if let Some(state) = self.state {
+            place.push_str(&format!(" {}", state.words));
+        }
+        place
     }
+}
+
+/// Which pages a run needs.
+pub struct PageChoice<'a> {
+    pub language: &'a str,
+    /// Also the pages in other states than the usual one.
+    pub states: bool,
+    /// Leave out what no state can change. Only a test does without it.
+    pub skips_unchanged: bool,
+    /// Report variables and properties that don't exist.
+    pub strict_names: bool,
 }
 
 /// `list_folder` is the one with Shopify's list, and `list` what it says. The error means
@@ -136,21 +159,18 @@ pub fn read_pages(
     list_folder: &Path,
     list: &ObjectList,
     mut store: Store,
-    strict_names: bool,
+    wanted: &PageChoice,
 ) -> Result<ThemePages, Problem> {
     let mut shared = read_theme(theme_root, list_folder, list, Store::empty())?;
     let editor_texts = read_editor_texts(theme_root)?;
-    if let Some(language) = default_language(theme_root)? {
-        store.set_language(&language);
-    }
+    store.set_language(wanted.language);
     // A theme can have 30 languages, and each engine would read them all.
-    if let Some(language) = store.language() {
-        shared.translations.keep_only(language);
-    }
+    shared.translations.keep_only(wanted.language);
     let mut settings = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
     let theme_blocks = schemas.unchanged_blocks(&mut settings.for_parts);
-    let uses = ThemeUses::read(&shared.files, &theme_blocks);
+    let changing = names_that_change(&settings.for_parts.store);
+    let uses = ThemeUses::read(&shared.files, &theme_blocks, changing);
 
     let mut builder = PageBuilder {
         theme_root,
@@ -159,7 +179,9 @@ pub fn read_pages(
         schemas: &schemas,
         values: &mut settings.for_parts,
         static_sections: settings.static_sections,
-        strict_names,
+        strict_names: wanted.strict_names,
+        states: wanted.states,
+        skips_unchanged: wanted.skips_unchanged,
         parts: Vec::new(),
         left_out: Vec::new(),
         problems: schemas.problems(),

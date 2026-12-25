@@ -9,7 +9,7 @@ use crate::core::page::AskedBy;
 use crate::core::page::PartKind;
 use crate::core::page::liquid_tags::name_in_quotes;
 use crate::core::page::page_builder::PageBuilder;
-use crate::core::page::page_objects::page_objects;
+use crate::core::page::page_states::PageState;
 use crate::core::page::suffix_use::SuffixUse;
 use crate::core::page::template_name::name_of;
 use crate::core::page::template_name::page_type_of;
@@ -48,9 +48,12 @@ impl Layout {
 pub struct PageInLayout {
     /// Such as `templates/index.json`.
     pub template: String,
+    pub state: Option<&'static PageState>,
     pub layout: String,
     /// The place of the Liquid template that may choose this layout, if it has a tag for that.
     pub chosen_by: Option<usize>,
+    /// Whether the template may choose this layout only in this state.
+    pub is_new: bool,
     /// The value of `content_for_layout`.
     pub content: Value,
 }
@@ -74,11 +77,12 @@ impl PageBuilder<'_> {
                 page.layout.clone(),
                 page_type_of(&template),
                 suffix.map(str::to_string),
+                page.state.map(|state| state.words),
                 page.chosen_by,
             );
             if done.insert(key) {
-                self.add_layout(page, &template);
-            } else if suffix_use == SuffixUse::Slightly {
+                self.add_layout(page);
+            } else if suffix_use == SuffixUse::Slightly && page.state.is_none() {
                 let layout = &page.layout;
                 let reason = format!("{layout} for a template with a suffix, where it may differ");
                 self.left_out.push(reason);
@@ -86,23 +90,25 @@ impl PageBuilder<'_> {
         }
     }
 
-    fn add_layout(&mut self, page: PageInLayout, template: &str) {
+    fn add_layout(&mut self, page: PageInLayout) {
         if !self.files.contains_key(&page.layout) {
-            // One that a tag may choose is only missing when the tag runs.
-            if page.chosen_by.is_none() {
+            // One that a tag may choose is only missing when the tag runs. For another state of the
+            // page, the problem is there already.
+            if page.chosen_by.is_none() && page.state.is_none() {
                 let reason = format!("{} needs {}, which isn't there", page.template, page.layout);
                 self.add_problem(&page.template, &reason);
             }
             return;
         }
-        let mut globals = page_objects(template, &self.values.store);
-        globals.insert("content_for_layout".to_string(), page.content);
+        let mut in_state = self.page_in(&page.template, page.state);
+        let content = ("content_for_layout".to_string(), page.content);
+        in_state.objects.extend([content]);
         let asked_by = page.chosen_by.map(|part| AskedBy {
             part,
             file: page.layout.clone(),
         });
-        let layout = &page.layout;
-        self.add_file(PartKind::Layout, layout, &page.template, asked_by, globals);
+        let kind = PartKind::Layout;
+        self.add_file(kind, &page.layout, in_state, asked_by, page.is_new);
     }
 
     /// Whether the layout, or a section that it places, can be another one for `product.gift`

@@ -185,6 +185,9 @@ fn format_rendered(rendered: &Rendered) -> String {
         text.push_str(&format!(" ({percent}%)"));
     }
     text.push('\n');
+    if rendered.languages.len() > 1 {
+        text.push_str(&format!("Languages: {}\n", rendered.languages.join(", ")));
+    }
     let causes = rendered.most_frequent_causes();
     if !causes.is_empty() {
         text.push_str("Unknown, with the number of places in the theme:\n");

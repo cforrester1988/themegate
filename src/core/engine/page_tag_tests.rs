@@ -166,10 +166,10 @@ fn a_list_has_the_items_of_the_first_page() {
              {{ paginate.page_size }} {{ paginate.page_param }} \
              {% if paginate.previous %}no{% endif %}{{ paginate.next.url }}{% endpaginate %} \
              {{ collection.products.size }}",
-            &format!("3 4 2 1 3 page {path}=2 4"),
+            &format!("3 8 3 1 3 page {path}=2 8"),
         ),
         (
-            "{% paginate collection.products by 2 %}{{ paginate | default_pagination: next: 'On', \
+            "{% paginate collection.products by 4 %}{{ paginate | default_pagination: next: 'On', \
              anchor: 'list' }}{% endpaginate %}",
             &format!(
                 "<span class=\"page current\">1</span> \
@@ -178,7 +178,7 @@ fn a_list_has_the_items_of_the_first_page() {
             ),
         ),
         (
-            "{% paginate collection.products by 2 %}{% for part in paginate.parts %}\
+            "{% paginate collection.products by 4 %}{% for part in paginate.parts %}\
              {{ part.title }}{{ part.is_link }} {% endfor %}{% endpaginate %}",
             "1false 2true ",
         ),
@@ -196,7 +196,7 @@ fn a_list_has_the_items_of_the_first_page() {
         (
             "{% paginate collections by 2 %}{% for one in collections %}{{ one.handle }} \
              {% endfor %}{% endpaginate %}{{ collections.size }}",
-            "all-products summer 3",
+            "all-products coming-soon 4",
         ),
         (
             "{% paginate collection.tags by 2 %}{{ paginate.pages }}{% endpaginate %}",

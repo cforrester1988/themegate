@@ -16,17 +16,23 @@ use crate::core::page::AskedBy;
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
 use crate::core::page::Role;
+use crate::core::page::changed_names::names_changed_by;
 use crate::core::page::layouts::Layout;
 use crate::core::page::layouts::PageInLayout;
 use crate::core::page::layouts::USUAL_LAYOUT;
 use crate::core::page::markers::rendered_apart;
 use crate::core::page::markers::unknown;
+use crate::core::page::named_files::always_places;
 use crate::core::page::page_objects::page_objects;
+use crate::core::page::page_states::PageState;
+use crate::core::page::page_states::states_of;
 use crate::core::page::part_schemas::PartSchemas;
 use crate::core::page::setting_values::SettingValues;
 use crate::core::page::template_name::is_plain_text;
+use crate::core::page::template_name::page_type_of;
 use crate::core::page::template_name::without_ending;
 use crate::core::page::used_files::ThemeUses;
+use crate::core::page::used_files::Uses;
 use crate::core::page::wrapper::read_wrapper;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
@@ -43,6 +49,10 @@ pub struct PageBuilder<'a> {
     /// The sections in `settings_data.json`, by the name of their file.
     pub static_sections: Option<JsonValue>,
     pub strict_names: bool,
+    /// Also add the pages in other states than the usual one.
+    pub states: bool,
+    /// Leave out what no state can change.
+    pub skips_unchanged: bool,
 
     pub parts: Vec<PlacedPart>,
     pub left_out: Vec<String>,
@@ -54,7 +64,50 @@ pub struct PageBuilder<'a> {
     pub with_layout: Vec<PageInLayout>,
 }
 
+/// A template in one of its states.
+pub struct Page {
+    /// Such as `templates/index.json`.
+    pub template: String,
+    pub state: Option<&'static PageState>,
+    /// What its files can read beside the store, such as `product`.
+    pub objects: Map<String, Value>,
+    /// The variables that are other ones than in the usual state, such as `product`.
+    changed: BTreeSet<String>,
+}
+
 impl PageBuilder<'_> {
+    /// `path` is that of a template. The usual state comes first.
+    fn pages_of(&mut self, path: &str) -> Vec<Page> {
+        let mut pages = Vec::new();
+        for state in states_of(&page_type_of(without_ending(path))) {
+            if state.is_some() && !self.states {
+                continue;
+            }
+            if let Some(state) = state.filter(|state| !state.is_true_in(&self.values.store)) {
+                let words = state.words;
+                let object = format!("{}/{}", state.page_type, state.handle.unwrap_or_default());
+                self.left_out.push(format!(
+                    "{path} {words}, because the theme's own data makes `{object}` another one"
+                ));
+                continue;
+            }
+            pages.push(self.page_in(path, state));
+        }
+        pages
+    }
+
+    /// `path` is that of a template.
+    pub fn page_in(&self, path: &str, state: Option<&'static PageState>) -> Page {
+        let (template, store) = (without_ending(path), &self.values.store);
+        let changed = state.map(|state| names_changed_by(template, state, store));
+        Page {
+            template: path.to_string(),
+            state,
+            objects: page_objects(template, state, store),
+            changed: changed.unwrap_or_default(),
+        }
+    }
+
     /// Adds the sections of a JSON template.
     pub fn add_json_template(&mut self, path: &str) {
         let Some((template, sections)) =
@@ -62,9 +115,14 @@ impl PageBuilder<'_> {
         else {
             return;
         };
-        let globals = page_objects(without_ending(path), &self.values.store);
-        for (name, part) in sections {
-            self.add_section((path, name), path, part, &globals, None);
+        let pages = self.pages_of(path);
+        for page in &pages {
+            for (name, part) in &sections {
+                if !self.can_change(&self.uses.of_part(part), page) {
+                    continue;
+                }
+                self.add_section((path, name), page, part.clone(), None);
+            }
         }
         let content = match template.get("wrapper") {
             None => rendered_apart(path, "", ""),
@@ -80,12 +138,18 @@ impl PageBuilder<'_> {
             Some(_) => Layout::Unknown,
         };
         match layout {
-            Layout::File(layout) => self.with_layout.push(PageInLayout {
-                template: path.to_string(),
-                layout,
-                chosen_by: None,
-                content,
-            }),
+            Layout::File(layout) => {
+                for page in &pages {
+                    self.with_layout.push(PageInLayout {
+                        template: path.to_string(),
+                        state: page.state,
+                        layout: layout.clone(),
+                        chosen_by: None,
+                        is_new: false,
+                        content: content.clone(),
+                    });
+                }
+            }
             Layout::None => {}
             Layout::Unknown => {
                 let reason = format!("the layout of {path}, which isn't a name");
@@ -97,15 +161,23 @@ impl PageBuilder<'_> {
     /// Adds a Liquid template and the sections that it places. When it has a tag for its layout,
     /// all layouts are added that it may get, and the engine says which one it did choose.
     pub fn add_liquid_template(&mut self, path: &str) {
-        let globals = page_objects(without_ending(path), &self.values.store);
-        let place = self.parts.len();
-        self.add_file(PartKind::Template, path, path, None, globals);
+        for page in self.pages_of(path) {
+            self.add_page_of_liquid_template(path, page);
+        }
+    }
+
+    fn add_page_of_liquid_template(&mut self, path: &str, page: Page) {
+        let state = page.state;
+        let place = self.add_file(PartKind::Template, path, page, None, false);
         // `robots.txt` isn't a page.
         if is_plain_text(without_ending(path)) {
             return;
         }
-        let tags = &self.parts[place].layout_tags;
+        let template = &self.parts[place];
+        let tags = &template.layout_tags;
         let chosen_by = (!tags.is_empty()).then_some(place);
+        // When the template is the same in this state, so is its choice.
+        let is_new = chosen_by.is_some() && template.state.is_some();
         let of_tags = tags.iter().filter_map(|tag| match Layout::of_tag(tag) {
             Layout::File(layout) => Some(layout),
             Layout::None | Layout::Unknown => None,
@@ -115,65 +187,95 @@ impl PageBuilder<'_> {
         for layout in layouts {
             self.with_layout.push(PageInLayout {
                 template: path.to_string(),
+                state,
                 layout,
                 chosen_by,
+                is_new,
                 content: rendered_apart(path, "", ""),
             });
         }
     }
 
-    /// Adds a file that isn't a section, and the sections that it asks for with its tags.
+    /// Adds a file that isn't a section, and the sections that it asks for with its tags. In
+    /// another state than the usual one, that's only what the state can change, unless the file
+    /// `is_new` on the page. Gives back the place of the file, which can be the usual one.
     pub fn add_file(
         &mut self,
         kind: PartKind,
         path: &str,
-        page: &str,
+        mut page: Page,
         asked_by: Option<AskedBy>,
-        mut globals: Map<String, Value>,
-    ) {
-        let asker = self.parts.len();
+        is_new: bool,
+    ) -> usize {
         let uses = self.uses.of_all([path.to_string()]);
-        self.parts.push(PlacedPart {
-            kind,
-            file: path.to_string(),
-            name: None,
-            page: Some(page.to_string()),
-            asked_by,
-            layout_tags: uses.layout_tags,
-            role: Role::Wanted,
-            render: self.render(without_ending(path), None, &globals),
-        });
-        globals.remove("content_for_layout");
+        let is_rendered = is_new || self.can_change(&uses, &page);
+        let usual = self.usual_place_of(path, &page);
+        let asker = usual.filter(|_| !is_rendered).unwrap_or(self.parts.len());
+        if asker == self.parts.len() {
+            self.parts.push(PlacedPart {
+                kind,
+                file: path.to_string(),
+                name: None,
+                page: Some(page.template.clone()),
+                state: page.state,
+                asked_by,
+                layout_tags: uses.layout_tags,
+                role: Role::Wanted,
+                render: self.render(without_ending(path), None, &page.objects),
+            });
+        }
+        page.objects.remove("content_for_layout");
+        let text = self.files.get(path).map_or("", String::as_str);
         for file in uses.sections {
+            // Behind a condition, a section can be on the page in this state alone.
+            let may_be_new = is_new || (is_rendered && !always_places(text, &file));
             for (name, part) in self.asked_sections(&file) {
+                if !may_be_new && !self.can_change(&self.uses.of_part(&part), &page) {
+                    continue;
+                }
                 let asked_by = AskedBy {
                     part: asker,
                     file: file.clone(),
                 };
-                self.add_section((&file, name), page, part, &globals, Some(asked_by));
+                self.add_section((&file, &name), &page, part, Some(asked_by));
             }
         }
+        asker
+    }
+
+    /// Whether something with these uses may be another one in this state than usual.
+    fn can_change(&self, uses: &Uses, page: &Page) -> bool {
+        page.state.is_none() || !self.skips_unchanged || !uses.names.is_disjoint(&page.changed)
+    }
+
+    /// Where the layout or template is in the list for the usual state of the page.
+    fn usual_place_of(&self, path: &str, page: &Page) -> Option<usize> {
+        page.state?;
+        self.parts.iter().position(|part| {
+            let is_file = part.name.is_none() && part.file == path;
+            is_file && part.state.is_none() && part.page.as_ref() == Some(&page.template)
+        })
     }
 
     /// `place` is the file that has the section, and its name there.
     fn add_section(
         &mut self,
-        place: (&str, String),
-        page: &str,
+        place: (&str, &str),
+        page: &Page,
         part: Part,
-        globals: &Map<String, Value>,
         asked_by: Option<AskedBy>,
     ) {
         let file = part.file.clone().unwrap_or_default();
         self.parts.push(PlacedPart {
             kind: PartKind::Section,
             file: place.0.to_string(),
-            name: Some(place.1),
-            page: Some(page.to_string()),
+            name: Some(place.1.to_string()),
+            page: Some(page.template.clone()),
+            state: page.state,
             asked_by,
             layout_tags: Vec::new(),
             role: Role::Wanted,
-            render: self.render(&file, Some(part), globals),
+            render: self.render(&file, Some(part), &page.objects),
         });
     }
 

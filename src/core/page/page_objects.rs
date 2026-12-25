@@ -8,6 +8,7 @@ use serde_json::json;
 use crate::core::engine::store::Store;
 use crate::core::engine::store::reference;
 use crate::core::page::markers::unknown;
+use crate::core::page::page_states::PageState;
 use crate::core::page::template_name::TemplateName;
 use crate::core::page::template_name::is_plain_text;
 use crate::core::page::template_name::name_of;
@@ -96,8 +97,13 @@ pub fn objects_of_any_page(store: &Store) -> Map<String, Value> {
     objects
 }
 
-/// `template` is the path without its ending, such as `templates/product.gift`.
-pub fn page_objects(template: &str, store: &Store) -> Map<String, Value> {
+/// `template` is the path without its ending, such as `templates/product.gift`. `state` is nothing
+/// for the usual one.
+pub fn page_objects(
+    template: &str,
+    state: Option<&PageState>,
+    store: &Store,
+) -> Map<String, Value> {
     let page_type = page_type_of(template);
     let TemplateName {
         directory,
@@ -114,10 +120,10 @@ pub fn page_objects(template: &str, store: &Store) -> Map<String, Value> {
         .find(|(kind, _)| *kind == page_type)
         .map(|(_, path)| json!(path));
     let mut handle = Value::Null;
-    if let Some((kind, shown)) = SHOWN.iter().find(|(kind, _)| *kind == page_type)
-        && store.object(kind, shown).is_some()
-    {
-        objects.insert(kind.to_string(), reference(&format!("{kind}/{shown}")));
+    if let Some((kind, usual)) = SHOWN.iter().find(|(kind, _)| *kind == page_type) {
+        let shown = state.and_then(|state| state.handle).unwrap_or(usual);
+        let object = store.object(kind, shown);
+        objects.insert(kind.to_string(), object.unwrap_or(Value::Null));
         path = Some(match *kind {
             "search" => json!("/search"),
             "gift_card" => unknown("the path of a gift_card page"),
@@ -130,6 +136,10 @@ pub fn page_objects(template: &str, store: &Store) -> Map<String, Value> {
         if *kind == "article" {
             objects.insert("blog".to_string(), reference("blog/journal"));
         }
+    }
+    // Every page has a cart, and this one is in place of it.
+    if state.is_some_and(|state| state.page_type == "cart") {
+        objects.insert("cart".to_string(), store.empty_cart());
     }
     for (kind, object) in NOT_IN_STORE {
         if kind == page_type {

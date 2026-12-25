@@ -18,9 +18,13 @@ pub struct OutputNames {
 }
 
 impl OutputNames {
-    /// Such as `templates/index.json/sections/header-group/logo.html`.
-    pub fn name_for(&mut self, part: &PlacedPart) -> String {
-        let path = path_of(part);
+    /// Such as `templates/index.json/sections/header-group/logo.html`. `language` is nothing for
+    /// the usual one.
+    pub fn name_for(&mut self, part: &PlacedPart, language: Option<&str>) -> String {
+        let mut path = path_of(part);
+        if let Some(language) = language {
+            path = format!("languages/{}/{path}", file_name_for(language));
+        }
         let mut name = format!("{path}.html");
         let mut number = 1;
         while !self.taken.insert(name.to_lowercase()) {
@@ -47,7 +51,11 @@ fn path_of(part: &PlacedPart) -> String {
         },
     };
     let folders = path.split('/').chain(name);
-    let names: Vec<String> = folders.map(file_name_for).collect();
+    let mut names: Vec<String> = folders.map(file_name_for).collect();
+    // In a folder of its own, so that the usual pages are easy to tell from the others.
+    if let Some(state) = part.state {
+        names.splice(..0, ["states".to_string(), state.name.to_string()]);
+    }
     names.join("/")
 }
 

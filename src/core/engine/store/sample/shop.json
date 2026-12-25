@@ -118,8 +118,8 @@
           "body": "<p>The terms of service of a shop that was made up for testing.</p>"
         }
       ],
-      "products_count": 4,
-      "collections_count": 3,
+      "products_count": 8,
+      "collections_count": 4,
       "types": ["Accessories", "Home", "Shirts"],
       "vendors": ["Sample maker"],
       "search_types": ["article", "page", "product"],

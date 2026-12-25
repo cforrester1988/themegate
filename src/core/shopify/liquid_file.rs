@@ -25,6 +25,7 @@ use crate::core::shopify::effects::effects_of_tag;
 use crate::core::shopify::effects::mentions_settings;
 use crate::core::shopify::schema::Schema;
 use crate::core::shopify::schema::read_schema;
+use crate::core::shopify::schema_tags::json_of;
 use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::silencing::find_silenced_ranges;
 use crate::core::shopify::source_text::SourceText;
@@ -163,8 +164,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         Ok(document) => {
             let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
-            let json_of = |tag: &&LiquidRawTag| Span::new(tag.start_tag.end, tag.end_tag.start);
-            schema_json = schema_tags.iter().map(json_of).collect();
+            schema_json = schema_tags.iter().map(|tag| json_of(tag)).collect();
             silenced = find_silenced_ranges(document, &source);
             steps = read_steps(document, &source.text);
             has_no_layout = file.kind == FileKind::Template && says_layout_none(document);
