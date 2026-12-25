@@ -72,7 +72,13 @@ A6 on the private theme, medians of 7 runs in turns with main's build, at nice 1
 One and four engines give the same bytes on Horizon, Dawn and the private theme. None has a finding, in the default language or in French.
 
 ## Review
-Not reviewed.
+Reviewed at 86db331: findings N1 to N18.
+- Done, with tests: N1 to N3. Every state now renders each section and layout that it can change or bring to the page, also for products, collections and searches (`changed_names.rs`, `object_use.rs`). `skipped_tests.rs` renders all of Dawn without leaving anything out and compares. It also passed on Horizon and the private theme.
+- Whole private theme since then: 9.1 to 10.4 seconds in 4 runs, against 7.0 to 8.0 for main. The final median decides whether N2 stays or is named in `leftOut` instead.
+- `scripts/check.py` hasn't run on this yet. The last full test run had one failure, an expectation in `whole_page_tests.rs`, which passes since.
+- Not started: N4 to N17. N18 stays as it is.
+
+Next: N4, worked out after the theme's data is merged in, where leaving a property out makes it unknown. Then N6, N5, the small ones, RN6, RN8 and RN11, and docs/render.md, which still describes the states as before N1 to N3.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for `theme console`, and for how much of the private theme depends on custom data.
