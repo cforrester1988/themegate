@@ -125,6 +125,7 @@ fn every_caller_counts() {
         ("{% zzz x: collection %}", unread),
         // An app's block isn't a snippet.
         ("{% render block %}", object("product")),
+        ("{% render block, x: collection %}", object("product")),
         // It isn't run.
         (
             "{% comment %}{% render 'a', x: collection %}{% endcomment %}",
@@ -467,7 +468,8 @@ fn a_call_that_cannot_be_followed_counts_too() {
         ("{% render 'a', y: = 1 %}", both.clone()),
         ("{% if %}{% render 'a' %}", both.clone()),
         ("{%render'a'%}", both),
-        ("{% render block %}", object("collection")),
+        // That's an app's block, and Liquid only takes a written name for a snippet.
+        ("{% render block, product: shop %}", object("collection")),
         ("{% zzz y: 1 %}", object("collection")),
     ] {
         let texts = [
@@ -477,9 +479,24 @@ fn a_call_that_cannot_be_followed_counts_too() {
         ];
         assert_eq!(types_in(&texts, &reference_objects()), [expected], "{call}");
     }
+    let unread = Type::Unknown(Reason::UnreadCode);
+    // Any name can be one of the block's settings.
+    for include in [
+        "{% endif %}{% include 'a' %}",
+        "{% include 'a', y: = 1 %}",
+        "{% include kind %}",
+    ] {
+        let block = format!("{include}{{% schema %}}{{ broken {{% endschema %}}");
+        let texts = [
+            ("snippets/a.liquid", snippet),
+            ("sections/main.liquid", passed),
+            ("blocks/b.liquid", &block),
+        ];
+        let types = types_in(&texts, &reference_objects());
+        assert_eq!(types, slice::from_ref(&unread), "{include}");
+    }
     // The name after `with` is that of the snippet, whichever it is.
     let caller = "{% include kind with shop %}{% render 'a', a: product %}";
-    let unread = Type::Unknown(Reason::UnreadCode);
     assert_eq!(types_with("{{ a.probe }}", caller), [unread]);
 }
 

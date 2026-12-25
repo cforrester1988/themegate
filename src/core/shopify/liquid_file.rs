@@ -136,6 +136,9 @@ pub struct Call {
     pub shares_names: bool,
     /// Whether Shopify's parser left the tag as text, so it can pass less than `arguments`.
     pub is_unread: bool,
+    /// `{% render block %}` renders an app's block or a `{% snippet %}` in the same file. Liquid
+    /// only takes a written name for a snippet with its own file.
+    pub is_app_block: bool,
 }
 
 pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
@@ -458,6 +461,7 @@ fn render_call(render: &RenderMarkup, shares_names: bool) -> Call {
     }
     Call {
         kind: FileKind::Snippet,
+        is_app_block: name.is_none() && !shares_names,
         name,
         arguments,
         shares_names,
@@ -478,6 +482,7 @@ fn block_call(content_for: &ContentForMarkup) -> Call {
         arguments: to_setters(&content_for.args),
         shares_names: false,
         is_unread: false,
+        is_app_block: false,
     }
 }
 
@@ -488,6 +493,7 @@ fn named_call(kind: FileKind, markup: &BlockMarkup) -> Call {
         arguments: to_setters(&markup.args),
         shares_names: false,
         is_unread: false,
+        is_app_block: false,
     }
 }
 

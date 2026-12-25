@@ -32,6 +32,8 @@ const MAX_ROUNDS: usize = 30;
 struct NotFollowed {
     /// The names that nothing is known about, and why.
     unknown: BTreeMap<String, Reason>,
+    /// Whether nothing is known about any name, because such a call can pass all of them.
+    passes_any_name: bool,
     /// Whether such a call can leave out all other names.
     leaves_names_out: bool,
 }
@@ -202,12 +204,12 @@ fn find_calls_not_followed(contexts: &[Context], callers: &[usize]) -> Vec<NotFo
             for index in snippets_named(call.name.as_deref(), contexts) {
                 let mut names = names_of_arguments(call, &contexts[index].file.name);
                 if call.shares_names {
-                    names.extend(names_shared_by(context, &context.names_given).names);
+                    let shared = names_shared_by(context, &context.names_given);
+                    names.extend(shared.names);
+                    found[index].passes_any_name |= shared.can_be_any;
                 }
                 let names = names.into_iter().map(|name| (name, Reason::UnreadCode));
                 found[index].unknown.extend(names);
-                // `{% render block %}` isn't among these. That's an app's block, because Liquid
-                // only takes a written name for a snippet.
                 found[index].leaves_names_out |= call.is_unread || call.shares_names;
             }
         }
@@ -225,7 +227,11 @@ fn passed_to(
     calls.retain(|call| call.snippet == context.file.name);
     let mut passed = BTreeMap::new();
     for name in context.passed.keys() {
-        let by_all = passed_by_all(name, &calls, not_followed.leaves_names_out);
+        let by_all = if not_followed.passes_any_name {
+            Passed::unknown(Reason::UnreadCode)
+        } else {
+            passed_by_all(name, &calls, not_followed.leaves_names_out)
+        };
         passed.insert(name.clone(), by_all);
     }
     for (name, reason) in &not_followed.unknown {

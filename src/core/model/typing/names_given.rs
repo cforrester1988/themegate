@@ -15,7 +15,7 @@ pub struct NamesGiven {
     pub names: BTreeSet<String>,
     /// Whether it can get any other name too: an `include` in a block shares the block's
     /// settings, and its schema can't be read.
-    can_be_any: bool,
+    pub can_be_any: bool,
 }
 
 /// By the name of the snippet.
@@ -64,7 +64,7 @@ pub fn find_names_given(contexts: &[Context]) -> NamesBySnippet {
 
 pub fn snippet_calls<'a>(context: &Context<'a>) -> impl Iterator<Item = &'a Call> {
     let calls = context.file.calls.iter();
-    calls.filter(|call| call.kind == FileKind::Snippet)
+    calls.filter(|call| call.kind == FileKind::Snippet && !call.is_app_block)
 }
 
 pub fn names_of_arguments(call: &Call, snippet: &str) -> Vec<String> {

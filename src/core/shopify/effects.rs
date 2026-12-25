@@ -85,6 +85,7 @@ pub fn effects_of_tag(tag_name: &str, text: &str) -> Effects {
                 arguments: to_setters(names_passed(&code)),
                 shares_names: tag_name == "include",
                 is_unread: true,
+                is_app_block: false,
             }],
             ..Effects::default()
         };
@@ -143,6 +144,7 @@ fn calls_to_any_file(names_passed: Vec<String>, can_render: bool, can_include: b
             arguments: to_setters(names_passed.clone()),
             shares_names: can_include && kind == FileKind::Snippet,
             is_unread: can_render || can_include,
+            is_app_block: false,
         });
     }
     calls
