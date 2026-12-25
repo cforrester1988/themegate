@@ -72,7 +72,7 @@ def render(theme, question)
   theme.templates.misspelled_tags(context.registers[:shopify_tags]).each { |error| mistakes << describe(error) }
   { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a,
     undecided_places: context.registers[:undecided_places].to_a, outputs: context.registers[:outputs],
-    asked_for: context.registers[:asked_for] }
+    asked_for: context.registers[:asked_for], layout_tags: context.registers[:layout_tags].values }
 end
 
 def context_for(theme, question)
@@ -84,6 +84,8 @@ def context_for(theme, question)
     # The sections and section groups that the file asks for (page_tags.rb), and whether an
     # unknown value has decided that it does.
     asked_for: {},
+    # What the `layout` tags say that ran. The same tag can run twice, in a loop.
+    layout_tags: {}.compare_by_identity,
     # Errors inside a `{% capture %}`, by the text that they put there.
     captured_errors: {},
     names: (Names.new(theme.templates) if question["strict_names"]),

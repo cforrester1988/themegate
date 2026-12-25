@@ -8,6 +8,10 @@ use serde_json::json;
 use crate::core::engine::store::Store;
 use crate::core::engine::store::reference;
 use crate::core::page::markers::unknown;
+use crate::core::page::template_name::TemplateName;
+use crate::core::page::template_name::is_plain_text;
+use crate::core::page::template_name::name_of;
+use crate::core::page::template_name::page_type_of;
 
 /// The kinds of templates that show one of the store's objects, with the one they get. A
 /// second template of the same kind gets the same.
@@ -65,60 +69,11 @@ const ABOUT_THE_PAGE: [&str; 4] = [
 /// <https://shopify.dev/docs/api/ajax/section-rendering>
 const ONLY_FOR_SCRIPTS: [&str; 2] = ["predictive_search", "recommendations"];
 
-/// The parts of a template's path.
-struct TemplateName<'a> {
-    directory: Option<&'a str>,
-    kind: &'a str,
-    suffix: Option<&'a str>,
-}
-
-/// `template` is the path without its ending, such as `templates/product.gift`.
-fn name_of(template: &str) -> TemplateName<'_> {
-    let name = template.trim_start_matches("templates/");
-    let (directory, file) = match name.split_once('/') {
-        Some((directory, file)) => (Some(directory), file),
-        None => (None, name),
-    };
-    let (kind, suffix) = match file.split_once('.') {
-        // `robots.txt` isn't another version of a template `robots`.
-        Some(_) if is_plain_text(template) => (file, None),
-        Some((kind, suffix)) => (kind, Some(suffix)),
-        None => (file, None),
-    };
-    TemplateName {
-        directory,
-        kind,
-        suffix,
-    }
-}
-
-/// Whether it makes a file for machines, such as `templates/robots.txt`, and not a page.
-pub fn is_plain_text(template: &str) -> bool {
-    template.ends_with(".txt") || template.ends_with(".md")
-}
-
-/// Whether it's another version of a template, such as `templates/product.gift`.
-pub fn has_suffix(template: &str) -> bool {
-    name_of(template).suffix.is_some()
-}
-
 /// Whether gate knows what a page of this kind shows, such as `product`.
 pub fn is_page_type(name: &str) -> bool {
     let shown = SHOWN.iter().chain(&ADDRESSES).map(|(kind, _)| *kind);
     let others = ["404", "password"];
     shown.chain(others).any(|kind| kind == name)
-}
-
-/// What `request.page_type` says, such as `product`.
-pub fn page_type_of(template: &str) -> String {
-    let TemplateName {
-        directory, kind, ..
-    } = name_of(template);
-    match directory {
-        Some("metaobject") => "metaobject".to_string(),
-        Some(directory) => format!("{directory}/{kind}"),
-        None => kind.to_string(),
-    }
 }
 
 /// For a section when nothing says on which page it is. Whether there's a product then is

@@ -9,6 +9,7 @@ use crate::core::page::PlacedPart;
 use crate::core::page::ThemePages;
 use crate::core::report::rendered;
 use crate::render::asked::Asked;
+use crate::render::asked::never_asked_for;
 
 /// A header is on every page and a snippet in many sections, and each counts once.
 #[derive(Default)]
@@ -22,6 +23,7 @@ pub struct Summary {
     /// The cause, the file and the line.
     unknown: BTreeSet<(String, String, Option<usize>)>,
     undecided: BTreeSet<(String, Option<usize>)>,
+    left_out: Vec<String>,
 }
 
 impl Summary {
@@ -29,7 +31,7 @@ impl Summary {
         self.known_outputs += rendered.outputs.known;
         self.outputs += rendered.outputs.known + rendered.outputs.unknown;
         self.templates.extend(part.page.clone());
-        let written_in = part.written_in.clone();
+        let written_in = part.written_in();
         match part.kind {
             PartKind::Layout => {
                 self.layouts.insert(written_in);
@@ -56,6 +58,10 @@ impl Summary {
             .insert((cause.to_string(), error.name, error.line));
     }
 
+    pub fn leave_out(&mut self, reason: String) {
+        self.left_out.push(reason);
+    }
+
     pub fn for_report(self, pages: &ThemePages, asked: &[Asked]) -> rendered::Rendered {
         let mut summary = rendered::Rendered {
             templates: self.templates.len(),
@@ -71,25 +77,13 @@ impl Summary {
         for (cause, ..) in self.unknown {
             *summary.unknown.entry(cause).or_default() += 1;
         }
-        for reason in &pages.left_out {
+        for reason in pages.left_out.iter().chain(&self.left_out) {
             *summary.left_out.entry(reason.clone()).or_default() += 1;
         }
         for place in never_asked_for(pages, asked) {
-            let reason = format!("{place}, which no page asks for with these settings");
+            let reason = format!("{place}, which isn't on any page that gate rendered");
             summary.left_out.insert(reason, 1);
         }
         summary
     }
-}
-
-/// The sections that a layout or template places only behind a condition that is never true.
-fn never_asked_for<'a>(pages: &'a ThemePages, asked: &[Asked]) -> BTreeSet<&'a str> {
-    let with = |wanted: fn(Asked) -> bool| -> BTreeSet<&'a str> {
-        let parts = pages.parts.iter().zip(asked);
-        let parts = parts.filter(|(_, asked)| wanted(**asked));
-        parts.map(|(part, _)| part.written_in.as_str()).collect()
-    };
-    let on_a_page = with(|asked| asked != Asked::No);
-    let not_on_a_page = with(|asked| asked == Asked::No);
-    not_on_a_page.difference(&on_a_page).copied().collect()
 }

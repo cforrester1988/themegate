@@ -3,10 +3,12 @@
 //! will tests of a theme's code.
 
 mod addresses;
-mod asked_files;
 mod colors;
 mod fonts;
+pub mod layouts;
+mod left_out;
 mod liquid_in_settings;
+mod liquid_tags;
 mod markers;
 mod page_builder;
 mod page_objects;
@@ -14,9 +16,12 @@ mod part_schemas;
 mod resources;
 mod schema;
 mod section_reader;
+mod sections_in_files;
 mod setting_values;
+mod template_name;
 mod theme_settings;
 mod unused_sections;
+mod used_files;
 mod wrapper;
 
 #[cfg(test)]
@@ -38,6 +43,7 @@ use crate::core::objects::list::ObjectList;
 use crate::core::page::page_builder::PageBuilder;
 use crate::core::page::part_schemas::PartSchemas;
 use crate::core::page::theme_settings::read_theme_settings;
+use crate::core::page::used_files::ThemeUses;
 use crate::core::project::files::list_json_files;
 use crate::core::report::problem::Problem;
 
@@ -59,11 +65,16 @@ pub struct ThemePages {
 /// One file to render in its place on a page.
 pub struct PlacedPart {
     pub kind: PartKind,
-    /// Such as `templates/index.json (main)` for a section, or the file itself.
-    pub written_in: String,
+    /// The file that puts it on the page. For a section it's the template, the section group or
+    /// the section's own file.
+    pub file: String,
+    /// What a section is called in that file, such as `main`.
+    pub name: Option<String>,
     /// The template of the page. Nothing for a section that no page has.
     pub page: Option<String>,
     pub asked_by: Option<AskedBy>,
+    /// What each `{% layout %}` of a Liquid template says.
+    pub layout_tags: Vec<String>,
     pub render: Render,
 }
 
@@ -77,8 +88,8 @@ pub enum PartKind {
     Template,
 }
 
-/// The part with the tag `section` or `sections` that places this one. The part is only on the
-/// page when that tag runs, which the engine knows afterwards.
+/// The part with the tag `section`, `sections` or `layout` that asks for this one. The part is
+/// only on the page when that tag runs, which the engine knows afterwards.
 pub struct AskedBy {
     /// Its place in the list of parts.
     pub part: usize,
@@ -87,13 +98,19 @@ pub struct AskedBy {
 }
 
 impl PlacedPart {
-    /// In words for the user.
+    /// Such as `templates/index.json (main)`.
+    pub fn written_in(&self) -> String {
+        match &self.name {
+            Some(name) => format!("{} ({name})", self.file),
+            None => self.file.clone(),
+        }
+    }
+
+    /// The same with the page, unless that's the file itself.
     pub fn place(&self) -> String {
         match &self.page {
-            Some(page) if !self.written_in.starts_with(page) => {
-                format!("{} on {page}", self.written_in)
-            }
-            _ => self.written_in.clone(),
+            Some(page) if *page != self.file => format!("{} on {page}", self.written_in()),
+            _ => self.written_in(),
         }
     }
 }
@@ -118,11 +135,13 @@ pub fn read_pages(
     }
     let mut settings = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
+    let uses = ThemeUses::read(&shared.files);
     let theme_blocks = schemas.unchanged_blocks(&mut settings.for_parts);
 
     let mut builder = PageBuilder {
         theme_root,
         files: &shared.files,
+        uses: &uses,
         schemas: &schemas,
         values: &mut settings.for_parts,
         static_sections: settings.static_sections,
@@ -133,17 +152,12 @@ pub fn read_pages(
         asked_files: BTreeMap::new(),
         with_layout: Vec::new(),
     };
-    for path in list_json_files(theme_root)? {
-        // Such as `templates/index.context.canada.json`.
-        if let Some((parent, _)) = path.split_once(".context.") {
-            let left_out = match parent.strip_prefix("sections/") {
-                Some(group) => format!("the section group {group} for one market"),
-                None => "a template's changes for one market".to_string(),
-            };
-            builder.left_out.push(left_out);
-        } else if path.starts_with("templates/") {
-            builder.add_json_template(&path);
-        }
+    let json_files = list_json_files(theme_root)?;
+    // Such as `templates/index.context.canada.json`.
+    let is_for_one_market = |path: &&String| path.contains(".context.");
+    let templates = json_files.iter().filter(|path| !is_for_one_market(path));
+    for path in templates.filter(|path| path.starts_with("templates/")) {
+        builder.add_json_template(path);
     }
     let templates = shared.files.keys();
     for path in templates.filter(|path| path.starts_with("templates/")) {
@@ -151,6 +165,7 @@ pub fn read_pages(
     }
     builder.add_layouts();
     builder.add_unused_sections();
+    builder.name_what_is_left_out(&json_files);
 
     let PageBuilder {
         parts,

@@ -96,16 +96,20 @@ fn a_layout_and_its_sections_are_rendered_for_each_kind_of_page() {
 #[test]
 fn a_static_section_has_its_settings_from_settings_data() {
     let data = r#"{ "current": { "sections": { "bar": { "type": "bar",
-        "settings": { "text": "Saved" } } } } }"#;
+        "settings": { "text": "Saved" } }, "off": { "type": "off", "disabled": true } } } }"#;
     let files = [
         ("config/settings_data.json", data),
         ("sections/bar.liquid", BAR),
         (
             "templates/cart.liquid",
-            "{% layout none %}{% section 'bar' %}",
+            "{% layout none %}{% section 'bar' %}{% section 'off' %}",
         ),
+        ("sections/off.liquid", "off"),
     ];
     let rendered = render_by_place("static", &files);
+    // Hidden in the theme editor, so no page has it.
+    let hidden = "sections/off.liquid (static) on templates/cart.liquid";
+    assert!(!rendered.contains_key(hidden));
     let text = &rendered["sections/bar.liquid (static) on templates/cart.liquid"].text;
     assert!(text.contains(">Saved static  cart <"), "{text}");
 }
@@ -155,6 +159,16 @@ fn a_template_chooses_its_layout_and_its_page_has_the_right_object() {
         (
             "layout/theme.liquid on templates/article.liquid",
             "<!-- templates/article.liquid -->",
+        ),
+        // These two choose another one with a tag. `gate render` drops them once it knows from
+        // the engine that the tag ran.
+        (
+            "layout/theme.liquid on templates/gift_card.liquid",
+            "<!-- templates/gift_card.liquid -->",
+        ),
+        (
+            "layout/theme.liquid on templates/list-collections.liquid",
+            "<!-- templates/list-collections.liquid -->",
         ),
         ("templates/article.liquid", "Washing linen journal"),
         ("templates/gift_card.liquid", "2500"),

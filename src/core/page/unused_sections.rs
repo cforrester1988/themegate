@@ -59,17 +59,19 @@ impl PageBuilder<'_> {
             let index = unknown(format!("section.{property} of a section without a page"));
             part.properties.insert(property.to_string(), index);
         }
-        let written_in = if schema.preset.is_some() {
-            format!("{file}.liquid (preset)")
+        let name = if schema.preset.is_some() {
+            "preset"
         } else {
-            format!("{file}.liquid (no preset)")
+            "no preset"
         };
         let render = self.render(file, Some(part), &page);
         self.parts.push(PlacedPart {
             kind: PartKind::UnusedSection,
-            written_in,
+            file: format!("{file}.liquid"),
+            name: Some(name.to_string()),
             page: None,
             asked_by: None,
+            layout_tags: Vec::new(),
             render,
         });
     }

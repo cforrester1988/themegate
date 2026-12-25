@@ -190,6 +190,16 @@ pub struct Rendered {
     /// The sections and section groups that the file puts on the page, such as
     /// `sections/header`, and whether an unknown value has decided that it does.
     pub asked_for: BTreeMap<String, bool>,
+    /// The `{% layout %}` tags that ran, each once.
+    pub layout_tags: Vec<LayoutTag>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct LayoutTag {
+    /// What follows the name, such as `'password'`.
+    pub markup: String,
+    /// Whether an unknown value has decided that it runs.
+    pub is_undecided: bool,
 }
 
 /// How many output tags such as `{{ title }}` ran. One in a loop counts on each turn.

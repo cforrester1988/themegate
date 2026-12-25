@@ -227,7 +227,7 @@ A section with a mistake in its schema.
 `gate render` renders a theme's pages with their settings and blocks, and with the products and collections of a small invented shop:
 
 - the sections of each JSON template, and each Liquid template
-- each layout with its section groups and other sections, once for each kind of page that uses it
+- each layout with its section groups and other sections, once for each kind of page that uses it. It's rendered for `product.gift` as well as `product` only when it reads the suffix, as with `template.suffix`. Where it only compares, as in `template == 'product'`, `leftOut` counts the templates that weren't tried
 - each section that no page has, once, with the settings and blocks of its first preset
 
 It finds what `gate check` can't see in the files alone:
@@ -276,7 +276,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 - `rendered` has the number of `templates`, `layouts`, `sections` and `unusedSections`. The header counts as one section, although it's rendered for each kind of page. It also says how many output tags such as `{{ title }}` ran (`outputs`), and how many of them had a known value (`knownOutputs`). One in a loop counts on each turn.
 - `undecided` is the number of conditions and loops where an unknown value decided what ran. Other code can run there on Shopify. A condition also counts when it reads a variable that was set behind another such condition in the same file.
 - `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
-- `leftOut` names other parts that weren't rendered, such as a template's or section group's changes for one market, and a section that the layout asks for only with other settings.
+- `leftOut` names other parts that weren't rendered, so a mistake there isn't found: a template's or section group's changes for one market, a layout or section group that nothing asks for, a section that isn't on any page that was rendered, and the layout of a template when an unknown value chooses it.
 
 A section that no page has is rendered on the page that its `enabled_on` names, or on the home page if it can be added there. For one without a preset gate can't tell, so there everything about the page is unknown, such as `product`.
 

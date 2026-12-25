@@ -87,6 +87,12 @@ Steps 1 to 3 are built: `gate render` renders the sections of the JSON templates
 
   An output tag of a header or a layout counts for each kind of page it was rendered on. Most of what's unknown comes from sections that only a script asks for (`predictive_search`, a product without a page), from the title, picture and address of other pages than the home page, and from properties of fonts.
 
+Paused on 2026-12-24 in the fixes from the review of step 3:
+- Built, each with a test unless noted: a hidden static section isn't rendered (S1); pages for suffixes and a true sentence about what's left out (S2); unused layouts and section groups are named (S3); an unknown page size makes the list unknown (S4); the form's action with an own `id` (S5) and the end of a product form in a section, without a test of its own (S6), are unknown; a setting's list behind an undecided condition (S7); the product form's whole HTML and a render that needs an engine of its own are tested (S8); only a `layout` tag that ran counts (T1); a place is named once (T2); "with true" (T3); less memory for all engines together (T4). The places named in the reading part are rewritten, and `page_builder.rs` and `page_objects.rs` are split.
+- Last checks: it builds, the lints and `tests/render.rs` pass. The full check last ran before the change that tells comparing `template` from reading its suffix, and before that only two tests in `tests/render.rs` failed, which are fixed.
+- To do for these fixes: `scripts/check.py`, the verifier's scripts again, `gate check` and `gate render` on the real themes with 1 and 4 engines, and the times below, which are from before the fixes.
+- To do after that: step 4 (R2, R9, R12), A6, A7 and one edited section for A8. A7 needs a YouTube video among the sample store's products.
+
 - A8, the whole theme: the private theme takes 8.6 seconds with four engines (median of 7 runs, best 7.3), with a few other programs running. Taking turns with it, the state before step 3 took 7.9, about its 8.5 on a quiet machine. Beside other builds it's 10 to 13 seconds. One edited section can't be timed before step 4.
 
   Best and median seconds of 5 runs in turns, beside other builds, and the most memory:
@@ -127,10 +133,13 @@ Calls made by the implementer:
 - `{% render block %}` is built for app blocks, because Dawn uses it.
 
 Calls made by the implementer in step 3:
-- Work is shared out over at most four engines. Each takes renders of the file it has just rendered first, because it has parsed that already. With four engines that saved 16% of the time on the private theme and 11% on Horizon. A render that failed, or that took more than half of its steps, after others in the same engine is done again alone, so the output doesn't depend on the number of engines or on the computer's cores.
+- Work is shared out over at most four engines. Each takes renders of the file it has just rendered first, because it has parsed that already. With four engines that saved 16% of the time on the private theme and 11% on Horizon. A render that failed, or that took more than half of its steps after others in the same engine, is done again alone, so the output doesn't depend on the number of engines or on the computer's cores. An engine may use 256 MB, and 768 MB for the one that runs alone, so that all together stay at 1.5 GB. The largest themes tried need about 70 MB each.
 - The engine gets the texts of the page's language only.
-- A layout, its groups and its static sections are rendered once for each kind of page and layout. Of several templates of one kind, the one without a suffix stands for all.
+- A layout, its groups and its static sections are rendered once for each kind of page and layout. Of several templates of one kind, the one without a suffix stands for all, unless a tag reads the suffix. Horizon has a single `template == 'product'` in a snippet of its layout. Rendering every suffix for that cost 40% more time on the private theme, so such comparisons don't count, and the summary says how many templates weren't tried.
 - The engine says which `section` and `sections` tags ran on a page. A section whose tag didn't run there isn't counted, and one that no page asks for is named as left out. If an unknown value decided that the tag ran, errors in the section are counted and not reported.
+- For a Liquid template with a `layout` tag, every layout it names is rendered, and the usual one. The engine says which tag ran.
+- A section that is only on a page in a hidden state counts as one that no page has, as with JSON templates, so it's rendered from its preset.
+- A layout or section group that nothing asks for is named and not rendered, because it isn't on any page.
 - A `section` tag inside a section is unknown, and so is one with anything after the name.
 - A section that no page has is rendered on the page that its `enabled_on` names. One with a preset and without limits is rendered on the home page, because a merchant can add it there. For all others the page, its objects and its address are unknown, so a mistake that depends on them isn't reported.
 - A layout, section or group that a file asks for and that isn't there makes the run unfinished, as for JSON templates.

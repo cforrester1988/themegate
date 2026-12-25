@@ -26,9 +26,15 @@ class SectionTag < Liquid::Tag
 end
 
 # `{% layout 'password' %}`: https://shopify.dev/docs/api/liquid/tags/layout
-# gate has read it before.
+# gate renders each layout that the file names, and gets to know here which one is the right one.
 class LayoutTag < Liquid::Tag
-  def render_to_output_buffer(_context, output)
+  def initialize(name, markup, parse_context)
+    super
+    @markup = markup.strip
+  end
+
+  def render_to_output_buffer(context, output)
+    context.registers[:layout_tags][self] = { markup: @markup, is_undecided: !!context.behind_undecided }
     output
   end
 

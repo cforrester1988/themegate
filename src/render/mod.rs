@@ -20,6 +20,7 @@ use crate::core::error::Error;
 use crate::core::message::print_message;
 use crate::core::objects::list::ObjectList;
 use crate::core::page::ThemePages;
+use crate::core::page::layouts::Layout;
 use crate::core::page::read_pages;
 use crate::core::project;
 use crate::core::project::Project;
@@ -32,6 +33,7 @@ use crate::core::report::problem::add_problem;
 use crate::core::shopify::theme_setup::ThemeSetup;
 use crate::core::shopify::theme_setup::set_up;
 use crate::render::asked::Asked;
+use crate::render::asked::layout_of;
 use crate::render::asked::who_is_asked_for;
 use crate::render::findings::Checks;
 use crate::render::findings::Findings;
@@ -118,6 +120,17 @@ fn report_on(
         for file in rendered.asked_for.keys() {
             if !pages.asked_files.contains(file) {
                 add_problem(&mut problems, not_there(file, &place));
+            }
+        }
+        if !part.layout_tags.is_empty() {
+            match layout_of(part, &rendered) {
+                Ok(Layout::File(file)) if !pages.shared.files.contains_key(&file) => {
+                    add_problem(&mut problems, not_there(&file, &place));
+                }
+                Ok(_) => {}
+                Err(reason) => {
+                    summary.leave_out(format!("the layout of {place}, because {reason}"))
+                }
             }
         }
         summary.add(part, &rendered);

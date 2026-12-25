@@ -238,7 +238,7 @@ fn names_in(order: &JsonValue) -> Option<Vec<&str>> {
     }
 }
 
-fn is_hidden(part: &JsonValue) -> bool {
+pub fn is_hidden(part: &JsonValue) -> bool {
     part.get("disabled").is_some_and(JsonValue::is_true)
 }
 
