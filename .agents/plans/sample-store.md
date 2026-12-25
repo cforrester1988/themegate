@@ -75,7 +75,7 @@ One and four engines give the same bytes on Horizon, Dawn and the private theme.
 Reviewed at 86db331: findings N1 to N18.
 - N1 to N16 are done, with tests where behaviour changed. N17: Shopify doesn't document what a missing text shows, so gate prints it as unknown and the finding only names the language. N18 stays as it is.
 - main is merged (d1497ef). All tests and clippy passed there; `scripts/check.py` hasn't run on it yet. One and four engines gave the same bytes on the three themes, and none has a finding.
-- Next: decide N2 by 7 runs on a quiet machine. On a busy one the whole private theme took 9.2 to 11.8 seconds, with a median near 10, against 6.7 to 8.5 for main. Over 10, the states of product, collection and search leave the layout out again, and `leftOut`, docs/render.md and RN11 say so. Then `scripts/check.py` and the report.
+- N2 stays rendered. The whole private theme with all states took 9.4 seconds (median of 7 runs in turns at a load of 3.6, the slowest 9.9), against 6.7 for main's build.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for `theme console`, and for how much of the private theme depends on custom data.
