@@ -73,12 +73,9 @@ One and four engines give the same bytes on Horizon, Dawn and the private theme.
 
 ## Review
 Reviewed at 86db331: findings N1 to N18.
-- Done, with tests: N1 to N3. Every state now renders each section and layout that it can change or bring to the page, also for products, collections and searches (`changed_names.rs`, `object_use.rs`). `skipped_tests.rs` renders all of Dawn without leaving anything out and compares. It also passed on Horizon and the private theme.
-- Whole private theme since then: 9.1 to 10.4 seconds in 4 runs, against 7.0 to 8.0 for main. The final median decides whether N2 stays or is named in `leftOut` instead.
-- `scripts/check.py` hasn't run on this yet. The last full test run had one failure, an expectation in `whole_page_tests.rs`, which passes since.
-- Not started: N4 to N17. N18 stays as it is.
-
-Next: N4, worked out after the theme's data is merged in, where leaving a property out makes it unknown. Then N6, N5, the small ones, RN6, RN8 and RN11, and docs/render.md, which still describes the states as before N1 to N3.
+- N1 to N16 are done, with tests where behaviour changed. N17: Shopify doesn't document what a missing text shows, so gate prints it as unknown and the finding only names the language. N18 stays as it is.
+- main is merged (d1497ef). All tests and clippy passed there; `scripts/check.py` hasn't run on it yet. One and four engines gave the same bytes on the three themes, and none has a finding.
+- Next: decide N2 by 7 runs on a quiet machine. On a busy one the whole private theme took 9.2 to 11.8 seconds, with a median near 10, against 6.7 to 8.5 for main. Over 10, the states of product, collection and search leave the layout out again, and `leftOut`, docs/render.md and RN11 say so. Then `scripts/check.py` and the report.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md) for `theme console`, and for how much of the private theme depends on custom data.
