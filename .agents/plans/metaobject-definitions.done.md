@@ -82,14 +82,14 @@ Read on 2026-12-24.
 - After a type that isn't defined, its fields are unchecked. So one wrong type is one report for each place that names it.
 - A metafield whose definition points to a type that isn't in the file isn't reported: the mistake isn't in the theme.
 - `metaobject` in a section that templates of two types use is unknown, as R3 says, and not one of the two.
-- `metaobjects[type]` is unknown when `type` is a variable, also after `assign type = 'author'`. Known texts come with [following-values](following-values.md).
+- `metaobjects[type]` is unknown when `type` is a variable, also after `assign type = 'author'`. Known texts come with [following-values](following-values.done.md).
 - `product_review` counts as Shopify's own, like `shopify--`.
 - Items of a list of references that are read with `first`, `last` or a number count as entries, though Shopify only documents the loop. If they give anything, it's an entry.
 - A name that only exists under `system`, such as `handle`, gets a hint that says so.
 - Files that disagree on a field now end the run with code 2 when any of the four checks is on.
 
 ### Known limits
-- What a snippet reads from an entry that it gets as a parameter is only counted when its `{% doc %}` or, since [following-values](following-values.md), every file that renders it says that it's a metaobject. Entries behind a computed field aren't followed, unless its name is put together from written texts.
+- What a snippet reads from an entry that it gets as a parameter is only counted when its `{% doc %}` or, since [following-values](following-values.done.md), every file that renders it says that it's a metaobject. Entries behind a computed field aren't followed, unless its name is put together from written texts.
 - `{{ section.settings.author.name.value }}` in a JSON template, presets, and `default` values aren't looked at.
 - Whether a loop over `metaobjects.author`, without `.values`, gives anything isn't documented, so what is read in it is unchecked.
 - `{{ author.handle }}` is reported when the type has no such field, because Shopify's object list has only `system` on `metaobject`. Nobody has seen what it prints. Print it once in a development store before the check goes on by default.

@@ -1,6 +1,6 @@
 # Following values (roadmap 21)
 
-Status: in review
+Status: done, merged into `main` on 2026-12-25 (0e1c0be)
 Repository: themegate · Branch: `feature/following-values` from `main`
 Verified against: the same prototype, which followed 215 of 285 `.value` reads on one real theme, 2026-12-23
 Specs: checks.md (CK2, CK13, CK15)

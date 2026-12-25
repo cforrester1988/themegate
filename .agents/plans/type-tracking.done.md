@@ -34,7 +34,7 @@ The core can say what type a name has at a given place in a Liquid file: that `i
 ## Out of scope
 - Reporting anything about a property: the next item.
 - Metafields, which come with their own item.
-- Following a value from the file that renders a snippet into the snippet: [following-values](following-values.md). Shopify's code doesn't either.
+- Following a value from the file that renders a snippet into the snippet: [following-values](following-values.done.md). Shopify's code doesn't either.
 - Completion or an editor server.
 
 ## Decisions
@@ -71,7 +71,7 @@ All steps are built. No check uses the types yet, so a run of `gate` doesn't wor
 - A7: the recorded findings are unchanged.
 - A8: ten runs in turns with the build from before the branch, best and median, on the final code. With every file typed, which took a change that isn't committed: Horizon 0.78 and 0.83 s, 86 MB; Dawn 0.47 and 0.52 s, 75 MB; the private theme 0.99 and 1.14 s, 92 MB. Before the branch: 0.68 and 0.76 s, 0.40 and 0.45 s, 0.80 and 0.86 s. As committed it's 0.01 to 0.04 s slower than before. Other work ran on the machine during the last theme.
 
-Confirmed in step 1: filters such as `sort_natural` give a list of unknown items, in Shopify's code and here. Keeping the items is for [following-values](following-values.md) (R6). What's below `metaobjects` is unknown, because it's defined in the store. A parameter can have any type in Shopify's list here, so `cart` too.
+Confirmed in step 1: filters such as `sort_natural` give a list of unknown items, in Shopify's code and here. Keeping the items is for [following-values](following-values.done.md) (R6). What's below `metaobjects` is unknown, because it's defined in the store. A parameter can have any type in Shopify's list here, so `cart` too.
 
 Where the port differs from Shopify's code, because that gives a wrong type or none:
 - After an `if` or a loop, every type is kept, also the one from a round that ends with `break`. If one of them is unknown, so is the result. Nothing (`nil`, `blank`, no value) doesn't count, because any value can be missing.

@@ -103,7 +103,7 @@ Trials on a copy of the private theme:
 
 ### Known limits
 - **A store can hold a value that isn't a choice any more,** and Shopify has [a status](https://shopify.dev/docs/api/admin-graphql/latest/enums/MetafieldDefinitionValidationStatus) for a definition with such values. Metafields [can be translated](https://shopify.dev/docs/apps/build/markets/manage-translated-content) as well, and nothing says whether a translation has to be a choice. Settle that before the check goes on by default.
-- What a snippet gets as a parameter is followed since [following-values](following-values.md), when every file that renders it says what it passes.
+- What a snippet gets as a parameter is followed since [following-values](following-values.done.md), when every file that renders it says what it passes.
 - A property that is read from a changed or unsure value isn't counted: after `assign o = product.metafields.custom.data.value | first`, neither is `o.kind == 'x'`.
 - `{% if x.value %}` on a boolean, a number or an empty list isn't a comparison, so it isn't looked at.
 - When two files give different choices, or only one gives any, every comparison with that metafield is unchecked, also in a theme that lists `.shopify/metafields.json` beside a full file.
@@ -114,4 +114,4 @@ A reviewer read c7146e0, and a verifier tried about 9,200 small cases. Fixed at 
 - Comparisons counted as checked although the definitions files disagree, and values that vanished from the count after `capture`, `include` and some filters.
 - Messages that said more than the sources do, and a report that could name the wrong metafield.
 
-A second look at the fixes and the verifier's cases found nothing that has to change before the merge. Left for the start of [following-values](following-values.md), all rare: a layout that reads one of Shopify's own names, such as `product`, after a Liquid template gave it another value; a value that is a later argument of a filter, as in `replace`, isn't counted; and `gate definitions import` doesn't read a file with a byte order mark.
+A second look at the fixes and the verifier's cases found nothing that has to change before the merge. Left for the start of [following-values](following-values.done.md), all rare: a layout that reads one of Shopify's own names, such as `product`, after a Liquid template gave it another value; a value that is a later argument of a filter, as in `replace`, isn't counted; and `gate definitions import` doesn't read a file with a byte order mark.
