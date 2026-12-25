@@ -20,7 +20,8 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 | 15 | [liquid-engine](liquid-engine.done.md) | Run Shopify's own Ruby engine inside `gate` | 5 | done, 0586a7e |
 | 24 | [rendering-base](rendering-base.done.md) | Shopify's filters and objects and a sample store, shared by pages and tests | 8, 15 | done, a2563b5 |
 | 23 | [page-rendering](page-rendering.md) | `gate render`: every section of every template with its real settings; reports what breaks | 24 | steps 1 and 2 in `main`, 3 built, 4 to come |
-| 16 | [theme-tests](theme-tests.md) | Tests for snippets, blocks and sections in Vitest, with `gate` rendering the Liquid | 23, 24 | ready |
+| 27 | [watch-option](watch-option.md) | `--watch` for `gate check` and `gate render`: a result after every save, for people, editors and agents | 23 | ready |
+| 16 | [theme-tests](theme-tests.md) | Tests for snippets, blocks and sections in Vitest, with `gate` rendering the Liquid | 23, 24, 27 | ready |
 | 25 | [sample-store](sample-store.md) | Sold out, empty cart, a second language, metafields, and a theme's own data | 18, 23 | ready |
 | 26 | [rendered-html](rendered-html.md) | Text escaped twice, broken nesting, empty CSS values, repeated IDs | 23, judged | ready |
 | | **Stage 4: definitions and arguments** | | | |
@@ -53,6 +54,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 - **Readable before merged.** Every branch follows the code rules in the architecture spec, and every review includes its reading part (CR7). A branch that works but is hard to follow isn't done.
 - **Gate before anything public.** Item 14 may build and test packages privately. Reserving names and publishing each need the user's yes at that moment.
 - **Rendering comes early (D32).** The user wants fast rendering during development, for single files and whole projects, so that small mistakes are gone before the final preview on Shopify. Item 15 shares nothing with 7 and 8, so it can run beside them. The other rendering items go one after another, because they share the core's engine folder, but they can run beside 9 and 19 to 22. Before each, check whether Shopify has released its own local renderer.
+- **Watching before tests.** Item 27 builds the engine that stays open, which 16 uses too. It helps from the first day without a test being written.
 - **Item 14 can move earlier.** It needs only stage 1, so it can go ahead of 7 to 13 if the user wants to publish sooner.
 - **Before each stage,** look at the `theme-check` releases and Shopify's changelog for a check that does the same job. If Shopify has shipped it, drop ours and record that in decisions.md.
 - **After each stage,** rerun the reference themes and record time and memory in the overview's table.
