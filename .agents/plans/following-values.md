@@ -46,45 +46,67 @@ None beyond the repository's own.
 3. Coverage and speed (A4, A5).
 
 ## Progress
-Step 1, filters and known text, is built. Callers (step 2) and the final figures (step 3) are left.
+All three steps are built. Left: what the deliberate breaks showed, the speed, the comparison with Shopify's CLI and the last run of the checks.
 
-### Counts after step 1
-All five checks that use types on, with a definitions file written by hand for the metafields that the public themes read. No theme has a new report, and none is gone. Before is `ea8aa09`.
+### Counts
+All five checks that use types on, with a definitions file written by hand for the metafields that the public themes read. No theme has a new report, and none is gone. Before is `ea8aa09`, step 1 is filters and known text, now is with callers. Each cell has checked / unchecked.
 
-| Theme | Check | Checked before | Checked now | Unchecked before | Unchecked now |
-| --- | --- | --- | --- | --- | --- |
-| Horizon | `UnknownProperty` | 1367 | 1367 | 1594 | 1560 |
-| | `UnknownObjectProperty` | 1281 | 1315 | 0 | 0 |
-| Dawn | `UnknownProperty` | 1479 | 1485 | 1039 | 1001 |
-| | `UnknownObjectProperty` | 2161 | 2190 | 5 | 5 |
-| KS BootShop | all | | the same | | the same |
-| Skeleton | all | | the same | | the same |
-| The private theme | `UndefinedMetaobject` | 184 | 201 | 4 | 4 |
-| | `MetafieldValue` | 119 | 124 | 66 | 70 |
-| | `UnknownProperty` | 1647 | 1649 | 2336 | 2253 |
-| | `UnknownObjectProperty` | 1736 | 1800 | 3 | 3 |
+| Theme | Check | Before | After step 1 | Now |
+| --- | --- | --- | --- | --- |
+| Horizon | `UnknownProperty` | 1367 / 1594 | 1367 / 1560 | 1510 / 670 |
+| | `UnknownObjectProperty` | 1281 / 0 | 1315 / 0 | 1696 / 3 |
+| Dawn | `UnknownProperty` | 1479 / 1039 | 1485 / 1001 | 1535 / 711 |
+| | `UnknownObjectProperty` | 2161 / 5 | 2190 / 5 | 2367 / 30 |
+| KS BootShop | `UnknownProperty` | 745 / 345 | the same | 868 / 76 |
+| | `UnknownObjectProperty` | 494 / 0 | the same | 529 / 0 |
+| Skeleton | all | | the same | the same |
+| The private theme | `UndefinedMetafield` | 26 / 8 | 26 / 8 | 33 / 1 |
+| | `UndefinedMetaobject` | 184 / 4 | 201 / 4 | 330 / 10 |
+| | `MetafieldValue` | 119 / 66 | 124 / 70 | 272 / 169 |
+| | `UnknownProperty` | 1647 / 2336 | 1649 / 2253 | 1801 / 951 |
+| | `UnknownObjectProperty` | 1736 / 3 | 1800 / 3 | 2399 / 6 |
 
-Nearly all of it comes from filters such as `sort` and `where`. The four more unchecked in `MetafieldValue` weren't counted before.
+- On Horizon, Dawn and KS BootShop the metafield checks count the same as before.
+- No check decides fewer reads. The two property checks count fewer reads in all, on Horizon about 360. Nearly all of those are reads of settings that a snippet gets, which belong to `UndefinedSetting`, so they were counted twice until now.
+- Where a check leaves more unchecked, that's code it didn't recognise before, such as a comparison with a metafield that a snippet gets.
+- What's left in `UnknownProperty` on Horizon: 323 because a file passes something unknown, 139 that Shopify's list doesn't describe, 137 whose `{% doc %}` says too little. On Dawn 247 for the type of a setting, 247 for a `{% doc %}`, 184 for Shopify's list. On the private theme 346, 168 for the list, 139 for a `{% doc %}`. The unclear values come from 75 arguments on Horizon, 19 on Dawn and 101 on the private theme.
+- The 9 more places in `MetafieldValue` after step 1 are all in entries of metaobjects that a loop takes from a sorted list. 5 are decided: comparisons with `blank`, and loops over a list with `.value`. 4 are unchecked, because they compare with a variable or a changed value.
+- On 76 other public themes, with only the two property checks: `UnknownProperty` 116,536 / 114,345 to 122,616 / 72,090, `UnknownObjectProperty` 111,183 / 527 to 141,738 / 1,747. One report is new and right, none is gone.
 
-### Settings behind a key in brackets, on Horizon
-| Read from | Reads | Every text known | With `replace` followed too |
+### Trial with choices
+Each of 73 choices in the private theme's definitions removed in turn: 15 reports for 11 choices, where it was 9 for 5, and none about anything else. Another 36 comparisons with 17 of the choices, on 30 lines, are recognised as wrong but left unchecked, because they stand in a condition or a loop of a snippet (D42). That's what the simple rule costs. Going by the code, a rule for only the conditions that read a parameter would report at most 8 of them. Counting code that only asks if there's a value as unchecked costs nothing more, here or in the reads of the five themes.
+
+### Settings behind a key in brackets
+| Read from | Reads on Horizon | Every text known | Settings of this kind behind another key |
 | --- | --- | --- | --- |
-| Theme settings | 8 | 0 | 8 |
-| Section settings, in sections and blocks | 7 | 5 | 5 |
-| Block settings | 1 | 1 | 1 |
-| Settings that a snippet gets under a name of its own | 4 | 2 | 2 |
+| Theme settings | 8 | 8 | 0 of 133 |
+| Section settings, in sections and blocks | 7 | 5 | 42 of 437, all of the header |
+| Block settings | 1 | 1 | 0 of 1,069 |
+| Settings that a snippet gets under a name of its own | 4 | 4 | none, but for one of them it isn't known whose settings they are |
 
-Dawn has none. The two section reads that stay open build their key from a setting. All theme settings are read as `'type_size_[font_size]' | replace: '[font_size]', font_size`, and R4 doesn't name `replace`.
+The two that stay open are `background_color_` with a value from a setting after it. Dawn has no such key. So [rename-setting](rename-setting.md) can settle more than the quarter of the section and block settings that it expects.
+
+`UndefinedSetting` doesn't use known texts. A trial that did would decide 9 of the 15 computed keys on Horizon, 11 of 32 on the private theme and none of 2 on KS BootShop, without a report. The time that it takes: not measured yet.
+
+### Speed
+Not measured yet on a quiet machine, and nor is the comparison with Shopify's CLI.
+
+### Deliberate breaks
+105 breaks of the code for callers, for `replace` and for questions, each against the tests: 75 made a test fail and 30 didn't. One of those has a test now. The rest still needs one, or the code that they show to be unneeded goes.
 
 ### Shown by
+- A1: `src/core/model/typing/caller_tests.rs` and `src/check/from_callers.rs`, and through the command in `tests/own_checks.rs`.
 - A2: tests in `src/check/undefined_metafield.rs`, `undefined_metaobject.rs`, `property_reads.rs` and `src/core/model/typing/text_tests.rs`, and through the command in `tests/own_checks.rs`.
+- A3: `src/core/model/typing/tests.rs` for filters, `caller_tests.rs` for snippets that render each other, with the files in different orders.
 
 ### Calls made by the implementer
 - A text that doesn't exist is reported only when every text surely gets to the read, and the rest is unchecked (CK16 has the cases). Any condition around the read counts as one that can rule a text out, also `{% if product.available %}`: telling them apart takes more code than it gives.
 - A read with several texts stays one read in the count and gives one report, which names all the wrong texts.
 - `first`, `last` and `find` give one of the items, though R6 only names filters that give a list.
 - A text that grows in a loop, as in `assign all = all | append: size`, is unknown after the second round. Otherwise each round would add a text up to the limit.
-- `UndefinedSetting` doesn't use known texts yet.
+- `replace` and `replace_first` are followed too, though R4 doesn't name them. Horizon builds all its keys of theme settings that way.
+- A `{string}` parameter takes what the callers pass. It was unknown because the word doesn't prove a text, and the callers do say what it is.
+- `{% assign x = item.author %}` counts as asking if there's a value when the file asks for `x`. A `{% capture %}` doesn't, and neither does `item.count > 0`.
 
 ## Review
 Not reviewed.
