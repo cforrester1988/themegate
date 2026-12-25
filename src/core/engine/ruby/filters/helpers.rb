@@ -60,6 +60,7 @@ module FilterHelpers
   def describe(value)
     case value
     when nil then "nothing"
+    when true, false then value.to_s
     when ThemeObject then value.type_name
     else value.class.name.downcase
     end

@@ -9,7 +9,8 @@ use std::fmt;
 
 use wasmtime::{Caller, Extern, Linker, Memory, Result};
 
-use super::run::{FreshStart, Host, MOST_MEMORY_FOR_NEXT, MOST_STEPS};
+use super::run::{FreshStart, Host, MOST_STEPS};
+use super::waiting::Task;
 
 const MODULE: &str = "wasi_snapshot_preview1";
 
@@ -133,6 +134,7 @@ fn read(mut ruby: Caller<Host>, file: i32, list_at: u32, count: u32, read_at: u3
     if file != STANDARD_INPUT {
         return Ok(BAD_FILE);
     }
+    take_next_render(ruby.data_mut());
     let mut total = 0;
     for index in 0..count {
         let buffer_at = number_at(&mut ruby, list_at + 8 * index)?;
@@ -145,6 +147,19 @@ fn read(mut ruby: Caller<Host>, file: i32, list_at: u32, count: u32, read_at: u3
     }
     put_number(&mut ruby, read_at, total)?;
     Ok(SUCCESS)
+}
+
+/// Ruby asks for more when it has read a whole line, so it gets one render at a time. The
+/// others stay for the engines that run beside this one.
+fn take_next_render(host: &mut Host) {
+    if host.input_read < host.input.len() {
+        return;
+    }
+    if let Some(Task { index, line, .. }) = host.waiting.take(host.taken.last().copied()) {
+        host.taken.push(index);
+        host.input = line;
+        host.input_read = 0;
+    }
 }
 
 /// Takes the texts in a list like the one `read` gets.
@@ -169,19 +184,35 @@ fn write(
         ruby.data_mut().messages.extend(text);
         return Ok(SUCCESS);
     }
-    // Ruby writes when a render is done, so the count starts again for the next.
+    add_to_output(&mut ruby, &text)?;
+    Ok(SUCCESS)
+}
+
+/// Each answer is one line. Ruby writes a long one in several pieces, and a line break ends it.
+fn add_to_output(ruby: &mut Caller<Host>, text: &[u8]) -> Result<()> {
+    let steps = MOST_STEPS - ruby.get_fuel()?;
     ruby.set_fuel(MOST_STEPS)?;
-    let first_line = ruby.data().output.is_empty();
-    let line_ends = text.ends_with(b"\n");
-    let memory_used = memory(&mut ruby)?.data_size(&ruby);
+    let memory_used = memory(ruby)?.data_size(&mut *ruby);
     let host = ruby.data_mut();
     host.output.extend(text);
     host.memory_used = memory_used;
-    // The first line only says that Ruby is ready. Ending there would never render anything.
-    if line_ends && !first_line && memory_used > MOST_MEMORY_FOR_NEXT {
+    host.steps_of_answer += steps;
+    if !text.ends_with(b"\n") {
+        return Ok(());
+    }
+
+    let steps = std::mem::take(&mut host.steps_of_answer);
+    if !host.is_ready {
+        host.is_ready = true;
+        return Ok(());
+    }
+    host.steps.push(steps);
+    // Ruby never gives memory back. So the next render gets a fresh start, or it could fail
+    // because of those before it.
+    if memory_used > host.most_memory / 2 {
         return Err(FreshStart.into());
     }
-    Ok(SUCCESS)
+    Ok(())
 }
 
 fn exit(code: i32) -> Result<()> {

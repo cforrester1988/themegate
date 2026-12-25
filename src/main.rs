@@ -50,11 +50,15 @@ enum Command {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Render the sections of a theme's pages and find what prints an error
+    /// Render a theme's pages and find what prints an error
     Render {
-        /// The folder of a theme
+        /// The folder of a theme, or files in one to render only what uses them
         #[arg(default_value = ".")]
-        path: PathBuf,
+        paths: Vec<PathBuf>,
+
+        /// Also write the HTML to this folder, one file for each section and layout
+        #[arg(long, value_name = "FOLDER")]
+        output: Option<PathBuf>,
 
         /// The least serious finding that ends the run with code 1
         #[arg(long, value_enum, default_value_t = Severity::Error)]
@@ -104,10 +108,14 @@ fn main() -> ExitCode {
             format,
         } => end_with_report(check::run(&path, !no_baseline, fail_level, format), format),
         Command::Render {
-            path,
+            paths,
+            output,
             fail_level,
             format,
-        } => end_with_report(render::run(&path, fail_level, format), format),
+        } => {
+            let result = render::run(&paths, output.as_deref(), fail_level, format);
+            end_with_report(result, format)
+        }
         Command::Baseline(BaselineCommand::Write { path, accept_new }) => {
             match check::write_baseline(&path, accept_new) {
                 Ok((text, code)) => print_result(&text, ExitCode::from(code)),

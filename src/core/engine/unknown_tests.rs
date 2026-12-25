@@ -31,7 +31,7 @@ fn render_with(theme: &[(&str, &str)], data: &str, strict_names: bool) -> Render
     let shared = Shared {
         data: store(data).unwrap(),
         shopify_filters: reference_list().filter_names(),
-        shopify_tags: vec!["form".to_string()],
+        shopify_tags: vec!["partial".to_string()],
         ..files(theme)
     };
     let mut question = strict("sections/a", json!({}));
@@ -77,6 +77,11 @@ fn an_unknown_value_leaves_the_rest_and_is_counted_once() {
         (
             "{% assign x = 1 | payment_terms %}{% if 'abc' contains x %}yes{% endif %}",
             "yes",
+        ),
+        (
+            "{% assign x = 1 | payment_terms %}{% assign list = '' | split: ',' %}\
+             {% if list contains x %}yes{% else %}no{% endif %}",
+            "no",
         ),
         (
             "{% assign x = 1 | payment_terms %}{% for i in (1..x) %}{{ i }}!{% endfor %}",
@@ -411,15 +416,15 @@ fn errors_that_shopify_does_not_print() {
 
 #[test]
 fn a_tag_that_is_not_built_is_unknown_and_its_content_renders() {
-    let text = "{% if false %}{% form 'x' %}{% endform %}{% endif %}\n\
-                {% form 'x' %}in{{ form.errors }}{% endform %}{% sparkle %}";
+    let text = "{% if false %}{% partial 'x' %}{% endpartial %}{% endif %}\n\
+                {% partial 'x' %}in{% endpartial %}{% sparkle %}";
     let rendered = render(&[("sections/a.liquid", text)], SHIRT);
-    let mark = "[unknown: the tag form]";
-    let printed = format!("\n{mark}in{mark}Liquid syntax error");
+    let mark = "[unknown: the tag partial]";
+    let printed = format!("\n{mark}inLiquid syntax error");
     assert!(rendered.text.starts_with(&printed), "{}", rendered.text);
     let expected = error("sections/a", 2, "Unknown tag 'sparkle'");
     assert_eq!(rendered.errors, [expected]);
-    let expected = unknown("sections/a", 2, "the tag form");
+    let expected = unknown("sections/a", 2, "the tag partial");
     assert_eq!(rendered.unknown_values, [expected]);
 }
 

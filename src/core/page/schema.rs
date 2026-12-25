@@ -28,6 +28,19 @@ pub struct PartSchema {
     /// The settings of the blocks that a section defines itself, by their type.
     pub own_blocks: BTreeMap<String, Vec<SettingDefinition>>,
     pub element: Option<Element>,
+    /// The first way to add the section that the theme editor offers, with settings and blocks.
+    pub preset: Option<JsonValue>,
+    /// The same for `{% section %}`.
+    pub default: Option<JsonValue>,
+    pub enabled_on: Option<Places>,
+    pub disabled_on: Option<Places>,
+}
+
+/// The kinds of templates and section groups that a section is made for, or not made for.
+/// `*` stands for all of them.
+pub struct Places {
+    pub templates: Vec<String>,
+    pub groups: Vec<String>,
 }
 
 /// `text` is that of a file in `sections` or `blocks`. One without a schema has no settings.
@@ -41,6 +54,10 @@ pub fn read_part_schema(path: &str, text: &str) -> Result<PartSchema, (usize, St
                 tag: "div".to_string(),
                 class: None,
             }),
+            preset: None,
+            default: None,
+            enabled_on: None,
+            disabled_on: None,
         });
     };
     let schema = read_json(&SourceText::new(path, json))?;
@@ -60,7 +77,27 @@ pub fn read_part_schema(path: &str, text: &str) -> Result<PartSchema, (usize, St
         settings: settings_of(&schema, "settings"),
         own_blocks,
         element: element_of(&schema),
+        preset: schema
+            .get("presets")
+            .and_then(|presets| presets.items().first().cloned()),
+        default: schema.get("default").cloned(),
+        enabled_on: schema.get("enabled_on").map(places_in),
+        disabled_on: schema.get("disabled_on").map(places_in),
     })
+}
+
+/// <https://shopify.dev/docs/storefronts/themes/architecture/sections/section-schema#enabled_on>
+fn places_in(written: &JsonValue) -> Places {
+    let list = |name: &str| {
+        let names = written.get(name).map_or(&[][..], JsonValue::items).iter();
+        names
+            .filter_map(|name| name.as_text().map(str::to_string))
+            .collect()
+    };
+    Places {
+        templates: list("templates"),
+        groups: list("groups"),
+    }
 }
 
 /// The settings in `config/settings_schema.json`, of all its groups together.

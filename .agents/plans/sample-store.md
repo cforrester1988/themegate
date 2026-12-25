@@ -24,7 +24,7 @@ Themes break on the products nobody tried: the sold-out one, the one without a p
 - [ ] A3 Definitions (R4): a value of each type in `docs/definitions.md`, a choice, a list and a reference to a metaobject. An owner that wasn't read stays unknown, and one that was read and is empty prints nothing. Shown by: tests.
 - [ ] A4 Own data (R5): a product added, one property replaced, a misspelled property and a missing reference. Shown by: tests.
 - [ ] A5 Use (R4): on the private theme, the share of output tags with a known value goes up, and the largest causes of the rest are listed. Shown by: both figures in the local log.
-- [ ] A6 Speed: the limits of [page-rendering](page-rendering.md) hold with all states. If they don't, R2's extra states run only with `--states`. Shown by: timed runs.
+- [ ] A6 Speed: the limits of [page-rendering](page-rendering.done.md) hold with all states. If they don't, R2's extra states run only with `--states`. Shown by: timed runs.
 - [ ] A7 Documentation (R7): its examples run. Shown by: a test.
 
 ## Out of scope

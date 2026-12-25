@@ -1,5 +1,6 @@
-//! Reads a JSON template: its sections with their blocks, in the order of the page.
-//! <https://shopify.dev/docs/storefronts/themes/architecture/templates/json-templates>
+//! Reads sections with their blocks and settings, as JSON templates, section groups,
+//! `settings_data.json` and presets have them. All four use the same format:
+//! <https://shopify.dev/docs/storefronts/themes/architecture/templates/json-templates#section-data>
 
 use serde_json::Value;
 use serde_json::json;
@@ -7,6 +8,7 @@ use serde_json::json;
 use crate::core::engine::part::Part;
 use crate::core::page::markers::unknown;
 use crate::core::page::part_schemas::PartSchemas;
+use crate::core::page::schema::PartSchema;
 use crate::core::page::setting_values::ReadSettings;
 use crate::core::page::setting_values::SettingValues;
 use crate::core::shopify::json_text::JsonContent;
@@ -15,39 +17,42 @@ use crate::core::shopify::json_text::JsonValue;
 /// The sections that Shopify adds to a theme which doesn't have them.
 const SHOPIFYS_SECTIONS: [&str; 2] = ["_blocks", "apps"];
 
-/// Starts the ID of each section. The real one has a long number here.
-const ID_START: &str = "template--1__";
-
-/// One section of a template.
+/// One section of a template or a group.
 pub enum Content {
-    /// With its name in the template, such as `main`.
+    /// With its name there, such as `main`.
     Section(String, Box<Part>),
     /// Its schema can't be read.
     Unreadable,
     /// What it is. That's no mistake of the theme.
     LeftOut(String),
-    /// Why the template can't work on Shopify.
+    /// Why the template or the group can't work on Shopify.
     Broken(String),
 }
 
-/// Reads the parts of one template.
-pub struct TemplateReader<'a> {
-    /// Such as `templates/index.json`.
+/// Reads the sections that one file has.
+pub struct SectionReader<'a> {
+    /// Such as `templates/index.json`. A Liquid file is named without its ending.
     pub path: &'a str,
+    /// Starts the ID of each section, such as `template--1__`. The real one has a long
+    /// number here.
+    pub id_start: &'a str,
+    /// What `section.location` says.
+    pub location: Value,
     pub schemas: &'a PartSchemas,
     pub values: &'a mut SettingValues,
     /// Gets the parts of a section that can't be rendered.
     pub left_out: &'a mut Vec<String>,
 }
 
-impl TemplateReader<'_> {
-    /// `template` is the whole file. The error says what's wrong with it.
-    pub fn sections(&mut self, template: &JsonValue) -> Result<Vec<Content>, String> {
-        let sections = template.get("sections").ok_or("it has no `sections`")?;
+impl SectionReader<'_> {
+    /// All sections of a template or a group, in the order of the page. `file` is all that's
+    /// in the file. The error says what's wrong with it.
+    pub fn in_order(&mut self, file: &JsonValue) -> Result<Vec<Content>, String> {
+        let sections = file.get("sections").ok_or("it has no `sections`")?;
         if !matches!(sections.content, JsonContent::Object(_)) {
             return Err("its `sections` isn't an object".to_string());
         }
-        let order = template.get("order").ok_or("it has no `order`")?;
+        let order = file.get("order").ok_or("it has no `order`")?;
         let names = names_in(order).ok_or("its `order` isn't a list of names")?;
         let mut placed = Vec::new();
         let mut index0 = 0;
@@ -88,48 +93,60 @@ impl TemplateReader<'_> {
                 "the section {name} needs the file {file}.liquid, which isn't there"
             ));
         };
-        if section
-            .get("custom_css")
-            .is_some_and(|css| !css.items().is_empty())
-        {
+        let part = self.with_schema(name, &file, schema, Some(section));
+        Content::Section(name.to_string(), Box::new(part))
+    }
+
+    /// The section with this file and schema. `written` has its settings and blocks, and
+    /// without it they're those of the schema.
+    pub fn with_schema(
+        &mut self,
+        name: &str,
+        file: &str,
+        schema: &PartSchema,
+        written: Option<&JsonValue>,
+    ) -> Part {
+        let custom_css = written.and_then(|written| written.get("custom_css"));
+        if custom_css.is_some_and(|css| !css.items().is_empty()) {
             self.left_out
                 .push("custom CSS from the theme editor".to_string());
         }
-        let saved = section.get("settings");
+        let saved = written.and_then(|written| written.get("settings"));
         let settings = self
             .values
-            .read_all(&schema.settings, &file, saved, self.path);
+            .read_all(&schema.settings, file, saved, self.path);
         let mut part = Part {
-            name: format!("{ID_START}{name}"),
+            name: format!("{}{name}", self.id_start),
+            file: Some(file.to_string()),
             element: schema.element.clone(),
             settings: settings.values,
             resources: settings.resources,
             ..Part::default()
         };
         part.properties
-            .insert("location".to_string(), json!("template"));
-        self.add_blocks(&mut part, section, &file);
-        part.file = Some(file);
-        Content::Section(name.to_string(), Box::new(part))
+            .insert("location".to_string(), self.location.clone());
+        if let Some(written) = written {
+            self.add_blocks(&mut part, written, file);
+        }
+        part
     }
 
-    /// `written` is the section or block in the template that `part` was made from, and
-    /// `section` the file of the section around it.
+    /// `written` is the section or block in the file that `part` was made from, and `section`
+    /// the file of the section around it.
     fn add_blocks(&mut self, part: &mut Part, written: &JsonValue, section: &str) {
-        let blocks = written.get("blocks").map_or(&[][..], JsonValue::properties);
         let order = written.get("block_order");
         let order = order.filter(|order| !matches!(order.content, JsonContent::Null));
         let mut placed = Vec::new();
-        for block in blocks {
-            let is_static = block.value.get("static").is_some_and(JsonValue::is_true);
+        for (name, block) in blocks_in(written) {
+            let is_static = block.get("static").is_some_and(JsonValue::is_true);
             // A hidden one isn't in `section.blocks` either. The Liquid can still ask for one
             // that it places itself, and gets nothing.
-            if is_hidden(&block.value) && !is_static {
+            if is_hidden(block) && !is_static {
                 continue;
             }
-            let read = self.block(&block.name, &block.value, section);
+            let read = self.block(&name, block, section);
             if is_static {
-                part.static_blocks.insert(block.name.clone(), read);
+                part.static_blocks.insert(name, read);
             } else {
                 placed.push(read);
             }
@@ -196,6 +213,23 @@ fn name_of_app_block(path: &str) -> String {
     }
 }
 
+/// The blocks with their names. In a preset they can be a list, where they have none.
+fn blocks_in(written: &JsonValue) -> Vec<(String, &JsonValue)> {
+    let Some(blocks) = written.get("blocks") else {
+        return Vec::new();
+    };
+    let named = blocks.properties().iter();
+    let named = named.map(|block| (block.name.clone(), &block.value));
+    let listed = blocks.items().iter().enumerate();
+    let listed = listed.map(|(index, block)| {
+        // A block that the Liquid places has to have its ID there.
+        let id = block.get("id").and_then(JsonValue::as_text);
+        let name = id.map_or_else(|| format!("block-{}", index + 1), str::to_string);
+        (name, block)
+    });
+    named.chain(listed).collect()
+}
+
 /// Nothing when it's anything else than a list of texts.
 fn names_in(order: &JsonValue) -> Option<Vec<&str>> {
     match &order.content {
@@ -204,7 +238,7 @@ fn names_in(order: &JsonValue) -> Option<Vec<&str>> {
     }
 }
 
-fn is_hidden(part: &JsonValue) -> bool {
+pub fn is_hidden(part: &JsonValue) -> bool {
     part.get("disabled").is_some_and(JsonValue::is_true)
 }
 

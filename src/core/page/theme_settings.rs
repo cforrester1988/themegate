@@ -26,15 +26,21 @@ use crate::core::shopify::json_text::read_json;
 use crate::core::shopify::source_text::SourceText;
 
 const SCHEMA: &str = "config/settings_schema.json";
-const DATA: &str = "config/settings_data.json";
+pub const DATA: &str = "config/settings_data.json";
 
-/// Gives the values of the theme's settings, and what the settings of its sections and
-/// blocks need from them.
+pub struct ThemeSettings {
+    pub values: Map<String, Value>,
+    /// What the settings of sections and blocks need from them.
+    pub for_parts: SettingValues,
+    /// The sections that `{% section %}` places, by the name of their file.
+    pub static_sections: Option<JsonValue>,
+}
+
 pub fn read_theme_settings(
     theme_root: &Path,
     store: Store,
     editor_texts: BTreeMap<String, String>,
-) -> Result<(Map<String, Value>, SettingValues), Problem> {
+) -> Result<ThemeSettings, Problem> {
     let text = read_text(theme_root, SCHEMA).map_err(|reason| unusable(SCHEMA, &reason))?;
     let definitions = read_theme_schema(SCHEMA, text)
         .map_err(|(line, reason)| unusable(SCHEMA, &format!("line {line}: {reason}")))?;
@@ -62,7 +68,11 @@ pub fn read_theme_settings(
     if !values.palette.id.is_empty() {
         settings.insert(values.palette.id.clone(), palette_value(&values.palette));
     }
-    Ok((settings, values))
+    Ok(ThemeSettings {
+        values: settings,
+        for_parts: values,
+        static_sections: current.and_then(|current| current.get("sections").cloned()),
+    })
 }
 
 /// The saved values, or nothing for a theme without them.

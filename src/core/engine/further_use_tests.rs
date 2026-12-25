@@ -4,10 +4,11 @@
 use super::filter_tests::render_each;
 
 /// One result for each class that includes `PartlyKnown`.
-const RESULTS: [&str; 3] = [
+const RESULTS: [&str; 4] = [
     "'#fff' | color_brightness",
     "'#EA5AB9' | color_lighten: 30",
     "videos.youtube | external_video_url",
+    "videos.youtube | external_video_url | replace: 'a', 'b'",
 ];
 
 const USES: [&str; 14] = [

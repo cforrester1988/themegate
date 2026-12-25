@@ -26,7 +26,7 @@ A look asks for each file's size and time and doesn't open it. It covers what a 
 ## Requirements
 - R1 Stays open: both commands take `--watch`. The first run covers the whole theme. After that every save of a file that a run reads gives a result, also when nothing got better or worse, because an agent may be waiting for it. Files that are added, renamed or deleted count as saved.
 - R2 The same as a fresh run: `findings`, `problems` and the counts equal those of a new `gate check` or `gate render` on the same files. What a run reads includes `.theme-check.yml` and the files it extends, the baseline, definitions files, an app's TOML files, locales and settings. The one exception is Shopify's object list: it's asked for at each run until that has worked once, and then stays as it is.
-- R3 What gets rendered: the parts whose own data changed, and those that use a changed file, by the rule for named files in [page-rendering](page-rendering.md) (R2). The theme is followed as it was before the change and as it is after, because a snippet that was deleted is no longer found in what uses it. A change in what all parts share, such as a setting or a locale, renders everything.
+- R3 What gets rendered: the parts whose own data changed, and those that use a changed file, by the rule for named files in [page-rendering](page-rendering.done.md) (R2). The theme is followed as it was before the change and as it is after, because a snippet that was deleted is no longer found in what uses it. A change in what all parts share, such as a setting or a locale, renders everything.
 - R4 Together: files saved within 100 ms of each other give one run. A run that a newer save has overtaken gives no result. A check is stopped. A render takes no further parts, and the one in progress is finished and thrown away, because the engine can't be interrupted. The next result names the files of both. When files keep changing for 10 seconds, it prints one unfinished result with the problem `files-keep-changing` and goes on trying.
 - R5 For people: the first run prints what the command prints without `--watch`. Later ones print the new findings with their code, one line for each fixed one, and the total. If nothing changed, only the total.
 - R6 `--list-all`, only with `--watch`, prints every finding after each run instead. An editor's task needs that, because it empties its list of problems when a run begins. A run that couldn't finish prints each of its problems as a line in the form of a finding, or the editor's empty list would look clean.
@@ -76,7 +76,7 @@ D31, D33, D34 and D43 from the decisions log.
 None.
 
 ## Boundaries
-Starts once [page-rendering](page-rendering.md) is merged. The private theme is never edited: the timed edits happen in a copy of its theme folders under `target/`, deleted afterwards. No new dependency. `gate check` and `gate render` without `--watch` keep their output and their speed.
+Starts once [page-rendering](page-rendering.done.md) is merged. The private theme is never edited: the timed edits happen in a copy of its theme folders under `target/`, deleted afterwards. No new dependency. `gate check` and `gate render` without `--watch` keep their output and their speed.
 
 ## Checks
 - `python3 scripts/check.py` passes locally and in CI on Linux and macOS.

@@ -17,23 +17,28 @@ require "theme_data"
 require "settings"
 require "setting_values"
 require "page_parts"
+require "page_tags"
 require "unknown_in_tags"
 require "guessed_names"
 require "filter_calls"
 require "render_context"
 require "names"
 require "filters/helpers"
+require "form_tag"
+require "paginate_tag"
 require "filters/assets"
 require "filters/cart"
 require "filters/colors"
 require "filters/dates"
 require "filters/external_videos"
 require "filters/fonts"
+require "filters/forms"
 require "filters/handles"
 require "filters/images"
 require "filters/json"
 require "filters/metafields"
 require "filters/money"
+require "filters/pagination"
 require "filters/placeholders"
 require "filters/plural_forms"
 require "filters/product_for_json"
@@ -66,7 +71,9 @@ def render(theme, question)
   mistakes = context.registers[:mistakes]
   theme.templates.misspelled_tags(context.registers[:shopify_tags]).each { |error| mistakes << describe(error) }
   { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a,
-    undecided_places: context.registers[:undecided_places].to_a, outputs: context.registers[:outputs] }
+    undecided_places: context.registers[:undecided_places].to_a, outputs: context.registers[:outputs],
+    asked_for: context.registers[:asked_for], layout_tags: context.registers[:layout_tags].values,
+    begun_files: theme.templates.begun_files.to_a }
 end
 
 def context_for(theme, question)
@@ -75,10 +82,16 @@ def context_for(theme, question)
     unknown_values: Set.new,
     undecided_places: Set.new,
     outputs: { known: 0, unknown: 0 },
+    # The sections and section groups that the file asks for (page_tags.rb), and whether an
+    # unknown value has decided that it does.
+    asked_for: {},
+    # What the `layout` tags say that ran. The same tag can run twice, in a loop.
+    layout_tags: {}.compare_by_identity,
     # Errors inside a `{% capture %}`, by the text that they put there.
     captured_errors: {},
     names: (Names.new(theme.templates) if question["strict_names"]),
     global_names: theme.data.global_names,
+    data: theme.data,
     # The gem looks for snippets under these names.
     file_system: theme.templates,
     template_factory: theme.templates,

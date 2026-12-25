@@ -127,9 +127,10 @@ impl SettingValues {
         written: Written,
         text: &str,
     ) -> Value {
-        let is_default = written.file == defined_in;
+        // Those of a preset are in a schema too, and maybe in that of another file.
+        let is_in_schema = written.file == defined_in || !written.file.ends_with(".json");
         let text = match text.strip_prefix("t:") {
-            Some(key) if is_default => match self.editor_texts.get(key) {
+            Some(key) if is_in_schema => match self.editor_texts.get(key) {
                 Some(text) => text.clone(),
                 None => return unknown(format!("the theme editor's text {key}")),
             },

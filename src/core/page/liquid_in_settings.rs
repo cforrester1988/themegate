@@ -84,6 +84,11 @@ pub fn liquid_value(
     })
 }
 
+/// The text that `liquid_value` was made of.
+pub fn liquid_of(value: &Value) -> Option<&str> {
+    value.get("$liquid")?.as_str()
+}
+
 /// The page allows only names of values, such as `product.title`, without filters.
 fn has_only_paths(text: &str) -> bool {
     let is_part_of_path = |letter: char| letter.is_alphanumeric() || "_-.[]'\"?".contains(letter);

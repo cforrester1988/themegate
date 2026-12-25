@@ -181,6 +181,11 @@ impl Store {
         }
     }
 
+    /// That of the pages. Nothing when the data doesn't say it.
+    pub fn language(&self) -> Option<&str> {
+        self.globals.get("request")?["locale"]["iso_code"].as_str()
+    }
+
     /// Adds an object that belongs to the theme and not to the store, such as a color scheme.
     pub fn add_object(&mut self, id: String, object: Value) {
         self.objects.insert(id, object);

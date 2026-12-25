@@ -11,6 +11,10 @@ module StandardEventFilters
 
     type = object.type_name if object.is_a?(ThemeObject)
     unless ["product", "collection", "cart"].include?(type)
+      # Horizon gives it the articles and pages that a search finds, and the page doesn't say
+      # what comes out.
+      return unknown("standard_event_data of #{type}") if type
+
       fail_with("standard_event_data needs a product, a collection or the cart, not #{describe(object)}")
     end
     unless event == "view" && options.is_a?(Hash) && (options.keys - ["context"]).empty?

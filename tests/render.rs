@@ -159,6 +159,8 @@ fn unknown_parts_are_named_and_the_rest_renders() {
         ("sections/a.liquid", section),
         ("templates/index.json", index),
         ("templates/index.context.canada.json", "{}"),
+        ("sections/header-group.context.canada.json", "{}"),
+        ("sections/header-group.context.b2b.json", "{}"),
     ];
     let theme = theme("unknown-parts", &files);
 
@@ -167,27 +169,32 @@ fn unknown_parts_are_named_and_the_rest_renders() {
     let report = json_of(&run);
     let expected = json!({
         "templates": 1,
+        "layouts": 1,
         "sections": 1,
-        "outputs": 2,
-        "knownOutputs": 1,
+        "unusedSections": 0,
+        "outputs": 4,
+        "knownOutputs": 2,
         "undecided": 1,
         "standIns": 1,
         "leftOut": {
             "Shopify's own section apps": 1,
             "a template's changes for one market": 1,
             "custom CSS from the theme editor": 1,
+            "the section group header-group for one market": 2,
         },
+        "notUsed": [],
+        "notRun": [],
     });
     assert_eq!(report["rendered"], expected);
     let expected =
-        json!({ "content_for_header isn't in the data": 2, "the app block reviews/stars": 1 });
+        json!({ "content_for_header isn't in the data": 3, "the app block reviews/stars": 1 });
     assert_eq!(report["unchecked"]["LiquidError"]["reasons"], expected);
     assert_eq!(report["findings"].as_array().unwrap().len(), 1);
 
     let text = gate_render("unknown-parts", &theme, &[]).stdout;
     for line in [
-        "Rendered 1 section of 1 template: 1 error, 0 warnings, 0 infos",
-        "Known values: 1 of 2 outputs (50%)",
+        "Rendered 1 template, 1 layout, 1 section and 0 unused sections: 1 error, 0 warnings, 0 infos",
+        "Known values: 2 of 4 outputs (50%)",
         "     1  the app block reviews/stars",
         "Left out: Shopify's own section apps (1)",
     ] {
@@ -271,6 +278,201 @@ fn the_exit_code_says_how_the_run_ended() {
         assert_eq!(code, problem, "{name}: {problems:?}");
         assert_eq!(report["finished"], json!(problem.is_none()), "{name}");
     }
+}
+
+#[test]
+fn a_section_behind_a_condition_counts_only_when_it_is_on_the_page() {
+    let mistake = "{{ 1 | divided_by: 0 }}";
+    let layout = "{% if template.name == 'index' %}{% section 'home' %}{% endif %}\
+        {% if template.name == 'cart' %}{% section 'nowhere' %}{% endif %}\
+        {% if content_for_header contains 'x' %}{% section 'maybe' %}{% endif %}";
+    let empty = r#"{ "sections": {}, "order": [] }"#;
+    let files = [
+        ("layout/theme.liquid", layout),
+        ("sections/home.liquid", mistake),
+        ("sections/nowhere.liquid", mistake),
+        ("sections/maybe.liquid", mistake),
+        ("templates/index.json", empty),
+        ("templates/page.json", empty),
+    ];
+    let theme = theme("behind-a-condition", &files);
+
+    let run = gate_render("behind-a-condition", &theme, &["--format", "json"]);
+
+    let report = json_of(&run);
+    let findings = report["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    let place = "sections/home.liquid (static) on templates/index.json";
+    assert_eq!(findings[0]["seenIn"], json!([place]));
+    let rendered = &report["rendered"];
+    assert_eq!(rendered["sections"], 2);
+    let left_out = "sections/nowhere.liquid (static), which isn't on any page that gate rendered";
+    assert_eq!(rendered["leftOut"], json!({ left_out: 1 }));
+    let doubtful = "an error in a section that an unknown value put on the page";
+    assert_eq!(report["unchecked"]["LiquidError"]["reasons"][doubtful], 1);
+}
+
+const NO_SECTIONS: &str = r#"{ "sections": {}, "order": [] }"#;
+
+fn with_layout(layout: &str) -> String {
+    format!(r#"{{ "layout": "{layout}", "sections": {{}}, "order": [] }}"#)
+}
+
+/// All places of all findings, and what the summary says was left out.
+fn seen_in_and_left_out(report: &Value) -> (Vec<&str>, Vec<&str>) {
+    let findings = report["findings"].as_array().unwrap().iter();
+    let places = findings.flat_map(|finding| finding["seenIn"].as_array().unwrap());
+    let left_out = report["rendered"]["leftOut"].as_object().unwrap();
+    (
+        places.map(|place| place.as_str().unwrap()).collect(),
+        left_out.keys().map(String::as_str).collect(),
+    )
+}
+
+#[test]
+fn a_layout_that_reads_the_suffix_is_rendered_for_each_and_unused_ones_are_named() {
+    let layout = "{% if template.suffix == 'gift' %}{% section 'gift' %}{% endif %}";
+    let mistake = "{{ 1 | divided_by: 0 }}";
+    let files = [
+        ("layout/theme.liquid", layout),
+        ("layout/old.liquid", mistake),
+        ("sections/gift.liquid", mistake),
+        ("sections/old-group.json", NO_SECTIONS),
+        ("templates/product.json", NO_SECTIONS),
+        ("templates/product.gift.json", NO_SECTIONS),
+        // This one is compared with a name only, which costs too much time to try each time.
+        (
+            "layout/plain.liquid",
+            "{% if template == 'page' %}{% endif %}",
+        ),
+        ("templates/page.json", &with_layout("plain")),
+        ("templates/page.faq.json", &with_layout("plain")),
+        ("templates/page.contact.json", &with_layout("plain")),
+        // This one prints it, so the text of the page differs.
+        ("layout/prints.liquid", "{{ template.suffix }}"),
+        ("templates/blog.json", &with_layout("prints")),
+        ("templates/blog.news.json", &with_layout("prints")),
+    ];
+    let theme = theme("render-suffix", &files);
+    let run = gate_render("render-suffix", &theme, &["--format", "json"]);
+    let report = json_of(&run);
+    let expected = (
+        vec!["sections/gift.liquid (static) on templates/product.gift.json"],
+        vec![
+            "layout/old.liquid, which no template asks for by its name",
+            "layout/plain.liquid for a template with a suffix, where it may differ",
+            "layout/prints.liquid for a template with a suffix, where it may differ",
+            "sections/old-group.json, which no rendered layout or template asks for by its name",
+        ],
+    );
+    assert_eq!(seen_in_and_left_out(&report), expected);
+}
+
+/// The condition of an `unless` counts as true when it's unknown, so its tag doesn't run.
+#[test]
+fn a_layout_tag_counts_only_when_it_ran() {
+    let mistake = "{{ 1 | divided_by: 0 }}";
+    let files = [
+        ("layout/theme.liquid", mistake),
+        ("layout/other.liquid", mistake),
+        (
+            "templates/index.json",
+            r#"{ "layout": false, "sections": {}, "order": [] }"#,
+        ),
+        (
+            "templates/cart.liquid",
+            "{% if template.name == 'x' %}{% layout none %}{% endif %}",
+        ),
+        ("templates/page.liquid", "{% layout 'other' %}"),
+        ("templates/blog.liquid", "{% layout none %}"),
+        (
+            "templates/search.liquid",
+            "{% if content_for_header %}{% layout none %}{% endif %}",
+        ),
+        (
+            "templates/article.liquid",
+            "{% unless content_for_header %}{% layout none %}{% endunless %}",
+        ),
+        (
+            "templates/404.liquid",
+            "{% layout none %}{% layout 'other' %}",
+        ),
+    ];
+    let theme = theme("render-layout-tags", &files);
+    let run = gate_render("render-layout-tags", &theme, &["--format", "json"]);
+    let report = json_of(&run);
+    let unknown = "because an unknown value decides which one it has";
+    let expected = [
+        "the layout of templates/404.liquid, because more than one `layout` tag ran".to_string(),
+        format!("the layout of templates/article.liquid, {unknown}"),
+        format!("the layout of templates/search.liquid, {unknown}"),
+    ];
+    let (places, left_out) = seen_in_and_left_out(&report);
+    assert_eq!(
+        places,
+        [
+            "layout/other.liquid on templates/page.liquid",
+            "layout/theme.liquid on templates/cart.liquid",
+        ]
+    );
+    assert_eq!(left_out, expected);
+}
+
+/// The template and its layout both have the section.
+#[test]
+fn a_place_is_named_once() {
+    let foot = "{% section 'foot' %}";
+    let files = [
+        ("layout/theme.liquid", foot),
+        ("sections/foot.liquid", "{{ 1 | divided_by: 0 }}"),
+        (
+            "templates/index.json",
+            r#"{ "layout": false, "sections": {}, "order": [] }"#,
+        ),
+        ("templates/cart.liquid", foot),
+    ];
+    let theme = theme("render-one-place", &files);
+    let run = gate_render("render-one-place", &theme, &["--format", "json"]);
+    let place = "sections/foot.liquid (static) on templates/cart.liquid";
+    assert_eq!(seen_in_and_left_out(&json_of(&run)).0, [place]);
+}
+
+#[test]
+fn a_layout_or_group_that_is_missing_or_broken_leaves_the_run_unfinished() {
+    let files = [
+        (
+            "layout/theme.liquid",
+            "{% sections 'broken' %}{% sections 'partly' %}",
+        ),
+        (
+            "layout/other.liquid",
+            "{% section 'gone' %}{% sections 'gone' %}",
+        ),
+        ("sections/broken.json", "{ 1 }"),
+        (
+            "sections/partly.json",
+            r#"{ "type": "footer", "sections": { "a": { "type": "gone" } }, "order": ["a"] }"#,
+        ),
+        ("templates/index.json", &with_layout("theme")),
+        ("templates/page.json", &with_layout("other")),
+        ("templates/cart.json", &with_layout("nowhere")),
+        ("templates/search.liquid", "{% layout 'gone' %}"),
+    ];
+    let theme = theme("render-broken-layouts", &files);
+    let run = gate_render("render-broken-layouts", &theme, &["--format", "json"]);
+    assert_eq!(run.code, Some(2));
+    let report = json_of(&run);
+    let problems = report["problems"].as_array().unwrap().iter();
+    let paths: Vec<&str> = problems.map(|one| one["path"].as_str().unwrap()).collect();
+    let expected = [
+        "templates/cart.json",
+        "sections/broken.json",
+        "sections/partly.json",
+        "layout/gone.liquid",
+        "sections/gone.json",
+        "sections/gone.liquid",
+    ];
+    assert_eq!(paths, expected, "{}", run.stderr);
 }
 
 #[test]

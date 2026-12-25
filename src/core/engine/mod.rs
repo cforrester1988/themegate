@@ -8,10 +8,12 @@ mod compiled_ruby;
 mod made_by;
 pub mod part;
 mod run;
+pub mod side_by_side;
 pub mod store;
 mod system_calls;
 pub mod theme_files;
 pub mod translations;
+mod waiting;
 
 #[cfg(test)]
 mod color_and_font_tests;
@@ -19,6 +21,8 @@ mod color_and_font_tests;
 mod filter_tests;
 #[cfg(test)]
 mod further_use_tests;
+#[cfg(test)]
+mod page_tag_tests;
 #[cfg(test)]
 mod product_filter_tests;
 #[cfg(test)]
@@ -41,13 +45,12 @@ use serde_json::{Map, Value};
 use crate::core::error::Error;
 use compiled_ruby::CompiledRuby;
 use part::Part;
-use run::Ending;
 use store::Store;
 use theme_files::Assets;
 use translations::Translations;
 
 /// gate's own Ruby files. `loader.rb` isn't among them, because it loads them.
-const RUBY_FILES: [(&str, &str); 39] = [
+const RUBY_FILES: [(&str, &str); 44] = [
     ("main.rb", include_str!("ruby/main.rb")),
     ("attached_files.rb", include_str!("ruby/attached_files.rb")),
     (
@@ -65,6 +68,7 @@ const RUBY_FILES: [(&str, &str); 39] = [
         include_str!("ruby/filters/external_videos.rb"),
     ),
     ("filters/fonts.rb", include_str!("ruby/filters/fonts.rb")),
+    ("filters/forms.rb", include_str!("ruby/filters/forms.rb")),
     (
         "filters/handles.rb",
         include_str!("ruby/filters/handles.rb"),
@@ -80,6 +84,10 @@ const RUBY_FILES: [(&str, &str); 39] = [
         include_str!("ruby/filters/metafields.rb"),
     ),
     ("filters/money.rb", include_str!("ruby/filters/money.rb")),
+    (
+        "filters/pagination.rb",
+        include_str!("ruby/filters/pagination.rb"),
+    ),
     (
         "filters/placeholders.rb",
         include_str!("ruby/filters/placeholders.rb"),
@@ -100,10 +108,13 @@ const RUBY_FILES: [(&str, &str); 39] = [
         "filters/translations.rb",
         include_str!("ruby/filters/translations.rb"),
     ),
+    ("form_tag.rb", include_str!("ruby/form_tag.rb")),
     ("guessed_names.rb", include_str!("ruby/guessed_names.rb")),
     ("links_in_menus.rb", include_str!("ruby/links_in_menus.rb")),
     ("names.rb", include_str!("ruby/names.rb")),
     ("page_parts.rb", include_str!("ruby/page_parts.rb")),
+    ("page_tags.rb", include_str!("ruby/page_tags.rb")),
+    ("paginate_tag.rb", include_str!("ruby/paginate_tag.rb")),
     ("parse_context.rb", include_str!("ruby/parse_context.rb")),
     ("render_context.rb", include_str!("ruby/render_context.rb")),
     ("render_tag.rb", include_str!("ruby/render_tag.rb")),
@@ -176,6 +187,22 @@ pub struct Rendered {
     /// set looks known.
     pub undecided_places: Vec<Place>,
     pub outputs: Outputs,
+    /// The sections and section groups that the file puts on the page, such as
+    /// `sections/header`, and whether an unknown value has decided that it does.
+    pub asked_for: BTreeMap<String, bool>,
+    /// The `{% layout %}` tags that ran, each once.
+    pub layout_tags: Vec<LayoutTag>,
+    /// The files that a part of the render came to, named as in `Render`. A snippet or block
+    /// behind a condition that isn't met, or for an empty list, is not among them.
+    pub begun_files: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+pub struct LayoutTag {
+    /// What follows the name, such as `'password'`.
+    pub markup: String,
+    /// Whether an unknown value has decided that it runs.
+    pub is_undecided: bool,
 }
 
 /// How many output tags such as `{{ title }}` ran. One in a loop counts on each turn.
@@ -234,14 +261,6 @@ pub enum ErrorKind {
     Property(String),
 }
 
-/// A line that Ruby answers with.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Answer {
-    Rendered(Rendered),
-    Failed { failed: String },
-}
-
 impl Engine {
     /// `folder` is the one that `installed_folder` gives, except in tests.
     pub fn load(folder: &Path) -> Result<Engine, Error> {
@@ -255,58 +274,6 @@ impl Engine {
             cannot_load(folder, &reason)
         })?;
         Ok(Engine { ruby, library })
-    }
-
-    /// Renders everything with one start of Ruby. The results come in the order of
-    /// `renders`.
-    ///
-    /// The outer error means that nothing could be rendered. An inner one is about
-    /// that render only, such as an endless loop.
-    pub fn render_all(
-        &self,
-        shared: &Shared,
-        renders: &[Render],
-    ) -> Result<Vec<Result<Rendered, Error>>, Error> {
-        let mut results = Vec::new();
-        while results.len() < renders.len() {
-            let (answers, ending) = self.answers(shared, &renders[results.len()..])?;
-            results.extend(answers);
-            // Ruby ends with the render it was stopped in, and the rest gets a new start.
-            let stopped = !matches!(ending, Ending::NeedsFreshStart);
-            if stopped && results.len() < renders.len() {
-                let name = &renders[results.len()].name;
-                let message = format!("{name} couldn't be rendered: {ending}");
-                results.push(Err(Error::new(message)));
-            }
-        }
-        Ok(results)
-    }
-
-    /// Starts Ruby once. There are fewer answers than renders when it was stopped.
-    fn answers(
-        &self,
-        shared: &Shared,
-        renders: &[Render],
-    ) -> Result<(Vec<Result<Rendered, Error>>, Ending), Error> {
-        let mut input = json_line(shared)?;
-        for render in renders {
-            input.extend(json_line(render)?);
-        }
-        let run = self.ruby.run(&self.library, &RUBY_FILES, &input)?;
-
-        // Each line ends with a line break, so what follows the last one is unfinished.
-        let mut lines: Vec<&str> = run.output.split('\n').collect();
-        lines.pop();
-        // The first line says that the engine is ready, and each other one is an answer.
-        let Some((_ready, answer_lines)) = lines.split_first() else {
-            let message = format!("The Liquid engine couldn't start: {}", run.ending);
-            return Err(Error::new(message));
-        };
-        let mut answers = Vec::new();
-        for (line, render) in answer_lines.iter().zip(renders) {
-            answers.push(read_answer(line, &render.name)?);
-        }
-        Ok((answers, run.ending))
     }
 }
 
@@ -329,24 +296,4 @@ fn cannot_load(folder: &Path, reason: &str) -> Error {
          Install themegate again. In its repository, run python3 scripts/liquid_engine.py",
         folder.display()
     ))
-}
-
-fn json_line(value: &impl Serialize) -> Result<Vec<u8>, Error> {
-    let mut line = serde_json::to_vec(value)
-        .map_err(|error| Error::new(format!("The data can't be sent to Liquid: {error}")))?;
-    line.push(b'\n');
-    Ok(line)
-}
-
-fn read_answer(line: &str, name: &str) -> Result<Result<Rendered, Error>, Error> {
-    match serde_json::from_str(line) {
-        Ok(Answer::Rendered(rendered)) => Ok(Ok(rendered)),
-        Ok(Answer::Failed { failed }) => {
-            let message = format!("{name} couldn't be rendered: {failed}");
-            Ok(Err(Error::new(message)))
-        }
-        Err(error) => Err(Error::new(format!(
-            "The Liquid engine gave an answer that can't be read: {error}"
-        ))),
-    }
 }

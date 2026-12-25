@@ -30,7 +30,7 @@ The engine knows plain Liquid. A theme also needs Shopify's filters, objects and
 - [x] A8 Readable (AR8): one file per family of filters, and a reviewer new to Ruby can say in two sentences what each does. Shown by: the review.
 
 ## Out of scope
-- Sections, blocks, settings, forms and pages: [page-rendering](page-rendering.md).
+- Sections, blocks, settings, forms and pages: [page-rendering](page-rendering.done.md).
 - States such as sold out, metafields, and a theme's own data: [sample-store](sample-store.md).
 - Filters whose output isn't documented: `payment_terms`, `applicable_disclosures`, `login_button`, `payment_button`. They stay unknown.
 
@@ -139,7 +139,7 @@ Calls made by the implementer:
 - An option value in the data is an object, as the corrected list says, also in `selected_value`.
 - A part of a tag that can't be known shows the marker in its place, as in `srcset="[unknown: ...]"`, and the rest of the tag still prints.
 
-Known limits, for [page-rendering](page-rendering.md) and [theme-tests](theme-tests.md):
+Known limits, for [page-rendering](page-rendering.done.md) and [theme-tests](theme-tests.md):
 - Conditions and loops decided by an unknown value are listed once per line, so two on one line count as one. A tag that fails because of one is listed too, as what it would have run is missing.
 - A collection or page that the data doesn't have counts as there, so `{% if collections.x == empty %}` takes the branch for one that exists. The condition is listed.
 - `{% paginate %}` isn't built, so a list inside it has all its items.

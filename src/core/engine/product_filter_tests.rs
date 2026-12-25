@@ -163,6 +163,11 @@ fn data_for_events() {
             "{{ carts.two | standard_event_data: 'view' }}",
             "standard_event_data of the cart",
         ),
+        // Such as the articles that a search finds.
+        (
+            "{{ header | standard_event_data: 'view' }}",
+            "standard_event_data of image",
+        ),
         (
             "{{ nil | standard_event_data: 'view' }}",
             "standard_event_data with nothing",
@@ -391,6 +396,12 @@ fn external_videos() {
             "{{ 5 | external_video_tag }}",
             "external_video_tag needs a video, or the address from external_video_url, not integer",
         ),
+        (
+            "{% assign url = videos.youtube | external_video_url: autoplay: true %}\
+             {{ url | replace: 'a', 'b' | append: '' | external_video_tag: data-a: 'b' }}",
+            "external_video_tag needs the address as external_video_url gives it. Another filter \
+             has changed it",
+        ),
     ]);
     let alone = "the address from external_video_url without external_video_tag";
     let options = "external_video_url with these options";
@@ -409,6 +420,14 @@ fn external_videos() {
             "external_video_url with string",
         ),
         ("{{ videos.youtube | external_video_url }}", alone),
+        (
+            "{{ videos.youtube | external_video_url | replace: 'a', 'b' }}",
+            alone,
+        ),
+        (
+            "{{ videos.youtube | image_url: width: 100 }}",
+            "image_url with external_video",
+        ),
         (
             "{{ videos.youtube | external_video_url: autoplay: true | external_video_tag }}",
             options,

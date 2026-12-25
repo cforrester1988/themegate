@@ -13,7 +13,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::run::Ending;
-use super::tests::{engine, files as files_only};
+use super::run::MEMORY_ALONE;
+use super::tests::{engine, files as files_only, waiting};
 use super::{Engine, RUBY_FILES, Render, Shared};
 
 /// Which tests the engine doesn't pass, why, and what it gives instead.
@@ -89,7 +90,16 @@ fn read_specs() -> Vec<Spec> {
     program.extend(RUBY_FILES.iter().filter(|(name, _)| *name != "main.rb"));
     let input = serde_json::to_vec(&files).unwrap();
     let engine = engine();
-    let run = engine.ruby.run(&engine.library, &program, &input).unwrap();
+    let run = engine
+        .ruby
+        .run(
+            &engine.library,
+            &program,
+            &input,
+            &waiting(&[]),
+            MEMORY_ALONE,
+        )
+        .unwrap();
     assert!(matches!(run.ending, Ending::Finished), "{}", run.ending);
     let specs = run.output.lines().map(serde_json::from_str);
     specs.collect::<Result<_, _>>().unwrap()

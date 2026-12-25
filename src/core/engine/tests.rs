@@ -1,13 +1,18 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
 use super::run::Ending;
+use super::run::MEMORY_ALONE;
+use super::side_by_side::json_line;
+use super::side_by_side::waiting_for;
 use super::store::Store;
 use super::theme_files::Assets;
 use super::translations::Translations;
+use super::waiting::Waiting;
 use super::{
     Engine, ErrorKind, LiquidError, RUBY_FILES, Render, Rendered, Shared, installed_folder,
 };
@@ -76,12 +81,22 @@ pub fn missing_property(name: &str, line: usize, property: &str, owner: &str) ->
     }
 }
 
+pub fn waiting(renders: &[Render]) -> Arc<Waiting> {
+    Arc::new(waiting_for(renders).unwrap())
+}
+
 /// Runs Ruby code and gives back what it prints.
 fn run_ruby(code: &str) -> (String, Ending) {
     let engine = engine();
     let run = engine
         .ruby
-        .run(&engine.library, &[("main.rb", code)], b"")
+        .run(
+            &engine.library,
+            &[("main.rb", code)],
+            b"",
+            &waiting(&[]),
+            MEMORY_ALONE,
+        )
         .unwrap();
     (run.output, run.ending)
 }
@@ -472,6 +487,11 @@ fn a_render_that_exceeds_a_limit_is_named_and_the_others_go_on() {
     let names = ["a", "endless", "a", "greedy", "a", "long", "a"];
     let renders = names.map(|name| strict(&format!("sections/{name}"), json!({})));
     let results = render_all(&theme, &renders);
+    let side_by_side = engine().render_side_by_side(&files(&theme), &renders, 3);
+    assert_eq!(
+        format!("{:?}", side_by_side.unwrap()),
+        format!("{results:?}")
+    );
 
     for index in [0, 2, 4, 6] {
         assert_eq!(results[index].as_ref().unwrap().text, "fine");
@@ -516,11 +536,14 @@ fn a_long_loop_does_not_fill_the_memory() {
     }
     let engine = engine();
     let memory_used = |renders: &[Render]| {
-        let mut input = super::json_line(&theme).unwrap();
-        for render in renders {
-            input.extend(super::json_line(render).unwrap());
-        }
-        let run = engine.ruby.run(&engine.library, &RUBY_FILES, &input);
+        let start = json_line(&theme).unwrap();
+        let run = engine.ruby.run(
+            &engine.library,
+            &RUBY_FILES,
+            &start,
+            &waiting(renders),
+            MEMORY_ALONE,
+        );
         run.unwrap().memory_used
     };
 
@@ -531,30 +554,45 @@ fn a_long_loop_does_not_fill_the_memory() {
     }
 }
 
+/// The first file needs more memory than an engine has beside others, so it gets one of its own.
 #[test]
-fn a_full_memory_does_not_stop_the_next_render() {
-    // 128 MB, five times.
-    let large = "{% assign text = 'aaaaaaaaaaaaaaaa' %}{% for i in (1..23) %}\
+fn a_full_memory_does_not_stop_a_render_or_the_next() {
+    // 64 MB, six times.
+    let large = "{% assign text = 'aaaaaaaaaaaaaaaa' %}{% for i in (1..22) %}\
                  {% assign text = text | append: text %}{% endfor %}\
                  {% assign a = text | append: 'a' %}{% assign b = text | append: 'b' %}\
                  {% assign c = text | append: 'c' %}{% assign d = text | append: 'd' %}\
-                 {{ d | size }}";
+                 {% assign e = text | append: 'e' %}{{ e | size }}";
     let theme = files(&[
         ("sections/large.liquid", large),
         ("sections/a.liquid", "fine"),
     ]);
     let renders = ["large", "a"].map(|name| strict(&format!("sections/{name}"), json!({})));
     let engine = engine();
-    let (answers, ending) = engine.answers(&theme, &renders).unwrap();
-    assert_eq!(answers.len(), 1);
-    assert!(matches!(ending, Ending::NeedsFreshStart), "{ending}");
+    let start = json_line(&theme).unwrap();
+    let run = engine
+        .ruby
+        .run(
+            &engine.library,
+            &RUBY_FILES,
+            &start,
+            &waiting(&renders),
+            MEMORY_ALONE,
+        )
+        .unwrap();
+    assert_eq!(run.steps.len(), 1);
+    assert!(
+        matches!(run.ending, Ending::NeedsFreshStart),
+        "{}",
+        run.ending
+    );
 
     let results = engine.render_all(&theme, &renders).unwrap();
     let texts: Vec<&str> = results
         .iter()
         .map(|result| result.as_ref().unwrap().text.as_str())
         .collect();
-    assert_eq!(texts, ["134217729", "fine"]);
+    assert_eq!(texts, ["67108865", "fine"]);
 }
 
 #[test]
