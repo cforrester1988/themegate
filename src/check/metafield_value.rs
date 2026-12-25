@@ -3,7 +3,7 @@
 //! holds. Liquid gives no error for it, so the page takes the wrong branch.
 
 use crate::check::computed_key::judge_read;
-use crate::check::from_callers::with_callers;
+use crate::check::from_callers::verdict_from_callers;
 use crate::check::own_check::Looked;
 use crate::check::own_check::OwnCheck;
 use crate::check::own_check::Verdict;
@@ -101,7 +101,7 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
         if let Some(verdict) = judge_read(&placed.read, judge) {
             looked.push(Looked {
                 place: placed.place.clone(),
-                verdict: with_callers(verdict, placed.from_callers.as_ref()),
+                verdict: verdict_from_callers(verdict, placed.from_callers.as_ref()),
             });
         }
     }
@@ -111,7 +111,7 @@ fn run(theme: &ThemeModel) -> Vec<Looked> {
 fn to_looked(place: Place, judgement: Judgement, callers: Option<&FromCallers>) -> Looked {
     Looked {
         place,
-        verdict: with_callers(to_verdict(judgement), callers),
+        verdict: verdict_from_callers(to_verdict(judgement), callers),
     }
 }
 

@@ -30,9 +30,11 @@ pub struct Passed {
     /// Everything that any of them passes, together.
     pub its_type: Type,
     pub texts: Texts,
-    /// Whether some of them leave it out.
+    /// Whether some of them don't name it at all. Then the snippet has Shopify's own object of
+    /// that name, if there is one. After `x: nil` it hasn't.
     pub is_left_out: bool,
-    /// Whether all of them give it a value.
+    /// Whether all of them give it something that isn't `nil`. So this can be false though none
+    /// of them leaves it out.
     pub is_always_given: bool,
     /// Whether at least one of them surely does. A snippet can render another one for a kind of
     /// thing that nothing passes to it yet.

@@ -2,7 +2,7 @@
 //! belongs to one of the two, by what the property is read from.
 
 use crate::check::computed_key::judge_read;
-use crate::check::from_callers::with_callers;
+use crate::check::from_callers::verdict_from_callers;
 use crate::check::own_check::Looked;
 use crate::check::own_check::Verdict;
 use crate::check::similar_name::closest_spelling;
@@ -41,7 +41,7 @@ pub fn look_at_reads(theme: &ThemeModel, owners: Owners) -> Vec<Looked> {
         if let Some(verdict) = verdict {
             looked.push(Looked {
                 place: place.clone(),
-                verdict: with_callers(verdict, placed.from_callers.as_ref()),
+                verdict: verdict_from_callers(verdict, placed.from_callers.as_ref()),
             });
         }
     }

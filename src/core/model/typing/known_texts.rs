@@ -25,9 +25,9 @@ pub struct KnownTexts {
     /// For a list, what the texts are split by. It's kept like that because each of them is
     /// one whole list, and a condition can only rule out a whole one.
     split_by: Option<String>,
-    /// Whether each of them is really there when the code gets to this place. Only then is it a
-    /// mistake when one doesn't work. After `{% if size == 'm' %}` the others may be ruled out.
-    each_occurs: bool,
+    /// Whether no code before this place can have ruled some of them out, as
+    /// `{% if size == 'm' %}` does with the others.
+    none_ruled_out: bool,
 }
 
 impl Texts {
@@ -52,7 +52,7 @@ impl Texts {
     fn known(
         possible: BTreeSet<Option<String>>,
         split_by: Option<String>,
-        each_occurs: bool,
+        none_ruled_out: bool,
     ) -> Texts {
         if possible.len() > MOST_TEXTS {
             return Texts::Unknown(Reason::TooManyTexts);
@@ -60,7 +60,7 @@ impl Texts {
         Texts::Known(KnownTexts {
             possible,
             split_by,
-            each_occurs,
+            none_ruled_out,
         })
     }
 
@@ -99,14 +99,14 @@ impl Texts {
 
     /// Whether `in_branch` makes a difference.
     pub fn changes_in_branch(&self) -> bool {
-        matches!(self, Texts::Known(known) if known.each_occurs)
+        matches!(self, Texts::Known(known) if known.none_ruled_out)
     }
 
     /// The same texts where something may rule some of them out.
     pub fn in_branch(&self) -> Texts {
         match self {
             Texts::Known(known) => Texts::Known(KnownTexts {
-                each_occurs: false,
+                none_ruled_out: false,
                 ..known.clone()
             }),
             Texts::Unknown(_) => self.clone(),
@@ -194,9 +194,11 @@ impl KnownTexts {
         self.split_by.is_some()
     }
 
+    /// Whether each of them is really there when the code gets to this place. Only then is it a
+    /// mistake when one doesn't work.
     pub fn each_occurs(&self) -> bool {
-        // The only one there is.
-        self.possible.len() == 1 || self.each_occurs
+        // Nothing can rule out the only one.
+        self.possible.len() == 1 || self.none_ruled_out
     }
 }
 
