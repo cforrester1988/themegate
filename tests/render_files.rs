@@ -197,15 +197,19 @@ fn the_html_is_the_same_twice_and_differs_only_where_a_snippet_changed() {
     write();
     assert!(!output.join("templates/index.json/sections").exists());
 
-    // Files that aren't gate's own, also where the list is not from gate.
+    // Files that aren't gate's own, also one with the name of its list.
     fs::write(output.join("templates/notes.txt"), "mine").unwrap();
     let before = files_in(&output);
-    for folder in [output.as_path(), &theme] {
+    let same_name = theme.join("../render-output-other");
+    fs::create_dir_all(&same_name).unwrap();
+    fs::write(same_name.join(".gate-render"), "mine").unwrap();
+    for folder in [output.as_path(), &theme, &same_name] {
         let (code, report) = gate_render(name, &theme, &["--output", folder.to_str().unwrap()]);
         assert_eq!(code, Some(2));
         assert_eq!(report["problems"][0]["code"], "bad-output");
     }
     assert_eq!(files_in(&output), before);
+    assert_eq!(files_in(&same_name)[".gate-render"], "mine");
 }
 
 /// Each `console` example in docs/render.md, in the order of the page: the command after `$`, and

@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: steps 1 and 2 in `main` since 2026-12-24; step 3 is built on `feature/whole-pages` and waits for its review, step 4 follows there
+Status: steps 1 and 2 in `main` since 2026-12-24; steps 3 and 4 are built on `feature/whole-pages`. The review of step 3 is done, step 4 and the fixes wait for theirs
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
@@ -24,17 +24,17 @@ Someone changing a theme, or their coding agent, runs `gate render` and learns w
 - R12 A page in `docs/` explains what a clean run proves, and how a coding agent uses it: the changed files after an edit, the whole theme before handing over, then Shopify's preview.
 
 ## Acceptance criteria
-- [ ] A1 Page parts (R1, R3, R5, R6): a small theme with nested and static blocks, `closest`, a dynamic source, a section group, a Liquid template, a form, a paginated list, a setting of each kind without a value, a `current` that names a preset a second product template and `list-collections` gives the expected HTML. Shown by: a test.
-- [ ] A2 Planted mistakes (R7): a filter given the wrong kind of value, a translation key put together from a variable, a division by a setting that is 0, and a broken `liquid` setting in a template are each reported with file, line and page, and one mistake seen on two pages is one finding that lists both. Shown by: tests, which also show that `gate check` finds none of the first three.
-- [ ] A3 Named files (R2): a snippet used by one section, one used by the layout, a locale file, an SVG and a stylesheet. An existing file that nothing uses gives code 0 and says so; one that doesn't exist gives code 2. Shown by: tests.
-- [ ] A4 Unused sections (R4): with a preset, without one, and with a preset that names a missing block. Shown by: tests.
-- [ ] A5 Unknown parts (R5, R8): an app block, `content_for_header` and a market's own section group are counted by name, and the rest of the page renders. Shown by: tests.
-- [ ] A6 Real themes (R1, R7, R8): Horizon, Dawn and the private theme run to the end. Every finding is looked up by hand, and fewer than 1 in 20 is wrong. Horizon's and Dawn's are recorded as test data, the private theme's in the local log. Shown by: a table of counts in Progress. Rough target for the share in R8: 90%.
-- [ ] A7 A real mistake from the past (R7): the one recorded defect where a filter got the wrong kind of value is reported on a copy of the commit before its fix, and not after it. Shown by: the local log.
+- [x] A1 Page parts (R1, R3, R5, R6): a small theme with nested and static blocks, `closest`, a dynamic source, a section group, a Liquid template, a form, a paginated list, a setting of each kind without a value, a `current` that names a preset a second product template and `list-collections` gives the expected HTML. Shown by: a test.
+- [x] A2 Planted mistakes (R7): a filter given the wrong kind of value, a translation key put together from a variable, a division by a setting that is 0, and a broken `liquid` setting in a template are each reported with file, line and page, and one mistake seen on two pages is one finding that lists both. Shown by: tests, which also show that `gate check` finds none of the first three.
+- [x] A3 Named files (R2): a snippet used by one section, one used by the layout, a locale file, an SVG and a stylesheet. An existing file that nothing uses gives code 0 and says so; one that doesn't exist gives code 2. Shown by: tests.
+- [x] A4 Unused sections (R4): with a preset, without one, and with a preset that names a missing block. Shown by: tests.
+- [x] A5 Unknown parts (R5, R8): an app block, `content_for_header` and a market's own section group are counted by name, and the rest of the page renders. Shown by: tests.
+- [x] A6 Real themes (R1, R7, R8): Horizon, Dawn and the private theme run to the end. Every finding is looked up by hand, and fewer than 1 in 20 is wrong. Horizon's and Dawn's are recorded as test data, the private theme's in the local log. Shown by: a table of counts in Progress. Rough target for the share in R8: 90%.
+- [x] A7 A real mistake from the past (R7): the one recorded defect where a filter got the wrong kind of value is reported on a copy of the commit before its fix, and not after it. Shown by: the local log.
 - [ ] A8 Speed: the whole private theme in 10 seconds and one edited section in 3, with the engine's start. `gate check` stays as fast as it was. Shown by: timed runs.
-- [ ] A9 Two runs (R9): the same bytes twice. After a change in one snippet, `diff -r` names exactly the sections that use it. A folder with other files in it is refused. Shown by: tests.
-- [ ] A10 Reports (R10, R11): a clean run, an error, an unknown filter, an endless loop, and a template that can't be read or names a missing section give codes 0, 1, 0, 2 and 2 and the right JSON. Shown by: tests.
-- [ ] A11 Documentation (R12): its examples are the program's own output. Shown by: a test.
+- [x] A9 Two runs (R9): the same bytes twice. After a change in one snippet, `diff -r` names exactly the sections that use it. A folder with other files in it is refused. Shown by: tests.
+- [x] A10 Reports (R10, R11): a clean run, an error, an unknown filter, an endless loop, and a template that can't be read or names a missing section give codes 0, 1, 0, 2 and 2 and the right JSON. Shown by: tests.
+- [x] A11 Documentation (R12): its examples are the program's own output. Shown by: a test.
 
 ## Out of scope
 - A storefront server, a browser, JavaScript, checkout, a cart that changes.
@@ -72,28 +72,27 @@ The private theme is read by path and never changed. Its results stay in the loc
 If it doesn't fit one session, merge after step 2 and do the rest on a second branch, `feature/whole-pages`, before [theme-tests](theme-tests.md) starts.
 
 ## Progress
-Steps 1 to 3 are built: `gate render` renders the sections of the JSON templates, Liquid templates, layouts with their section groups and static sections, and the sections that no page has. Named files, the output folder and the documentation page are step 4. Shopify still has no local renderer of its own.
+All steps are built: `gate render` renders the sections of the JSON templates, Liquid templates, layouts with their section groups and static sections, and the sections that no page has. With step 4 there are named files, `--output` and [docs/render.md](../../docs/render.md). Shopify still has no local renderer of its own.
 
 - A1: `src/core/page/tests.rs`, `src/core/page/whole_page_tests.rs`, and for forms and pagination `src/core/engine/page_tag_tests.rs`.
 - A2, A5, A10: `tests/render.rs`.
 - A4: `a_section_that_no_page_has_is_rendered_from_its_preset` in `whole_page_tests.rs`.
-- A6, so far: no findings and no warnings on Horizon, Dawn and the private theme.
+- A6: no findings and no warnings on Horizon, Dawn and the private theme, so there's nothing to look up.
 
 | Theme | Templates | Layouts | Sections on pages | Unused sections | Output tags with a known value | Undecided conditions and loops |
 | --- | --- | --- | --- | --- | --- | --- |
-| Horizon | 13 | 2 | 24 | 21 | 17110 of 18844, 90% | 307 |
-| Dawn | 13 | 2 | 23 | 25 | 9195 of 9830, 93% | 111 |
-| The private theme | 24 | 2 | 57 | 24 | 44060 of 46805, 94% | 517 |
+| Horizon | 13 | 2 | 24 | 21 | 17180 of 18929, 91% | 306 |
+| Dawn | 13 | 2 | 23 | 25 | 9104 of 9779, 93% | 144 |
+| The private theme | 24 | 2 | 57 | 24 | 44103 of 46876, 94% | 516 |
 
   An output tag of a header or a layout counts for each kind of page it was rendered on. Most of what's unknown comes from sections that only a script asks for (`predictive_search`, a product without a page), from the title, picture and address of other pages than the home page, and from properties of fonts.
 
-Paused on 2026-12-24 in the fixes from the review of step 3:
-- Built, each with a test unless noted: a hidden static section isn't rendered (S1); pages for suffixes and a true sentence about what's left out (S2); unused layouts and section groups are named (S3); an unknown page size makes the list unknown (S4); the form's action with an own `id` (S5) and the end of a product form in a section, without a test of its own (S6), are unknown; a setting's list behind an undecided condition (S7); the product form's whole HTML and a render that needs an engine of its own are tested (S8); only a `layout` tag that ran counts (T1); a place is named once (T2); "with true" (T3); less memory for all engines together (T4). The places named in the reading part are rewritten, and `page_builder.rs` and `page_objects.rs` are split.
-- Last checks: it builds, the lints and `tests/render.rs` pass. The full check last ran before the change that tells comparing `template` from reading its suffix, and before that only two tests in `tests/render.rs` failed, which are fixed.
-- To do for these fixes: `scripts/check.py`, the verifier's scripts again, `gate check` and `gate render` on the real themes with 1 and 4 engines, and the times below, which are from before the fixes.
-- To do after that: step 4 (R2, R9, R12), A6, A7 and one edited section for A8. A7 needs a YouTube video among the sample store's products.
+The findings of the review of step 3 are fixed, each with a test but the end of a product form in a section.
 
-- A8, the whole theme: the private theme takes 8.6 seconds with four engines (median of 7 runs, best 7.3), with a few other programs running. Taking turns with it, the state before step 3 took 7.9, about its 8.5 on a quiet machine. Beside other builds it's 10 to 13 seconds. One edited section can't be timed before step 4.
+- A3, A9, A11 and A6 for Horizon and Dawn: `tests/render_files.rs`.
+- A7: the recorded defect is one `LiquidError` on the copy from before its fix, and there's none after it. A filter had changed the text of a video's address, and `external_video_tag` refused it. It took a YouTube video among the sample products, and two things that gate now knows: an address with undocumented options is still an address, and an empty list contains nothing.
+- A8, the whole theme: the private theme takes 8.6 seconds with four engines (median of 7 runs, best 7.3), with a few other programs running. Taking turns with it, the state before step 3 took 7.9, about its 8.5 on a quiet machine. Beside other builds it's 10 to 13 seconds. After step 4, at the lowered priority of an agent's processes and a load of 3.5 to 5, it takes 11.8 (median of 7 runs, best 10.2). The state from before step 4 took 13.1 (best 9.2) in turns with it, so step 4 doesn't slow it down.
+- A8, one edited section of the private theme, in the same turns as those 11.8 seconds: median 1.1 and best 0.8 for the first section of the home page, 2.7 and 1.9 for the product page's main section, and 3.7 and 2.6 for the header, which is rendered for 11 kinds of page. So 3 seconds are met but for the header, and the header needs a quiet machine.
 
   Best and median seconds of 5 runs in turns, beside other builds, and the most memory:
 
@@ -135,7 +134,7 @@ Calls made by the implementer:
 Calls made by the implementer in step 3:
 - Work is shared out over at most four engines. Each takes renders of the file it has just rendered first, because it has parsed that already. With four engines that saved 16% of the time on the private theme and 11% on Horizon. A render that failed, or that took more than half of its steps after others in the same engine, is done again alone, so the output doesn't depend on the number of engines or on the computer's cores. An engine may use 256 MB, and 768 MB for the one that runs alone, so that all together stay at 1.5 GB. The largest themes tried need about 70 MB each.
 - The engine gets the texts of the page's language only.
-- A layout, its groups and its static sections are rendered once for each kind of page and layout. Of several templates of one kind, the one without a suffix stands for all, unless a tag reads the suffix. Horizon has a single `template == 'product'` in a snippet of its layout. Rendering every suffix for that cost 40% more time on the private theme, so such comparisons don't count, and the summary says how many templates weren't tried.
+- A layout, its groups and its static sections are rendered once for each kind of page and layout. Of several templates of one kind, the one without a suffix stands for all, unless a tag reads the suffix. Horizon has a single `template == 'product'` in a snippet of its layout. Rendering every suffix for that cost 40% more time on the private theme (54.5 seconds of processor time and not 38, and 72,692 outputs and not 46,805), so such comparisons don't count, and `leftOut` says how many templates weren't tried. That departs from what the review asked for, which was to render them.
 - The engine says which `section` and `sections` tags ran on a page. A section whose tag didn't run there isn't counted, and one that no page asks for is named as left out. If an unknown value decided that the tag ran, errors in the section are counted and not reported.
 - For a Liquid template with a `layout` tag, every layout it names is rendered, and the usual one. The engine says which tag ran.
 - A section that is only on a page in a hidden state counts as one that no page has, as with JSON templates, so it's rendered from its preset.
@@ -146,11 +145,19 @@ Calls made by the implementer in step 3:
 - A form or `paginate` tag that can't be read is unknown and no finding, because the page doesn't say what's allowed there. `gate check` reports what Shopify's rules refuse.
 - `standard_event_data` of anything but a product, a collection or the cart is unknown. Only a text or a number is an error.
 
+Calls made by the implementer in step 4:
+- A file is followed through the text of the theme's files, so a tag in a branch that never runs counts as a use. The engine then says whether a section is on the page.
+- A header is rendered without its layout when the layout's tag for it is outside of every condition. Otherwise the layout is rendered too, only to ask it.
+- `image_url` with a video is unknown and no error. Shopify's page doesn't list videos, but Dawn does it on every product page with one.
+- A run with `--output` replaces all files of the run before, also when it renders only some, so the folder never mixes two states of the theme.
+- `--output` keeps a list of its files, `.gate-render`. A folder with any other file or link in it is refused before anything is rendered.
+
 Known limits:
 - The ID of a section in a group is made up like the others, `sections--1__header`.
 - A theme block that is on no page and in no rendered preset isn't rendered.
 - A list in a loop without `paginate` isn't cut off at 50 items. The sample store has no list that long.
-- `gate render` takes a theme's folder only, no files (R2), and its help says so.
+- For a run with named files, `standIns` and `leftOut` still describe the whole theme.
+- An error in a tag that also reads an unknown value isn't reported. So a changed video address is found when it's in a variable, and not in one chain of filters with undocumented options.
 - `section.blocks` counts as known when a static block is only in the Liquid and not saved in the template.
 - A name that was set behind an undecided condition is followed in conditions of the same file and through `{% assign b = a %}`, not into loops, snippets or other values.
 - An error in a `capture` counts as printed when an output has its exact text. After `escape` or `upcase` it stays a warning.

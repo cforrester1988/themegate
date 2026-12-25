@@ -31,14 +31,18 @@ impl OutputFolder {
         if folder.exists() {
             add_files(folder, "", &mut found).map_err(cannot_read)?;
         }
-        let list = if found.remove(LIST) {
+        let list = if found.contains(LIST) {
             fs::read_to_string(folder.join(LIST)).map_err(cannot_read)?
         } else {
             String::new()
         };
         let mut lines = list.lines();
-        let is_from_gate = lines.next() == Some(FIRST_LINE);
-        let listed: BTreeSet<&str> = lines.filter(|_| is_from_gate).collect();
+        let mut listed = BTreeSet::new();
+        // Somebody else may have a file with that name.
+        if lines.next() == Some(FIRST_LINE) {
+            found.remove(LIST);
+            listed.extend(lines);
+        }
         let mut others = found.iter().filter(|file| !listed.contains(file.as_str()));
         if let Some(other) = others.next() {
             let reason = format!(
