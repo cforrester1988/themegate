@@ -124,7 +124,7 @@ Not measured: an idle computer, macOS, how much memory an engine takes that wait
 Step 1, `gate check --watch`, is built and waits for its review. Next is step 2.
 
 Shown for step 1:
-- A1: `tests/watch/same_as_fresh.rs` makes over 100 edits to small themes and an app. A script made 160 random ones of 23 kinds to a copy of Horizon and compared each result with a fresh run: none differed. 6 of the edits gave no result, each to a file that the config didn't name just then, and a fresh run hadn't changed either.
+- A1: `tests/watch/same_as_fresh.rs` makes over 100 edits to small themes and an app. A script made 160 random ones of 22 kinds to a copy of Horizon and compared each result with a fresh run: none differed. 6 of the edits gave no result, each to a file that the config didn't name just then, and a fresh run hadn't changed either.
 - A2 to A5: tests in `tests/watch/`. "A section that never ends" in A4 belongs to `gate render`, so to step 3.
 - A7 for `check`, at nice 10 while other work ran: 1.5% of one core on the private theme (load 4). 10 MB while idle, 12 MB after 10 saves, 13 MB after 100 and after 500.
 - From the save to the result, the median of 10 saves of one snippet: 1.0 to 1.1 s on the private theme, 1.0 s on Horizon (load 2 to 5). A6 needs an idle computer and is measured in step 3.
