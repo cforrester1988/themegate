@@ -225,14 +225,34 @@ mod tests {
             );
         }
 
+        // The second of two counts as well, though Shopify takes only one.
+        let commented_out = format!("{{% comment %}}{}{{% endcomment %}}", schema("{}"));
+        for before in [
+            &commented_out,
+            "{% raw %}{% schema %}{% endraw %}",
+            &schema("{}"),
+        ] {
+            let found = verdicts_in(&[
+                ("snippets/a.liquid", "{{ item.author }}"),
+                ("sections/main.liquid", PRODUCT),
+                (
+                    "sections/b.liquid",
+                    &format!("{before}{}", schema(&default)),
+                ),
+            ]);
+            assert_eq!(found, ["fine"], "{before}");
+        }
+
         // The snippet is only wrong for the section's product, so these say nothing about it.
         let other_type = default.replace("liquid", "text");
+        let commented_out = format!("{{% comment %}}{}{{% endcomment %}}", schema(&default));
         for (path, text) in [
             (
                 "templates/page.json",
                 in_template("{% render 'b', item: article %}"),
             ),
             ("sections/b.liquid", schema(&other_type)),
+            ("sections/b.liquid", commented_out),
         ] {
             let found = verdicts_in(&[
                 ("snippets/a.liquid", "{{ item.author }}"),
@@ -241,6 +261,17 @@ mod tests {
             ]);
             assert_eq!(found, [ITEM], "{path}: {text}");
         }
+
+        // Nor does anybody know where a schema starts in a file that can't be parsed.
+        let found = verdicts_in(&[
+            ("snippets/a.liquid", "{{ item.author }}"),
+            ("sections/main.liquid", PRODUCT),
+            (
+                "sections/b.liquid",
+                &format!("{{% endif %}}{}", schema(&default)),
+            ),
+        ]);
+        assert_ne!(found, [ITEM]);
 
         // Nobody knows what broken JSON renders.
         let found = verdicts_in(&[

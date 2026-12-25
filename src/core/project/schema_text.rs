@@ -1,13 +1,18 @@
 //! Finds the JSON in a `{% schema %}` tag, for code that reads it without Shopify's parser.
 
-/// What stands between `{% schema %}` and `{% endschema %}`, or nothing without them. The
-/// lines before it are empty, so that a message about the JSON has the right line.
+/// What stands between `{% schema %}` and `{% endschema %}`, or nothing without them.
 pub fn schema_text(file: &str) -> Option<String> {
     let (_, start) = find_tag(file, 0, "schema")?;
     // The JSON can have Liquid of its own, in the default of a setting.
     let (end, _) = find_tag(file, start, "endschema")?;
+    Some(part_on_its_lines(file, start, end))
+}
+
+/// The part of a file between two offsets. The lines before it are empty, so that a message
+/// about it has the right line.
+pub fn part_on_its_lines(file: &str, start: usize, end: usize) -> String {
     let lines_before = file[..start].matches('\n').count();
-    Some("\n".repeat(lines_before) + &file[start..end])
+    "\n".repeat(lines_before) + &file[start..end]
 }
 
 /// Where the first tag with this name starts and ends, looking from `from` on.

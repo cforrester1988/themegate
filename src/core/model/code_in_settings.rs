@@ -3,7 +3,7 @@
 
 use crate::core::model::json_reads::JsonFile;
 use crate::core::project::files::FileKind;
-use crate::core::project::schema_text::schema_text;
+use crate::core::project::schema_text::part_on_its_lines;
 use crate::core::shopify::connected_settings::ConnectedSetting;
 use crate::core::shopify::connected_settings::ValuesIn;
 use crate::core::shopify::connected_settings::find_connected_settings;
@@ -50,9 +50,11 @@ pub fn find_code_in_settings(files: &[&JsonFile]) -> Option<Vec<Vec<ConnectedSet
 pub fn schemas_of(files: &[LiquidFile]) -> Vec<JsonFile> {
     let mut schemas = Vec::new();
     for file in files {
-        if matches!(file.kind, FileKind::Section | FileKind::Block)
-            && let Some(json) = schema_text(&file.source.text)
-        {
+        if !matches!(file.kind, FileKind::Section | FileKind::Block) {
+            continue;
+        }
+        for span in &file.schema_json {
+            let json = part_on_its_lines(&file.source.text, span.start, span.end);
             schemas.push(JsonFile {
                 source: SourceText::new(&file.source.path, json),
                 can_be_opened: true,

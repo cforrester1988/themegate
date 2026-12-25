@@ -64,6 +64,9 @@ pub struct LiquidFile {
     pub unread_code: Vec<Span>,
     /// Only sections and blocks have one.
     pub schema: Schema,
+    /// Where the JSON of each `{% schema %}` is, whatever the kind of file. None in a file that
+    /// can't be parsed.
+    pub schema_json: Vec<Span>,
     pub silenced: Vec<SilencedRange>,
 }
 
@@ -152,6 +155,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
 
     let mut found = Found::default();
     let mut schema = Schema::Missing;
+    let mut schema_json = Vec::new();
     let mut silenced = Vec::new();
     let mut steps = Vec::new();
     let mut has_no_layout = false;
@@ -159,6 +163,8 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         Ok(document) => {
             let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
+            let json_of = |tag: &&LiquidRawTag| Span::new(tag.start_tag.end, tag.end_tag.start);
+            schema_json = schema_tags.iter().map(json_of).collect();
             silenced = find_silenced_ranges(document, &source);
             steps = read_steps(document, &source.text);
             has_no_layout = file.kind == FileKind::Template && says_layout_none(document);
@@ -190,6 +196,7 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         can_render_static_blocks: found.can_render_static_blocks,
         unread_code: found.unread_code,
         schema,
+        schema_json,
         silenced,
         source,
     }
