@@ -85,7 +85,9 @@ fn passed_by_nobody(name: &str) -> Value {
     }
 }
 
-/// Whether the file only says that others give the name a value, not which.
+/// Whether the file only says that others give the name a value, not which. `MaybePassed` isn't
+/// here, because `first_type` only says it about a name that no other file passes. With any other
+/// reason, something else can still set the name, whatever the callers pass.
 fn is_left_to_callers(reason: Reason) -> bool {
     matches!(
         reason,
