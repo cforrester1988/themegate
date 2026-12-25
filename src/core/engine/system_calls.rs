@@ -9,7 +9,7 @@ use std::fmt;
 
 use wasmtime::{Caller, Extern, Linker, Memory, Result};
 
-use super::run::{FreshStart, Host, MOST_MEMORY_FOR_NEXT, MOST_STEPS};
+use super::run::{FreshStart, Host, MOST_STEPS};
 use super::waiting::Task;
 
 const MODULE: &str = "wasi_snapshot_preview1";
@@ -184,28 +184,35 @@ fn write(
         ruby.data_mut().messages.extend(text);
         return Ok(SUCCESS);
     }
-    // Ruby writes when a render is done, so the count starts again for the next.
+    add_to_output(&mut ruby, &text)?;
+    Ok(SUCCESS)
+}
+
+/// Each answer is one line. Ruby writes a long one in several pieces, and a line break ends it.
+fn add_to_output(ruby: &mut Caller<Host>, text: &[u8]) -> Result<()> {
     let steps = MOST_STEPS - ruby.get_fuel()?;
     ruby.set_fuel(MOST_STEPS)?;
-    let first_line = ruby.data().output.is_empty();
-    let line_ends = text.ends_with(b"\n");
-    let memory_used = memory(&mut ruby)?.data_size(&ruby);
+    let memory_used = memory(ruby)?.data_size(&mut *ruby);
     let host = ruby.data_mut();
     host.output.extend(text);
     host.memory_used = memory_used;
-    host.steps_so_far += steps;
-    if line_ends {
-        // Those of the first line went into the start.
-        if !first_line {
-            host.steps.push(host.steps_so_far);
-        }
-        host.steps_so_far = 0;
+    host.steps_of_answer += steps;
+    if !text.ends_with(b"\n") {
+        return Ok(());
     }
-    // The first line only says that Ruby is ready. Ending there would never render anything.
-    if line_ends && !first_line && memory_used > MOST_MEMORY_FOR_NEXT {
+
+    let steps = std::mem::take(&mut host.steps_of_answer);
+    if !host.is_ready {
+        host.is_ready = true;
+        return Ok(());
+    }
+    host.steps.push(steps);
+    // Ruby never gives memory back. So the next render gets a fresh start, or it could fail
+    // because of those before it.
+    if memory_used > host.most_memory / 2 {
         return Err(FreshStart.into());
     }
-    Ok(SUCCESS)
+    Ok(())
 }
 
 fn exit(code: i32) -> Result<()> {

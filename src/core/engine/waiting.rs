@@ -54,23 +54,25 @@ impl Waiting {
         self.progress().left.is_empty()
     }
 
-    /// The next one for an engine whose last render was the one with the index `last`: the
-    /// same file for another page, or else a file that no engine has begun with, or else the
-    /// first that's left. No two callers get the same.
+    /// The next one for an engine whose last render was the one with the index `last`. No two
+    /// callers get the same.
     pub fn take(&self, last: Option<usize>) -> Option<Task> {
         let mut progress = self.progress();
         let last_task = self.tasks.iter().find(|task| Some(task.index) == last);
         let last_file = last_task.map(|task| &task.file);
 
-        let mut left = progress.left.iter();
-        let same_file = left.position(|place| Some(&self.tasks[*place].file) == last_file);
-        let mut left = progress.left.iter();
-        let new_file = left.position(|place| !progress.begun.contains(&self.tasks[*place].file));
-
-        let next = same_file.or(new_file).unwrap_or(0);
-        if next >= progress.left.len() {
-            return None;
-        }
+        let turn = |place: &usize| {
+            let file = &self.tasks[progress.left[*place]].file;
+            if Some(file) == last_file {
+                1
+            } else if !progress.begun.contains(file) {
+                2
+            } else {
+                3
+            }
+        };
+        // Of several with the same turn, this is the first.
+        let next = (0..progress.left.len()).min_by_key(turn)?;
         let task = self.tasks[progress.left.remove(next)].clone();
         progress.begun.insert(task.file.clone());
         Some(task)

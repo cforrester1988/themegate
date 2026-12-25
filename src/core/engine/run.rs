@@ -15,12 +15,14 @@ use crate::core::error::Error;
 /// not time, so that the same render ends the same way on every computer.
 pub const MOST_STEPS: u64 = 25_000_000_000;
 
-/// Horizon's 285 files need less than 200 MB.
-const MOST_MEMORY_BYTES: usize = 1024 * 1024 * 1024;
+const MB: usize = 1024 * 1024;
 
-/// Ruby never gives memory back. Above this, the next render gets a fresh start, so that
-/// it doesn't fail because of those before it.
-pub const MOST_MEMORY_FOR_NEXT: usize = MOST_MEMORY_BYTES / 2;
+/// What an engine may use while others run beside it. The largest themes tried need 70 MB.
+pub const MEMORY_BESIDE_OTHERS: usize = 256 * MB;
+
+/// What a render may use that runs again because it failed with less. Only one at a time does,
+/// so four engines together stay at 1.5 GB.
+pub const MEMORY_ALONE: usize = 768 * MB;
 
 /// The Ruby code that loads all other files.
 const LOADER: &str = include_str!("ruby/loader.rb");
@@ -37,13 +39,16 @@ pub struct Host {
     pub taken: Vec<usize>,
     /// How many steps each answer took.
     pub steps: Vec<u64>,
-    /// Those since the last answer, up to the last time that Ruby wrote something.
-    pub steps_so_far: u64,
+    /// Those of the answer that Ruby is writing, which can come in several pieces.
+    pub steps_of_answer: u64,
+    /// Whether Ruby has written its first line, which only says that it can begin.
+    pub is_ready: bool,
     pub output: Vec<u8>,
     /// What Ruby wrote to standard error.
     pub messages: Vec<u8>,
     /// How much memory Ruby had taken when it last wrote its output.
     pub memory_used: usize,
+    pub most_memory: usize,
     limits: StoreLimits,
 }
 
@@ -96,12 +101,14 @@ impl fmt::Display for Ending {
 impl CompiledRuby {
     /// Runs `main.rb`, which is one of gate's `own_files`. `library` is the content of the
     /// file from scripts/liquid_engine.py. Ruby reads `start` first, and then what waits.
+    /// `most_memory` is in bytes.
     pub fn run(
         &self,
         library: &[u8],
         own_files: &[(&str, &str)],
         start: &[u8],
         waiting: &Arc<Waiting>,
+        most_memory: usize,
     ) -> Result<Run, Error> {
         let host = Host {
             arguments: ["ruby", "--disable-gems", "-e", LOADER]
@@ -112,13 +119,13 @@ impl CompiledRuby {
             waiting: Arc::clone(waiting),
             taken: Vec::new(),
             steps: Vec::new(),
-            steps_so_far: 0,
+            steps_of_answer: 0,
+            is_ready: false,
             output: Vec::new(),
             messages: Vec::new(),
             memory_used: 0,
-            limits: StoreLimitsBuilder::new()
-                .memory_size(MOST_MEMORY_BYTES)
-                .build(),
+            most_memory,
+            limits: StoreLimitsBuilder::new().memory_size(most_memory).build(),
         };
         let mut store = Store::new(self.module.engine(), host);
         store.limiter(|host| &mut host.limits);

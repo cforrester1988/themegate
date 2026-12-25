@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::run::Ending;
+use super::run::MEMORY_ALONE;
 use super::tests::{engine, files as files_only, waiting};
 use super::{Engine, RUBY_FILES, Render, Shared};
 
@@ -91,7 +92,13 @@ fn read_specs() -> Vec<Spec> {
     let engine = engine();
     let run = engine
         .ruby
-        .run(&engine.library, &program, &input, &waiting(&[]))
+        .run(
+            &engine.library,
+            &program,
+            &input,
+            &waiting(&[]),
+            MEMORY_ALONE,
+        )
         .unwrap();
     assert!(matches!(run.ending, Ending::Finished), "{}", run.ending);
     let specs = run.output.lines().map(serde_json::from_str);

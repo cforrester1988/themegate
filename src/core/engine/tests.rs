@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use super::run::Ending;
+use super::run::MEMORY_ALONE;
 use super::side_by_side::json_line;
 use super::side_by_side::waiting_for;
 use super::store::Store;
@@ -89,7 +90,13 @@ fn run_ruby(code: &str) -> (String, Ending) {
     let engine = engine();
     let run = engine
         .ruby
-        .run(&engine.library, &[("main.rb", code)], b"", &waiting(&[]))
+        .run(
+            &engine.library,
+            &[("main.rb", code)],
+            b"",
+            &waiting(&[]),
+            MEMORY_ALONE,
+        )
         .unwrap();
     (run.output, run.ending)
 }
@@ -530,9 +537,13 @@ fn a_long_loop_does_not_fill_the_memory() {
     let engine = engine();
     let memory_used = |renders: &[Render]| {
         let start = json_line(&theme).unwrap();
-        let run = engine
-            .ruby
-            .run(&engine.library, &RUBY_FILES, &start, &waiting(renders));
+        let run = engine.ruby.run(
+            &engine.library,
+            &RUBY_FILES,
+            &start,
+            &waiting(renders),
+            MEMORY_ALONE,
+        );
         run.unwrap().memory_used
     };
 
@@ -543,14 +554,15 @@ fn a_long_loop_does_not_fill_the_memory() {
     }
 }
 
+/// The first file needs more memory than an engine has beside others, so it gets one of its own.
 #[test]
-fn a_full_memory_does_not_stop_the_next_render() {
-    // 128 MB, five times.
-    let large = "{% assign text = 'aaaaaaaaaaaaaaaa' %}{% for i in (1..23) %}\
+fn a_full_memory_does_not_stop_a_render_or_the_next() {
+    // 64 MB, six times.
+    let large = "{% assign text = 'aaaaaaaaaaaaaaaa' %}{% for i in (1..22) %}\
                  {% assign text = text | append: text %}{% endfor %}\
                  {% assign a = text | append: 'a' %}{% assign b = text | append: 'b' %}\
                  {% assign c = text | append: 'c' %}{% assign d = text | append: 'd' %}\
-                 {{ d | size }}";
+                 {% assign e = text | append: 'e' %}{{ e | size }}";
     let theme = files(&[
         ("sections/large.liquid", large),
         ("sections/a.liquid", "fine"),
@@ -560,7 +572,13 @@ fn a_full_memory_does_not_stop_the_next_render() {
     let start = json_line(&theme).unwrap();
     let run = engine
         .ruby
-        .run(&engine.library, &RUBY_FILES, &start, &waiting(&renders))
+        .run(
+            &engine.library,
+            &RUBY_FILES,
+            &start,
+            &waiting(&renders),
+            MEMORY_ALONE,
+        )
         .unwrap();
     assert_eq!(run.steps.len(), 1);
     assert!(
@@ -574,7 +592,7 @@ fn a_full_memory_does_not_stop_the_next_render() {
         .iter()
         .map(|result| result.as_ref().unwrap().text.as_str())
         .collect();
-    assert_eq!(texts, ["134217729", "fine"]);
+    assert_eq!(texts, ["67108865", "fine"]);
 }
 
 #[test]
