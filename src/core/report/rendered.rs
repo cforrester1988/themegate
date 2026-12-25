@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-#[derive(Debug, Default, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rendered {
     /// Such as `en`, with the one first that was rendered in all states.
     pub languages: Vec<String>,

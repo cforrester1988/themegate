@@ -20,6 +20,8 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 
 **Only 0 and 1 are results.** With any other code there can be more to find than what was printed. That includes codes that aren't in the table, which a system gives to a program that was stopped. Standard output can be empty then.
 
+With [`--watch`](#with---watch), `gate check` stays open, and its exit code says nothing about the theme.
+
 ## The JSON
 
 | Field | Holds |
@@ -34,6 +36,7 @@ The fail level is `error`, unless `--fail-level warning` or `--fail-level info` 
 | `unchecked` | For each check of gate's own: how many places it could decide (`checked`), how many it couldn't (`count`), how many of those for each reason (`reasons`), and code that Shopify's parser can't read and no listed finding mentions, which can be the cause (`unreadCode`). `UnknownObjectProperty` counts only reads from known objects. Reads from something that isn't known count under `UnknownProperty`, so look at both to see how much was checked. A check that's turned off or couldn't run isn't in here. |
 | `extensions` | Only for an app: the theme app extensions that were checked, as a list of `{path, filesChecked}`. The path starts from the app's folder, or is `.` when you gave the extension's own folder. With `finished: true`, an empty list means that the app has none and there was nothing to check. |
 | `rendered` | Only for `gate render`, see [below](#a-render) |
+| `watch` | Only with `--watch`, see [below](#with---watch) |
 | `summary` | How many `errors`, `warnings` and `infos` there are, and how many files Shopify's rules read (`filesChecked`). `baselined` is how many findings were left out because the [baseline](baseline.md) accepts them; the other numbers don't count those. `staleBaseline` is how many it accepts that weren't found any more, or `null` when that isn't known, because the run isn't finished or a file can't be parsed and hides them. |
 
 A finding has the name of the `check`, its `source` (`shopify` or `gate`), a `severity` (`error`, `warning` or `info`), a `message`, a `hint` or `null`, the `path` from the theme's root, and its `start` and `end`. Lines and columns count from 1, and columns count as VS Code does.
@@ -57,6 +60,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `broken-template` | Only for `gate render`, as the next two: a JSON template or section group can't be read or names a section that isn't there, or the layout, section or group that a file asks for isn't there. One problem lists all that's wrong in a template. |
 | `render-stopped` | A section ran for too long or printed too much. The message names it. The others are still rendered. |
 | `no-engine` | The Liquid engine that is installed beside gate is missing or can't be used |
+| `files-keep-changing` | Only with `--watch`: for 10 seconds there was no quiet moment to check in. Nothing was checked, and gate goes on trying. |
 | `bad-output` | The folder for `--output` can't be written, or has files that gate didn't make |
 
 For an app, every `path` starts from the app's folder instead of the theme's root.
@@ -299,6 +303,48 @@ In a folder with `shopify.app.toml` or a variant such as `shopify.app.staging.to
 - `gate check extensions/my-extension` checks one extension. Its paths start from its own folder.
 - Each extension follows the `.theme-check.yml` in its own folder, as with Shopify's CLI. Without one, Shopify's rules use their settings for theme app extensions. One in the app's folder counts only for an extension in that same folder.
 - A folder that holds a theme as well as an app is checked as a theme, and so is an app's folder whose `.theme-check.yml` has a `root`. When there's an extension in that same folder, the `root` is for that one, and only it is checked. A warning on standard error says that the extensions weren't checked. The JSON doesn't, and says `finished`: the theme was asked for, and its check did finish.
+
+## With --watch
+
+`gate check --watch` stays open. It checks the whole theme once, and again after every save of a file that a check reads. That includes `.theme-check.yml` and what it extends or requires, the baseline, definitions files and an app's TOML files. Adding, renaming or deleting a file counts as a save. Every save gives a result, also when nothing got better or worse, and it's the same that a new `gate check` would give.
+
+Files that are saved within a tenth of a second of each other give one result. When something is saved during a check, that check is stopped, and the next result covers both saves.
+
+The first result is what `gate check` prints. After that come only the new findings, a line for each one that's fixed, and the total:
+
+```text
+templates/page.liquid:2:4: warning[UndefinedObject]: Unknown object 'two' used.
+  |
+2 | {{ two }}
+  |    ^^^
+
+Fixed: templates/page.liquid:1:4: UndefinedObject: Unknown object 'one' used.
+Checked 4 files: 0 errors, 1 warning, 0 infos
+```
+
+A finding is known by its `fingerprint`, so one that only moved is neither new nor fixed, and one on a line that was edited is both. When a line with a finding is copied, the last of them counts as the new one, because nothing tells which it really is.
+
+**What's fixed isn't always known.** A run that isn't finished can have missed a finding, and so can one with a file that can't be parsed, as when you save half a tag. No finding is called fixed then, and those that were only hidden don't come back as new ones. One that you did repair meanwhile is called fixed later, in the first result that sees everything. If you make the same mistake again before that, it's new.
+
+Findings that you accept into the baseline meanwhile are neither new nor fixed. When the baseline can't be read, all accepted findings are listed, but none is called new or fixed.
+
+`gate check --watch --list-all` prints every finding after each run, for an editor that empties its list when a run begins. Each run stands between the lines `Run begins` and `Run ends`. When a run is stopped by a new save, the next one goes on under the same `Run begins`. Every problem that keeps a run from finishing is a line in the form of a finding, such as `sections/price.liquid:1:1: error[unreadable-schema]: ...`. Its position is always 1:1, and the path is `.` for a problem that isn't about one file.
+
+With `--format json` each run prints its object on one line, with one more field. `--list-all` changes nothing there. `watch` holds:
+
+| Field | Holds |
+| --- | --- |
+| `changed` | The files that were saved, added, renamed or deleted since the last run that was printed. Paths start as those of the findings do, so a config above the theme's root is `../.theme-check.yml`. Files that gate reads only because of the change are in it too, such as those of a new `root`. Empty for the first run. A result with `files-keep-changing` isn't a run, so the next one names the same files again. |
+| `new` | The findings that the run before didn't have, or `null` for the first run |
+| `fixed` | The findings that are gone, with the place they had, or `null` for the first run and when it isn't known |
+
+A program can wait for the line that names its file in `changed`, and has to look at `finished` first, as with a single run.
+
+- A config that breaks, or a theme's folder that's moved away, gives an unfinished result, and the next save tries again. But when the first run can't start, as in a folder without a theme, the command ends with code 2. With JSON, that error is one line too.
+- It ends with Ctrl+C, at the next result when nobody reads its output any more, and within 5 seconds of the end of the program that started it. It never ends with code 0 or 1.
+- Shopify's list of filters, objects and tags is fetched once. A newer one counts when you start gate again.
+- `--format github` and `--fail-level` can't be used with it. They're for single runs.
+- gate looks at the files several times a second instead of waiting for the system to report changes, because Linux in WSL doesn't hear of what a Windows program saves. Where looking takes long, as on a Windows drive in WSL, a result can take several seconds longer.
 
 ## In a script
 

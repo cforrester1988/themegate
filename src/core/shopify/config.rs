@@ -16,7 +16,7 @@ use crate::core::report::Severity;
 use crate::core::shopify::catch_library_crash;
 use crate::core::shopify::ignored_files::IgnoredFiles;
 
-const FILE_NAME: &str = ".theme-check.yml";
+pub const FILE_NAME: &str = ".theme-check.yml";
 const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
 
 /// What the folder's config says, or `null` when it has none. A config that

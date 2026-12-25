@@ -1,7 +1,7 @@
 //! Searches the code for what the architecture spec forbids and no lint
 //! covers: AR1 (modules stay apart), AR2 (one adapter), CR4 (no unsafe code but
-//! one exception), CR5 (no macros) and D29 (gate starts no program and opens no
-//! connection).
+//! one exception), CR5 (no macros), AR9 (gate starts no program but itself) and D29 (it opens
+//! no connection).
 //!
 //! It reads text, not Rust, so an import that renames a crate can get past it.
 
@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 const SHOPIFY_CRATES: [&str; 3] = ["theme_check", "liquid_parser", "liquid_ast"];
 // Each way to import them, because the search only sees one line at a time.
-const PROGRAMS_AND_CONNECTIONS: [&str; 7] = [
+const PROGRAMS_AND_CONNECTIONS: [&str; 8] = [
+    "Command::new",
     "process::Command",
     "process::{",
     "process::*",
@@ -19,6 +20,9 @@ const PROGRAMS_AND_CONNECTIONS: [&str; 7] = [
     "net::",
     "std::net",
 ];
+
+/// Each check of `gate check --watch` is gate itself, started again.
+const STARTS_GATE_ITSELF: &str = "src/check/own_program.rs";
 
 #[test]
 fn code_follows_the_architecture_rules() {
@@ -47,10 +51,20 @@ fn code_follows_the_architecture_rules() {
 
     assert!(
         problems.is_empty(),
-        "See AR1, AR2, CR4 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
+        "See AR1, AR2, AR9, CR4 and CR5 in .agents/plans/specs/architecture.md, and D29 in decisions.md:\n{}",
         problems.join("\n")
     );
     assert_eq!(unsafe_lines, 1, "only one call may be unsafe, see CR4");
+}
+
+#[test]
+fn only_one_line_of_one_file_starts_a_program() {
+    let starts_gate = "        let mut command = Command::new(env::current_exe()?);";
+    let starts_curl = "        let mut command = Command::new(\"curl\");";
+    let own_program = Path::new(STARTS_GATE_ITSELF);
+    assert_eq!(problem_in(starts_gate, own_program, &[]), None);
+    assert!(problem_in(starts_curl, own_program, &[]).is_some());
+    assert!(problem_in(starts_gate, Path::new("src/check/mod.rs"), &[]).is_some());
 }
 
 /// Every folder in src is a module, except the core.
@@ -95,8 +109,11 @@ fn problem_in(line: &str, file: &Path, modules: &[String]) -> Option<String> {
     let reaches_out = PROGRAMS_AND_CONNECTIONS
         .iter()
         .any(|text| line.contains(text));
-    if file.starts_with("src") && reaches_out {
-        return Some("gate starts no program and opens no connection".to_string());
+    let starts_gate = file == Path::new(STARTS_GATE_ITSELF)
+        && (line == "use std::process::Command;"
+            || line.trim() == "let mut command = Command::new(env::current_exe()?);");
+    if file.starts_with("src") && reaches_out && !starts_gate {
+        return Some("gate starts no program but itself and opens no connection".to_string());
     }
     // main.rs starts the modules, so it may name them all.
     if file == Path::new("src/main.rs") {
