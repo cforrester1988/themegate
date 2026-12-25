@@ -24,6 +24,8 @@ pub struct Summary {
     unknown: BTreeSet<(String, String, Option<usize>)>,
     undecided: BTreeSet<(String, Option<usize>)>,
     left_out: Vec<String>,
+    /// Without `.liquid`.
+    begun_files: BTreeSet<String>,
 }
 
 impl Summary {
@@ -42,6 +44,8 @@ impl Summary {
             PartKind::UnusedSection => self.unused_sections += 1,
             PartKind::Template => {}
         }
+        self.begun_files
+            .extend(rendered.begun_files.iter().cloned());
         for value in &rendered.unknown_values {
             let place = (value.cause.clone(), value.name.clone(), value.line);
             self.unknown.insert(place);
@@ -84,6 +88,10 @@ impl Summary {
             let reason = format!("{place}, which isn't on any page that gate rendered");
             summary.left_out.insert(reason, 1);
         }
+        let files = pages.shared.files.keys();
+        let not_run =
+            files.filter(|file| !self.begun_files.contains(file.trim_end_matches(".liquid")));
+        summary.not_run = not_run.cloned().collect();
         summary
     }
 }

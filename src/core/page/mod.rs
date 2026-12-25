@@ -19,6 +19,7 @@ mod schema;
 mod section_reader;
 mod sections_in_files;
 mod setting_values;
+mod suffix_use;
 mod template_name;
 mod theme_settings;
 mod unused_sections;
@@ -85,7 +86,8 @@ pub struct PlacedPart {
 pub enum Role {
     /// It uses one of the files, or none were named.
     Wanted,
-    /// It only tells whether a wanted one is on the page. Its own mistakes aren't reported.
+    /// It only tells whether a wanted one is on the page. Its own mistakes are reported when
+    /// that one isn't.
     OnlyAsks,
     Unneeded,
 }
@@ -147,8 +149,8 @@ pub fn read_pages(
     }
     let mut settings = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
-    let uses = ThemeUses::read(&shared.files);
     let theme_blocks = schemas.unchanged_blocks(&mut settings.for_parts);
+    let uses = ThemeUses::read(&shared.files, &theme_blocks);
 
     let mut builder = PageBuilder {
         theme_root,

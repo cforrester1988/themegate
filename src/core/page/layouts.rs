@@ -10,11 +10,10 @@ use crate::core::page::PartKind;
 use crate::core::page::liquid_tags::name_in_quotes;
 use crate::core::page::page_builder::PageBuilder;
 use crate::core::page::page_objects::page_objects;
+use crate::core::page::suffix_use::SuffixUse;
 use crate::core::page::template_name::name_of;
 use crate::core::page::template_name::page_type_of;
 use crate::core::page::template_name::without_ending;
-use crate::core::page::used_files::SuffixUse;
-use crate::core::page::used_files::files_of_part;
 
 /// The one that a template has when it doesn't choose another.
 pub const USUAL_LAYOUT: &str = "layout/theme.liquid";
@@ -79,7 +78,7 @@ impl PageBuilder<'_> {
             );
             if done.insert(key) {
                 self.add_layout(page, &template);
-            } else if suffix_use == SuffixUse::Compares {
+            } else if suffix_use == SuffixUse::Slightly {
                 let layout = &page.layout;
                 let reason = format!("{layout} for a template with a suffix, where it may differ");
                 self.left_out.push(reason);
@@ -110,12 +109,12 @@ impl PageBuilder<'_> {
     /// than for `product`.
     fn suffix_use(&mut self, layout: &str) -> SuffixUse {
         let uses = self.uses.of_all([layout.to_string()]);
-        let mut files = Vec::new();
+        let mut suffix = uses.suffix;
         for section in &uses.sections {
             for (_, part) in self.asked_sections(section) {
-                files.extend(files_of_part(&part));
+                suffix = suffix.max(self.uses.of_part(&part).suffix);
             }
         }
-        uses.suffix.max(self.uses.of_all(files).suffix)
+        suffix
     }
 }

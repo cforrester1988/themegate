@@ -12,23 +12,12 @@ use std::process::Command;
 use serde_json::Value;
 use serde_json::json;
 
-use common::CheckRun;
 use common::command_for;
+use common::render_report;
 use common::run;
 use common::small_themes::theme;
 
 const MISTAKE: &str = "{{ 1 | divided_by: 0 }}";
-
-fn gate_render(name: &str, path: &Path, options: &[&str]) -> (Option<i32>, Value) {
-    let mut command = command_for(name, &["render", "--format", "json"], path);
-    let CheckRun {
-        code,
-        stdout,
-        stderr,
-    } = run(command.args(options));
-    let report = serde_json::from_str(&stdout);
-    (code, report.unwrap_or_else(|_| panic!("{stdout}{stderr}")))
-}
 
 fn theme_with_uses(name: &str) -> PathBuf {
     let page =
@@ -76,19 +65,26 @@ fn a_named_file_renders_only_what_uses_it() {
         ("snippets/card.liquid", 0, 1, &all[1..2]),
         ("snippets/end.liquid", 1, 0, &all[2..]),
         ("sections/foot.liquid", 0, 1, &all[..1]),
-        // The layout has the tag behind a condition that isn't met.
-        ("sections/never.liquid", 0, 0, &[]),
+        // The layout has the tag behind a condition that isn't met. A mistake in the layout is
+        // reported then, because it could be the reason.
+        ("sections/never.liquid", 0, 0, &all[2..]),
         ("templates/index.json", 0, 2, &all[1..2]),
         ("assets/icon.svg", 0, 2, &all[1..2]),
         // The name of the file that the second section prints is put together.
         ("assets/critical.css", 0, 1, &[]),
         ("locales/en.default.json", 1, 3, &all[..]),
     ] {
-        let (code, report) = gate_render("render-named", &theme.join(file), &[]);
+        let (code, report) = render_report("render-named", &theme.join(file), &[]);
         let rendered = &report["rendered"];
         assert_eq!(rendered["layouts"], layouts, "{file}");
         assert_eq!(rendered["sections"], sections, "{file}");
         assert_eq!(rendered["notUsed"], json!([]), "{file}");
+        let not_run = if file.ends_with("never.liquid") {
+            json!([file])
+        } else {
+            json!([])
+        };
+        assert_eq!(rendered["notRun"], not_run, "{file}");
         let findings = report["findings"].as_array().unwrap().iter();
         let paths: Vec<&str> = findings.map(|one| one["path"].as_str().unwrap()).collect();
         assert_eq!(paths, found, "{file}");
@@ -101,7 +97,7 @@ fn a_file_that_nothing_uses_is_named_and_one_that_is_missing_stops_the_run() {
     let name = "render-not-used";
     let theme = theme_with_uses(name);
     let lonely = theme.join("snippets/lonely.liquid");
-    let (code, report) = gate_render(name, &lonely, &[]);
+    let (code, report) = render_report(name, &lonely, &[]);
     assert_eq!(code, Some(0));
     assert_eq!(
         report["rendered"]["notUsed"],
@@ -136,7 +132,7 @@ fn a_file_that_nothing_uses_is_named_and_one_that_is_missing_stops_the_run() {
         (vec![&lonely, &folder], "wrong-options"),
     ] {
         let others: Vec<&str> = paths[1..].iter().map(|one| one.to_str().unwrap()).collect();
-        let (code, report) = gate_render(name, paths[0], &others);
+        let (code, report) = render_report(name, paths[0], &others);
         assert_eq!(code, Some(2), "{paths:?}");
         assert_eq!(report["problems"][0]["code"], problem, "{paths:?}");
     }
@@ -167,7 +163,7 @@ fn the_html_is_the_same_twice_and_differs_only_where_a_snippet_changed() {
     let output = theme.join("../render-output-html");
     let _ = fs::remove_dir_all(&output);
     let write = || {
-        let (code, _) = gate_render(name, &theme, &["--output", output.to_str().unwrap()]);
+        let (code, _) = render_report(name, &theme, &["--output", output.to_str().unwrap()]);
         assert_eq!(code, Some(1));
         files_in(&output)
     };
@@ -197,6 +193,14 @@ fn the_html_is_the_same_twice_and_differs_only_where_a_snippet_changed() {
     write();
     assert!(!output.join("templates/index.json/sections").exists());
 
+    // A run that isn't finished changes nothing.
+    let before = files_in(&output);
+    fs::write(theme.join("templates/page.json"), "{").unwrap();
+    let (code, _) = render_report(name, &theme, &["--output", output.to_str().unwrap()]);
+    assert_eq!(code, Some(2));
+    assert_eq!(files_in(&output), before);
+    fs::remove_file(theme.join("templates/page.json")).unwrap();
+
     // Files that aren't gate's own, also one with the name of its list.
     fs::write(output.join("templates/notes.txt"), "mine").unwrap();
     let before = files_in(&output);
@@ -204,12 +208,31 @@ fn the_html_is_the_same_twice_and_differs_only_where_a_snippet_changed() {
     fs::create_dir_all(&same_name).unwrap();
     fs::write(same_name.join(".gate-render"), "mine").unwrap();
     for folder in [output.as_path(), &theme, &same_name] {
-        let (code, report) = gate_render(name, &theme, &["--output", folder.to_str().unwrap()]);
+        let (code, report) = render_report(name, &theme, &["--output", folder.to_str().unwrap()]);
         assert_eq!(code, Some(2));
         assert_eq!(report["problems"][0]["code"], "bad-output");
     }
     assert_eq!(files_in(&output), before);
     assert_eq!(files_in(&same_name)[".gate-render"], "mine");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_output_folder_with_a_link_in_place_of_the_list_is_refused() {
+    let name = "render-output-link";
+    let theme = theme(name, &[]);
+    let output = theme.join("html");
+    fs::create_dir_all(&output).unwrap();
+    let list = "Files made by gate render --output, which replaces them on its next run\n";
+    fs::write(theme.join("elsewhere"), list).unwrap();
+    std::os::unix::fs::symlink(theme.join("elsewhere"), output.join(".gate-render")).unwrap();
+    std::os::unix::fs::symlink(theme.join("gone"), theme.join("to-nothing")).unwrap();
+    for folder in [output, theme.join("to-nothing")] {
+        let (code, report) = render_report(name, &theme, &["--output", folder.to_str().unwrap()]);
+        assert_eq!(code, Some(2));
+        assert_eq!(report["problems"][0]["code"], "bad-output");
+    }
+    assert_eq!(fs::read_to_string(theme.join("elsewhere")).unwrap(), list);
 }
 
 /// Each `console` example in docs/render.md, in the order of the page: the command after `$`, and
@@ -289,7 +312,7 @@ fn the_documented_examples_are_what_the_programs_print() {
 fn horizon_and_dawn_render_to_the_end_without_a_finding() {
     let themes = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes");
     for name in ["horizon", "dawn"] {
-        let (code, report) = gate_render(&format!("render-{name}"), &themes.join(name), &[]);
+        let (code, report) = render_report(&format!("render-{name}"), &themes.join(name), &[]);
         assert_eq!(report["findings"], json!([]), "{name}");
         assert_eq!(report["problems"], json!([]), "{name}");
         assert_eq!(code, Some(0), "{name}");

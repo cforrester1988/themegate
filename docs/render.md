@@ -29,7 +29,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 | An asset | The sections and layouts that print it with `inline_asset_content`, and those that put the name of such an asset together, because it can be any. A stylesheet or script that a page only links to isn't used in this sense |
 | Anything in `config` or `locales` | The whole theme |
 
-A path can be absolute, or start from the folder you're in. When nothing uses a file, the result says so and the exit code is 0, because a new snippet is often written before its first use. A file that doesn't exist ends the run with code 2.
+A path can be absolute, or start from the folder you're in. When nothing uses a file, the result says so and the exit code is 0, because a new snippet is often written before its first use. The same goes for a file that a page uses, but behind a condition that isn't met. A file that doesn't exist ends the run with code 2, so leave out those you deleted. Name the files that used them instead.
 
 ## The whole theme
 
@@ -42,7 +42,7 @@ Known values: 5 of 5 outputs (100%)
 gate finds some mistakes. Only Shopify's preview shows whether a page is right
 ```
 
-**A clean run means that gate found no mistake, not that the pages are right.** It knows what Shopify documents, and marks everything else as unknown instead of guessing. The summary counts those values and says what caused them. An app's block, for example, is always unknown. It also names what wasn't rendered at all.
+**A clean run means that gate found no mistake, not that the pages are right.** It knows what Shopify documents, and marks everything else as unknown instead of guessing. The summary counts those values and says what caused them. An app's block, for example, is always unknown. It also says how many files didn't run at all, which `--format json` lists as `notRun`: a snippet behind a condition that isn't met, for example, or a section for a holiday that's turned off.
 
 So a clean run shows that:
 
@@ -57,9 +57,14 @@ These lines can go in the instructions of a project, such as `AGENTS.md`:
 
 ```text
 - After editing files of the theme, run `gate render <files> --format json` with those files.
+  Leave out deleted ones: a path to nothing gives code 2.
 - Before handing over, run `gate check` and `gate render` for the whole theme.
 - Exit code 0: nothing found. 1: `findings` lists mistakes, so fix them. 2: the run isn't
   finished and proves nothing. `problems` says why.
+- Code 0 says something about a file only when it's neither in `rendered.notUsed` nor in
+  `rendered.notRun`. Nothing tried the code of those.
+- The first run on a computer downloads Shopify's list of filters and objects. Without a
+  network it ends with code 2.
 - A clean run doesn't show that a page is right. Look at the changed pages in Shopify's preview,
   or say that nobody has.
 ```
@@ -93,3 +98,4 @@ Files ../before/templates/collection.json/main.html and ../after/templates/colle
 - A layout has a comment such as `<!-- sections/footer.liquid -->` where a section or the template belongs, because those are files of their own.
 - An unknown value is written as `[unknown: ...]` with its cause.
 - The folder has to be new, empty or from an earlier run. gate keeps a list of its files there, in `.gate-render`. Each run replaces them all, also when it renders only some files. If the folder has any other file, gate changes nothing and ends with code 2.
+- A run that isn't finished leaves the folder as it was. When gate is stopped while it writes, the folder can have files of both runs, and the next run replaces them.

@@ -60,13 +60,18 @@ pub fn run(
         Problem::new(ProblemCode::Crashed, message)
     })?;
     let (mut report, files) = rendered?;
-    if let Some(output) = output
+    let is_finished = report.problems.is_empty();
+    if let Some(output) = &output
+        && is_finished
         && let Err(problem) = output.write(&files)
     {
         report.problems.push(problem);
     }
     for problem in &report.problems {
         print_message(&format!("Not finished: {}", problem.message));
+    }
+    if output.is_some() && !is_finished {
+        print_message("The folder for the HTML is as it was, because the run isn't finished");
     }
     Ok((report.format(format), report.exit_code(fail_level)))
 }
@@ -115,7 +120,11 @@ fn render_theme(
         store,
         checks.need_strict_names(),
     )?;
-    let not_used = named.map_or(Vec::new(), |named| pages.keep_what_uses(named));
+    let mut not_used = Vec::new();
+    if let Some(named) = named {
+        not_used = pages.mark_what_uses(named);
+        pages.drop_unneeded();
+    }
 
     let no_engine = |error: Error| Problem::new(ProblemCode::NoEngine, error);
     let engine = Engine::load(&installed_folder().map_err(no_engine)?).map_err(no_engine)?;
@@ -128,7 +137,12 @@ fn render_theme(
     let files = html_files(&pages, &asked, &results);
     let mut report = report_on(&pages, &asked, results, setup, &checks);
     if let Some(rendered) = &mut report.rendered {
+        let is_asked = |file: &String| named.is_none_or(|named| named.contains(file));
+        rendered
+            .not_run
+            .retain(|file| is_asked(file) && !not_used.contains(file));
         rendered.not_used = not_used;
+        rendered.has_named_files = named.is_some();
     }
     Ok((report, files))
 }

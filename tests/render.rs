@@ -183,6 +183,7 @@ fn unknown_parts_are_named_and_the_rest_renders() {
             "the section group header-group for one market": 2,
         },
         "notUsed": [],
+        "notRun": [],
     });
     assert_eq!(report["rendered"], expected);
     let expected =
@@ -347,6 +348,10 @@ fn a_layout_that_reads_the_suffix_is_rendered_for_each_and_unused_ones_are_named
         ("templates/page.json", &with_layout("plain")),
         ("templates/page.faq.json", &with_layout("plain")),
         ("templates/page.contact.json", &with_layout("plain")),
+        // This one prints it, so the text of the page differs.
+        ("layout/prints.liquid", "{{ template.suffix }}"),
+        ("templates/blog.json", &with_layout("prints")),
+        ("templates/blog.news.json", &with_layout("prints")),
     ];
     let theme = theme("render-suffix", &files);
     let run = gate_render("render-suffix", &theme, &["--format", "json"]);
@@ -356,7 +361,8 @@ fn a_layout_that_reads_the_suffix_is_rendered_for_each_and_unused_ones_are_named
         vec![
             "layout/old.liquid, which no template asks for by its name",
             "layout/plain.liquid for a template with a suffix, where it may differ",
-            "sections/old-group.json, which no layout or Liquid template asks for by its name",
+            "layout/prints.liquid for a template with a suffix, where it may differ",
+            "sections/old-group.json, which no rendered layout or template asks for by its name",
         ],
     );
     assert_eq!(seen_in_and_left_out(&report), expected);

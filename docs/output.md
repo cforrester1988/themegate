@@ -228,7 +228,7 @@ A section with a mistake in its schema.
 `gate render` renders a theme's pages with their settings and blocks, and with the products and collections of a small invented shop. [Rendering a theme](render.md) says how to use it, with files and with `--output`. This part describes its results. It renders:
 
 - the sections of each JSON template, and each Liquid template
-- each layout with its section groups and other sections, once for each kind of page that uses it. It's rendered for `product.gift` as well as `product` only when it reads the suffix, as with `template.suffix`. Where it only compares, as in `template == 'product'`, `leftOut` counts the templates that weren't tried. Trying them too made a theme with 11 such templates take about 40% longer
+- each layout with its section groups and other sections, once for each kind of page that uses it. It's rendered for `product.gift` as well as `product` only when its code depends on the suffix, as with `{% if template.suffix == 'gift' %}`. Where it only prints the suffix, or compares as in `template == 'product'`, `leftOut` counts the templates that weren't tried. Trying them too made a theme with 11 such templates take about 40% longer
 - each section that no page has, once, with the settings and blocks of its first preset
 
 It finds what `gate check` can't see in the files alone:
@@ -279,6 +279,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 - `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
 - `leftOut` names other parts that weren't rendered, so a mistake there isn't found: a template's or section group's changes for one market, a layout or section group that nothing asks for, a section that isn't on any page that was rendered, and the layout of a template when an unknown value chooses it.
 - `notUsed` has the files you named that nothing rendered uses. For a run with files, `standIns` and `leftOut` still describe the whole theme.
+- `notRun` has the Liquid files that no render came to, such as a snippet behind a condition that isn't met. Nothing in them was tried, so a mistake there isn't found. With named files it lists only those of them. One behind a condition that an unknown value decided did run, and isn't listed.
 
 A section that no page has is rendered on the page that its `enabled_on` names, or on the home page if it can be added there. For one without a preset gate can't tell, so there everything about the page is unknown, such as `product`.
 

@@ -51,8 +51,9 @@ class ChangedVideoAddress
     filter == "external_video_tag"
   end
 
+  # One more change makes no difference.
   def after_filter(filter)
-    self if @address.after_filter(filter)
+    self if ExternalVideoAddress::CHANGE_THE_TEXT.include?(filter)
   end
 end
 

@@ -33,7 +33,8 @@ pub fn report_on(
     let mut findings = Findings::default();
     let mut summary = Summary::default();
     let mut files = BTreeSet::new();
-    for ((part, result), asked) in pages.parts.iter().zip(results).zip(asked) {
+    let asks_in_vain = who_asks_in_vain(pages, asked);
+    for (index, ((part, result), asked)) in pages.parts.iter().zip(results).zip(asked).enumerate() {
         if *asked == Asked::No {
             continue;
         }
@@ -46,6 +47,16 @@ pub fn report_on(
             }
         };
         if part.role == Role::OnlyAsks {
+            // Its mistake can be the reason that the wanted part isn't on the page.
+            if asks_in_vain.contains(&index) {
+                for error in rendered.errors {
+                    if error.kind == ErrorKind::Internal {
+                        add_problem(&mut problems, fault_of_gate(&error, &place));
+                    } else {
+                        findings.add(error, &place);
+                    }
+                }
+            }
             continue;
         }
         files.insert(format!("{}.liquid", part.render.name));
@@ -88,6 +99,15 @@ pub fn report_on(
     };
     report.sort_findings();
     report
+}
+
+/// The places of the parts, such as layouts, that were rendered to ask for another one and
+/// didn't put it on the page.
+fn who_asks_in_vain(pages: &ThemePages, asked: &[Asked]) -> BTreeSet<usize> {
+    let parts = pages.parts.iter().zip(asked);
+    let missing = parts.filter(|(_, asked)| **asked == Asked::No);
+    let askers = missing.filter_map(|(part, _)| part.asked_by.as_ref());
+    askers.map(|asked_by| asked_by.part).collect()
 }
 
 /// Ruby failed where it shouldn't, so what the tag prints isn't known.

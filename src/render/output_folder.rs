@@ -30,6 +30,16 @@ impl OutputFolder {
         let mut found = BTreeSet::new();
         if folder.exists() {
             add_files(folder, "", &mut found).map_err(cannot_read)?;
+        } else if folder.is_symlink() {
+            return Err(cannot_use(
+                folder,
+                "it's a link to a folder that isn't there",
+            ));
+        }
+        // Writing through it would change a file somewhere else.
+        if folder.join(LIST).is_symlink() {
+            let reason = format!("its {LIST} is a link, which gate didn't make");
+            return Err(cannot_use(folder, &reason));
         }
         let list = if found.contains(LIST) {
             fs::read_to_string(folder.join(LIST)).map_err(cannot_read)?

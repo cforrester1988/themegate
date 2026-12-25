@@ -74,6 +74,30 @@ fn name_and_markup(line: &str) -> Tag<'_> {
     Tag { name, markup }
 }
 
+/// What follows `type:` in `'block', type: 'title', id: 'a'`, with `type` as the `wanted` name.
+/// `media_type:`, and `type:` inside a text, are something else.
+pub fn argument<'a>(markup: &'a str, wanted: &str) -> Option<&'a str> {
+    let mut open_quote = None;
+    let mut before = ' ';
+    for (place, letter) in markup.char_indices() {
+        if open_quote.is_some() {
+            if open_quote == Some(letter) {
+                open_quote = None;
+            }
+        } else if "'\"".contains(letter) {
+            open_quote = Some(letter);
+        } else if !before.is_alphanumeric() && !"_-.".contains(before) {
+            let rest = markup[place..].strip_prefix(wanted);
+            let value = rest.and_then(|rest| rest.trim_start().strip_prefix(':'));
+            if let Some(value) = value {
+                return Some(value.trim_start());
+            }
+        }
+        before = letter;
+    }
+    None
+}
+
 /// `card` for `'card', product: product`, and what follows it.
 pub fn name_in_quotes(markup: &str) -> Option<(&str, &str)> {
     let quote = markup.chars().next();

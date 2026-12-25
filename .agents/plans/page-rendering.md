@@ -1,6 +1,6 @@
 # Page rendering (roadmap 23)
 
-Status: steps 1 and 2 in `main` since 2026-12-24; steps 3 and 4 are built on `feature/whole-pages`. The review of step 3 is done, step 4 and the fixes wait for theirs
+Status: steps 1 and 2 in `main` since 2026-12-24; steps 3 and 4 are built and reviewed on `feature/whole-pages`, and the findings are fixed
 Repository: themegate · Branch: `feature/page-rendering` from `main`
 Verified against: `main` at `e467471`, counts on the three reference themes, and Shopify's documentation, 2026-12-23. Nothing was rendered, so the times are targets
 Specs: rendering.md (RN1 to RN10), findings.md (FN27 to FN29), architecture.md (Adding a module)
@@ -31,7 +31,7 @@ Someone changing a theme, or their coding agent, runs `gate render` and learns w
 - [x] A5 Unknown parts (R5, R8): an app block, `content_for_header` and a market's own section group are counted by name, and the rest of the page renders. Shown by: tests.
 - [x] A6 Real themes (R1, R7, R8): Horizon, Dawn and the private theme run to the end. Every finding is looked up by hand, and fewer than 1 in 20 is wrong. Horizon's and Dawn's are recorded as test data, the private theme's in the local log. Shown by: a table of counts in Progress. Rough target for the share in R8: 90%.
 - [x] A7 A real mistake from the past (R7): the one recorded defect where a filter got the wrong kind of value is reported on a copy of the commit before its fix, and not after it. Shown by: the local log.
-- [ ] A8 Speed: the whole private theme in 10 seconds and one edited section in 3, with the engine's start. `gate check` stays as fast as it was. Shown by: timed runs.
+- [x] A8 Speed: the whole private theme in 10 seconds and one edited section in 3, with the engine's start. `gate check` stays as fast as it was. Shown by: timed runs.
 - [x] A9 Two runs (R9): the same bytes twice. After a change in one snippet, `diff -r` names exactly the sections that use it. A folder with other files in it is refused. Shown by: tests.
 - [x] A10 Reports (R10, R11): a clean run, an error, an unknown filter, an endless loop, and a template that can't be read or names a missing section give codes 0, 1, 0, 2 and 2 and the right JSON. Shown by: tests.
 - [x] A11 Documentation (R12): its examples are the program's own output. Shown by: a test.
@@ -89,10 +89,10 @@ All steps are built: `gate render` renders the sections of the JSON templates, L
 
 The findings of the review of step 3 are fixed, each with a test but the end of a product form in a section.
 
-- A3, A9, A11 and A6 for Horizon and Dawn: `tests/render_files.rs`.
+- A3, A9, A11 and A6 for Horizon and Dawn: `tests/render_files.rs`, and each way to use a file in `tests/render_uses.rs`.
 - A7: the recorded defect is one `LiquidError` on the copy from before its fix, and there's none after it. A filter had changed the text of a video's address, and `external_video_tag` refused it. It took a YouTube video among the sample products, and two things that gate now knows: an address with undocumented options is still an address, and an empty list contains nothing.
 - A8, the whole theme: the private theme takes 8.6 seconds with four engines (median of 7 runs, best 7.3), with a few other programs running. Taking turns with it, the state before step 3 took 7.9, about its 8.5 on a quiet machine. Beside other builds it's 10 to 13 seconds. After step 4, at the lowered priority of an agent's processes and a load of 3.5 to 5, it takes 11.8 (median of 7 runs, best 10.2). The state from before step 4 took 13.1 (best 9.2) in turns with it, so step 4 doesn't slow it down.
-- A8, one edited section of the private theme, in the same turns as those 11.8 seconds: median 1.1 and best 0.8 for the first section of the home page, 2.7 and 1.9 for the product page's main section, and 3.7 and 2.6 for the header, which is rendered for 11 kinds of page. So 3 seconds are met but for the header, and the header needs a quiet machine.
+- A8, met: measured by the tester, 5 runs at the lowered priority of an agent's processes and a load of 4.5. The whole private theme takes 8.4 seconds (median, best 7.2), one edited section 0.7 to 1.7, and the header, which is on 11 kinds of page, 2.5.
 
   Best and median seconds of 5 runs in turns, beside other builds, and the most memory:
 
@@ -147,6 +147,12 @@ Calls made by the implementer in step 3:
 
 Calls made by the implementer in step 4:
 - A file is followed through the text of the theme's files, so a tag in a branch that never runs counts as a use. The engine then says whether a section is on the page.
+- Liquid in settings is followed like that in files. A tag that doesn't say which file it means counts as using all that it could.
+- `notRun` names the Liquid files that no render came to, because a clean run says nothing about them. It doesn't change the exit code, as with a file that nothing uses.
+- Mistakes of a layout that is rendered only to ask it are reported when the wanted section turns out not to be on the page.
+- A suffix that is only printed counts like one that is only compared: the page can differ, and `leftOut` says so.
+- An unfinished run doesn't touch the folder of `--output`.
+- `template contains 'landing'` counts as reading the suffix, because no kind of page has that name.
 - A header is rendered without its layout when the layout's tag for it is outside of every condition. Otherwise the layout is rendered too, only to ask it.
 - `image_url` with a video is unknown and no error. Shopify's page doesn't list videos, but Dawn does it on every product page with one.
 - A run with `--output` replaces all files of the run before, also when it renders only some, so the folder never mixes two states of the theme.
@@ -157,6 +163,7 @@ Known limits:
 - A theme block that is on no page and in no rendered preset isn't rendered.
 - A list in a loop without `paginate` isn't cut off at 50 items. The sample store has no list that long.
 - For a run with named files, `standIns` and `leftOut` still describe the whole theme.
+- A video address that goes through `split`, `escape`, `strip`, `url_encode` or `capture` is unknown, so a mistake with it isn't found.
 - An error in a tag that also reads an unknown value isn't reported. So a changed video address is found when it's in a variable, and not in one chain of filters with undocumented options.
 - `section.blocks` counts as known when a static block is only in the Liquid and not saved in the template.
 - A name that was set behind an undecided condition is followed in conditions of the same file and through `{% assign b = a %}`, not into loops, snippets or other values.
@@ -165,7 +172,26 @@ Known limits:
 - The engine gives a line and no column, so a finding marks the whole line.
 
 ## Review
-Steps 1 and 2: reviewed twice from the code and tried by hand, with 502 values, 83 planted mistakes and 73 correct snippets on 11 kinds of pages. The findings are fixed or listed above. Steps 3 and 4 get their own review.
+Steps 1 and 2: reviewed twice from the code and tried by hand, with 502 values, 83 planted mistakes and 73 correct snippets on 11 kinds of pages. The findings are fixed or listed above.
+
+Step 3 was reviewed the same way, and its findings are fixed.
+
+Step 4 was reviewed from the code and tried by hand, with 190 files of Horizon and Dawn named one by one and compared with a whole run. What was found, all fixed:
+- Liquid in settings wasn't followed for a named file.
+- A broken layout hid the section that it should have placed.
+- `notUsed` was empty when a config or locale file was named too.
+- The type of a static block was missed when it wasn't the first argument, or not written out.
+- `..` in the name of a section led out of the output folder, and a link in place of the list was followed.
+- A comparison with a word that is no kind of page didn't count as reading the suffix, and printing it was never mentioned.
+- An unfinished run replaced the files of the one before.
+- The sentence about an unused section group was wrong when an unused layout has it.
+- Upper and lower case on macOS and Windows, and a config whose `root` is another folder. The first can't be tested on Linux.
+- Six ways to use a file had no test.
+- Three places had to be read twice, and `used_files.rs` had two jobs. The reading of the suffix is now `suffix_use.rs`.
+- A file could be clean only because none of its code had run (`notRun`).
+- The lines for coding agents didn't say what code 0 leaves open, that deleted files give code 2, and that the first run needs a network.
+- An unreadable template was also called unused, long names could break the output folder, and a link to nothing had a poor message.
+- The sample store had no Vimeo video.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md): the counts, how well each part is documented, and the 92 defects by kind.

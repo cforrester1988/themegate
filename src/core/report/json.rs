@@ -127,6 +127,7 @@ fn rendered_json(rendered: &Rendered) -> Value {
         "standIns": rendered.stand_ins,
         "leftOut": rendered.left_out,
         "notUsed": rendered.not_used,
+        "notRun": rendered.not_run,
     })
 }
 

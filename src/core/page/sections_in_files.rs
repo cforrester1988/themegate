@@ -25,6 +25,10 @@ impl PageBuilder<'_> {
         if let Some(sections) = self.asked_files.get(file) {
             return sections.clone();
         }
+        // A file outside of the theme's own folder for sections isn't there for Shopify.
+        if file.split('/').any(|part| part == "..") {
+            return Vec::new();
+        }
         let sections = if file.ends_with(".json") {
             if !self.theme_root.join(file).exists() {
                 return Vec::new();

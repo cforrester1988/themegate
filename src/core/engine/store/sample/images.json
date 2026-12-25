@@ -249,6 +249,24 @@
         "id": null,
         "presentation": null
       }
+    },
+    "linen-shirt-vimeo": {
+      "id": 1041,
+      "host": "vimeo",
+      "external_id": "100000001",
+      "aspect_ratio": 1.78,
+      "alt": "Linen shirt on the beach",
+      "media_type": "external_video",
+      "position": 4,
+      "preview_image": {
+        "src": "files/linen-shirt-vimeo.jpg",
+        "width": 1280,
+        "height": 720,
+        "aspect_ratio": 1.7777777777777777,
+        "alt": "Linen shirt on the beach",
+        "id": null,
+        "presentation": null
+      }
     }
   }
 }

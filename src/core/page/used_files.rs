@@ -1,17 +1,22 @@
-//! Finds which files a Liquid file uses, also through its snippets and static blocks: for the
-//! sections of a layout, whose settings gate has to read before anything is rendered, and for
-//! `gate render <file>`.
+//! Finds which files a part of a page uses, also through snippets, static blocks and the Liquid
+//! in settings: for the sections of a layout, whose settings gate has to read before anything
+//! is rendered, and for `gate render <file>`.
 //!
-//! This can find too much, such as a tag in a branch that never runs. The engine says
-//! afterwards which of the tags that place a section or choose a layout did run.
+//! This can find too much, such as a tag in a branch that never runs. When a tag doesn't say
+//! which file it means, it counts as using all that it could. The engine says afterwards which
+//! files it began, and which of the tags that place a section or choose a layout did run.
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use crate::core::engine::part::Part;
+use crate::core::page::liquid_in_settings::liquid_of;
 use crate::core::page::liquid_tags::Tag;
+use crate::core::page::liquid_tags::argument;
 use crate::core::page::liquid_tags::name_in_quotes;
 use crate::core::page::liquid_tags::tags_in;
+use crate::core::page::suffix_use::SuffixUse;
+use crate::core::page::suffix_use::suffix_use;
 
 /// What one file uses, or several together.
 #[derive(Clone, Default)]
@@ -29,31 +34,51 @@ pub struct Uses {
     pub suffix: SuffixUse,
 }
 
-/// Whether the tags of a file can tell `product.gift` from `product`. An output alone doesn't
-/// count, because then the rest of the page is the same.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
-pub enum SuffixUse {
-    #[default]
-    None,
-    /// Only by comparing `template` with a name without a suffix, as in `template == 'product'`.
-    Compares,
-    /// In any other way, such as `template.suffix`.
-    Reads,
-}
-
 /// What each Liquid file of the theme uses by itself.
 pub struct ThemeUses {
     by_file: BTreeMap<String, Uses>,
 }
 
 impl ThemeUses {
-    /// `files` has the text of the theme's Liquid files by path.
-    pub fn read(files: &BTreeMap<String, String>) -> ThemeUses {
-        let by_file = files.iter();
-        let by_file = by_file.map(|(path, text)| (path.clone(), uses_in(text, files)));
-        ThemeUses {
-            by_file: by_file.collect(),
+    /// `files` has the text of the theme's Liquid files by path, and `theme_blocks` each block
+    /// as its schema makes it, by its type.
+    pub fn read(
+        files: &BTreeMap<String, String>,
+        theme_blocks: &BTreeMap<String, Part>,
+    ) -> ThemeUses {
+        let mut uses = ThemeUses {
+            by_file: files
+                .keys()
+                .map(|path| (path.clone(), Uses::default()))
+                .collect(),
+        };
+        let mut by_file = BTreeMap::new();
+        for (path, text) in files {
+            by_file.insert(path.clone(), uses.in_text(text));
         }
+        // A block that the Liquid places can have the Liquid of its schema's defaults.
+        for (block_type, block) in theme_blocks {
+            if let Some(uses_of_file) = by_file.get_mut(&format!("blocks/{block_type}.liquid")) {
+                uses_of_file.add(uses.in_settings(block));
+            }
+        }
+        uses.by_file = by_file;
+        uses
+    }
+
+    /// All that a section uses, with its settings and the blocks that a merchant has put in.
+    pub fn of_part(&self, part: &Part) -> Uses {
+        let mut own = Uses::default();
+        let mut waiting = vec![part];
+        while let Some(part) = waiting.pop() {
+            let file = part.file.iter().map(|file| format!("{file}.liquid"));
+            own.files.extend(file);
+            own.add(self.in_settings(part));
+            waiting.extend(part.blocks.iter().chain(part.static_blocks.values()));
+        }
+        let through_files = self.of_all(own.files.clone());
+        own.add(through_files);
+        own
     }
 
     /// What these files use, and the files that they use, and so on.
@@ -68,58 +93,82 @@ impl ThemeUses {
                 continue;
             };
             waiting.extend(uses.files.iter().cloned());
-            all.any_asset |= uses.any_asset;
-            all.sections.extend(uses.sections.iter().cloned());
-            all.layout_tags.extend(uses.layout_tags.iter().cloned());
-            all.suffix = all.suffix.max(uses.suffix);
+            all.add(Uses {
+                // Each is added when its turn comes, and then its own files wait too.
+                files: BTreeSet::new(),
+                ..uses.clone()
+            });
         }
         all
     }
-}
 
-/// The Liquid files of a section and of the blocks that a merchant has put in.
-pub fn files_of_part(part: &Part) -> Vec<String> {
-    let own = part.file.iter().map(|file| format!("{file}.liquid"));
-    let blocks = part.blocks.iter().chain(part.static_blocks.values());
-    own.chain(blocks.flat_map(files_of_part)).collect()
-}
+    /// Liquid in the settings of this section or block alone (liquid_in_settings.rs).
+    fn in_settings(&self, part: &Part) -> Uses {
+        let mut uses = Uses::default();
+        for text in part.settings.values().filter_map(liquid_of) {
+            uses.add(self.in_text(text));
+        }
+        uses
+    }
 
-fn uses_in(text: &str, files: &BTreeMap<String, String>) -> Uses {
-    let mut uses = Uses::default();
-    for tag in tags_in(text) {
-        add_tag(&mut uses, &tag, files);
-        add_inline_assets(&mut uses, tag.markup);
-        // `{% # a comment %}` has no name.
-        if !["echo", ""].contains(&tag.name) {
-            uses.suffix = uses.suffix.max(suffix_use(tag.markup));
+    fn in_text(&self, text: &str) -> Uses {
+        let mut uses = Uses::default();
+        for tag in tags_in(text) {
+            self.add_tag(&mut uses, &tag);
+            add_inline_assets(&mut uses, tag.markup);
+            let suffix = match tag.name {
+                // `{% # a comment %}` has no name.
+                "" => SuffixUse::None,
+                // The rest of the page is the same.
+                "echo" => suffix_use(tag.markup).min(SuffixUse::Slightly),
+                _ => suffix_use(tag.markup),
+            };
+            uses.suffix = uses.suffix.max(suffix);
+        }
+        uses
+    }
+
+    fn add_tag(&self, uses: &mut Uses, Tag { name, markup }: &Tag) {
+        uses.sections.extend(placed_file(name, markup));
+        match (*name, name_in_quotes(markup)) {
+            ("layout", _) => uses.layout_tags.push((*markup).to_string()),
+            ("render" | "include", Some((file, _))) => {
+                // Shopify finds `{% render 'Card' %}` in card.liquid too.
+                let snippet = format!("snippets/{}.liquid", file.trim_end_matches(".liquid"));
+                let mut files = self.by_file.keys();
+                let found = files.find(|one| one.eq_ignore_ascii_case(&snippet));
+                uses.files.extend(found.cloned());
+            }
+            ("include", None) => uses.files.extend(self.all_in("snippets/")),
+            // The merchant's blocks, which the template has.
+            ("content_for", Some(("blocks", _))) => {}
+            // `{% content_for 'block', type: 'title', id: 'title' %}`
+            ("content_for", _) => {
+                let block_type = argument(markup, "type").and_then(name_in_quotes);
+                match block_type {
+                    Some((block, _)) => {
+                        uses.files.insert(format!("blocks/{block}.liquid"));
+                    }
+                    None => uses.files.extend(self.all_in("blocks/")),
+                }
+            }
+            _ => {}
         }
     }
-    uses
+
+    fn all_in(&self, folder: &str) -> impl Iterator<Item = String> {
+        let files = self.by_file.keys();
+        files.filter(move |path| path.starts_with(folder)).cloned()
+    }
 }
 
-fn add_tag(uses: &mut Uses, Tag { name, markup }: &Tag, files: &BTreeMap<String, String>) {
-    uses.sections.extend(placed_file(name, markup));
-    match (*name, name_in_quotes(markup)) {
-        ("layout", _) => uses.layout_tags.push((*markup).to_string()),
-        ("render" | "include", Some((file, _))) => {
-            // Shopify finds `{% render 'Card' %}` in card.liquid too.
-            let snippet = format!("snippets/{}.liquid", file.trim_end_matches(".liquid"));
-            let found = files.keys().find(|one| one.eq_ignore_ascii_case(&snippet));
-            uses.files.extend(found.cloned());
-        }
-        // `{% include name %}` can be any of them.
-        ("include", None) => {
-            let snippets = files.keys().filter(|path| path.starts_with("snippets/"));
-            uses.files.extend(snippets.cloned());
-        }
-        // `{% content_for 'block', type: 'title', id: 'title' %}`
-        ("content_for", Some(("block", options))) => {
-            let block_type = options.split_once("type:").map(|(_, rest)| rest.trim());
-            if let Some((block, _)) = block_type.and_then(name_in_quotes) {
-                uses.files.insert(format!("blocks/{block}.liquid"));
-            }
-        }
-        _ => {}
+impl Uses {
+    fn add(&mut self, other: Uses) {
+        self.files.extend(other.files);
+        self.any_asset |= other.any_asset;
+        self.sections.extend(other.sections);
+        self.layout_tags.extend(other.layout_tags);
+        self.suffix = self.suffix.max(other.suffix);
     }
 }
 
@@ -144,68 +193,6 @@ fn add_inline_assets(uses: &mut Uses, markup: &str) {
                 uses.files.insert(format!("assets/{asset}"));
             }
             _ => uses.any_asset = true,
-        }
-    }
-}
-
-/// `template.name` is the same with every suffix.
-fn suffix_use(markup: &str) -> SuffixUse {
-    let is_part_of_name = |letter: char| letter.is_alphanumeric() || "_-".contains(letter);
-    let places = markup.match_indices("template");
-    let uses = places.map(|(start, word)| {
-        let (before, after) = (&markup[..start], &markup[start + word.len()..]);
-        let is_text = ['\'', '"']
-            .iter()
-            .any(|quote| before.matches(*quote).count() % 2 == 1);
-        let is_other_name = before.ends_with(|last| is_part_of_name(last) || last == '.')
-            || after.starts_with(is_part_of_name);
-        // `{% render 'card', template: 'x' %}` only gives a name.
-        let is_the_same = [".name", ".directory", ":"];
-        let is_the_same = is_the_same.iter().any(|part| after.starts_with(part));
-        if is_text || is_other_name || is_the_same {
-            SuffixUse::None
-        } else if is_compared_without_suffix(after) {
-            SuffixUse::Compares
-        } else {
-            SuffixUse::Reads
-        }
-    });
-    uses.max().unwrap_or_default()
-}
-
-/// `after` is what follows `template`, such as `== 'product' or a`.
-fn is_compared_without_suffix(after: &str) -> bool {
-    let operators = ["==", "!=", "<>", "contains"];
-    let mut compared_with = operators
-        .iter()
-        .filter_map(|operator| after.trim_start().strip_prefix(operator));
-    let name = compared_with
-        .next()
-        .and_then(|name| name_in_quotes(name.trim_start()));
-    name.is_some_and(|(name, _)| !name.contains('.'))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::SuffixUse;
-    use super::suffix_use;
-
-    #[test]
-    fn code_that_can_tell_a_suffix_is_recognised() {
-        for (markup, expected) in [
-            ("template.name == 'product'", SuffixUse::None),
-            ("'x', template: my_template", SuffixUse::None),
-            ("text = 'a template'", SuffixUse::None),
-            ("page.template or grid-template", SuffixUse::None),
-            (
-                "template == 'page' or template contains \"cart\"",
-                SuffixUse::Compares,
-            ),
-            ("template == 'page' or template.suffix", SuffixUse::Reads),
-            ("template == 'page.contact'", SuffixUse::Reads),
-            ("parts = template | split: '.'", SuffixUse::Reads),
-        ] {
-            assert_eq!(suffix_use(markup), expected, "{markup}");
         }
     }
 }

@@ -61,19 +61,14 @@ impl Waiting {
         let last_task = self.tasks.iter().find(|task| Some(task.index) == last);
         let last_file = last_task.map(|task| &task.file);
 
-        let turn = |place: &usize| {
-            let file = &self.tasks[progress.left[*place]].file;
-            if Some(file) == last_file {
-                1
-            } else if !progress.begun.contains(file) {
-                2
-            } else {
-                3
-            }
-        };
-        // Of several with the same turn, this is the first.
-        let next = (0..progress.left.len()).min_by_key(turn)?;
-        let task = self.tasks[progress.left.remove(next)].clone();
+        let mut files = progress.left.iter().map(|place| &self.tasks[*place].file);
+        let same_file = files.clone().position(|file| Some(file) == last_file);
+        let new_file = files.position(|file| !progress.begun.contains(file));
+        // With neither, it helps another engine with the file that this one has begun.
+        let next = same_file.or(new_file).unwrap_or(0);
+        let place = *progress.left.get(next)?;
+        progress.left.remove(next);
+        let task = self.tasks[place].clone();
         progress.begun.insert(task.file.clone());
         Some(task)
     }

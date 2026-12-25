@@ -5,6 +5,10 @@ use std::collections::BTreeSet;
 
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
+use crate::core::report::fingerprint::hash;
+
+/// In bytes. Linux, macOS and Windows allow 255, and `.html` or a number can follow.
+const LONGEST_NAME: usize = 200;
 
 /// Gives each part of the pages a path that no other one has.
 #[derive(Default)]
@@ -42,18 +46,29 @@ fn path_of(part: &PlacedPart) -> String {
             None => (format!("{page}/{file}"), None),
         },
     };
-    match name {
-        Some(name) => format!("{}/{}", encoded(&path, "/"), encoded(name, "")),
-        None => encoded(&path, "/"),
-    }
+    let folders = path.split('/').chain(name);
+    let names: Vec<String> = folders.map(file_name_for).collect();
+    names.join("/")
 }
 
-/// Writes what isn't allowed in file names everywhere as `%2F` and so on. `kept` are more
-/// letters that stay.
-fn encoded(text: &str, kept: &str) -> String {
+/// A name that is allowed for a file or folder, and never leads out of the folder it's in.
+fn file_name_for(text: &str) -> String {
+    let name = encoded(text);
+    if name.trim_start_matches('.').is_empty() {
+        return name.replace('.', "%2E");
+    }
+    if name.len() <= LONGEST_NAME {
+        return name;
+    }
+    let start = &name[..LONGEST_NAME - 17];
+    format!("{start}-{}", hash(text))
+}
+
+/// Writes what isn't allowed in file names everywhere as `%2F` and so on.
+fn encoded(text: &str) -> String {
     let mut result = String::new();
     for letter in text.chars() {
-        if letter.is_ascii_alphanumeric() || "-_.".contains(letter) || kept.contains(letter) {
+        if letter.is_ascii_alphanumeric() || "-_.".contains(letter) {
             result.push(letter);
         } else {
             let mut bytes = [0; 4];
@@ -63,4 +78,18 @@ fn encoded(text: &str, kept: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::file_name_for;
+
+    #[test]
+    fn odd_names_stay_in_their_folder_and_are_short_enough() {
+        assert_eq!(file_name_for(".."), "%2E%2E");
+        assert_eq!(file_name_for("../a"), "..%2Fa");
+        let (long, other) = ("é".repeat(120), "é".repeat(121));
+        assert_eq!(file_name_for(&long).len(), 200);
+        assert_ne!(file_name_for(&long), file_name_for(&other));
+    }
 }

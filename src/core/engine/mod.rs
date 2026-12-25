@@ -192,6 +192,9 @@ pub struct Rendered {
     pub asked_for: BTreeMap<String, bool>,
     /// The `{% layout %}` tags that ran, each once.
     pub layout_tags: Vec<LayoutTag>,
+    /// The files that a part of the render came to, named as in `Render`. A snippet or block
+    /// behind a condition that isn't met is not among them.
+    pub begun_files: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

@@ -60,6 +60,11 @@ class Templates
     file.template
   end
 
+  # The names of the files that this render has come to.
+  def begun_files
+    @used_files.keys
+  end
+
   # Tags that Shopify doesn't have, in all files of this render, run or not.
   def misspelled_tags(shopify_tags)
     @used_files.flat_map do |name, file|

@@ -186,10 +186,27 @@ fn format_rendered(rendered: &Rendered) -> String {
     for file in &rendered.not_used {
         text.push_str(&format!("Nothing that gate renders uses {file}\n"));
     }
+    text.push_str(&format_not_run(rendered));
     text.push_str(
         "gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
     );
     text
+}
+
+/// A mistake in these files isn't found.
+fn format_not_run(rendered: &Rendered) -> String {
+    let files = &rendered.not_run;
+    if files.is_empty() {
+        return String::new();
+    }
+    if !rendered.has_named_files {
+        let files = count(files.len(), "Liquid file");
+        return format!("No code ran in {files}, which --format json lists under notRun\n");
+    }
+    let lines = files.iter().map(|file| {
+        format!("No code ran in {file}, because no page got to the place that uses it\n")
+    });
+    lines.collect()
 }
 
 /// Empty when the baseline changed nothing.

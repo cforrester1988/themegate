@@ -65,7 +65,7 @@ fn without_line_number(message: &str) -> String {
 
 /// FNV-1a with 64 bits. Baselines are kept for years, and Rust's own hasher may
 /// give other results in its next version.
-fn hash(text: &str) -> String {
+pub fn hash(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in text.bytes() {
         hash ^= u64::from(byte);

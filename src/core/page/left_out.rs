@@ -26,7 +26,7 @@ impl PageBuilder<'_> {
                 });
             } else if path.starts_with("sections/") && !self.asked_files.contains_key(path) {
                 let reason =
-                    format!("{path}, which no layout or Liquid template asks for by its name");
+                    format!("{path}, which no rendered layout or template asks for by its name");
                 self.left_out.push(reason);
             }
         }

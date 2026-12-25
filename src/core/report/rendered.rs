@@ -25,6 +25,11 @@ pub struct Rendered {
     pub left_out: BTreeMap<String, usize>,
     /// The files that the user named and that nothing rendered uses.
     pub not_used: Vec<String>,
+    /// The Liquid files that no render came to, such as a snippet behind a condition that isn't
+    /// met. When the user named files, only those of them. None is in `not_used` too.
+    pub not_run: Vec<String>,
+    /// Whether the user named files.
+    pub has_named_files: bool,
 }
 
 impl Rendered {
