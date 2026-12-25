@@ -110,7 +110,7 @@ fn narrowed(declared: Type, passed: Type) -> Type {
     let fits = match &declared {
         Type::Unknown(_) => true,
         Type::UnclearMetaobject(_) => passed.possible().iter().all(is_metaobject),
-        // `{object[]}` or `{metaobject[]}`
+        // `{string[]}` or `{metaobject[]}`
         Type::List(item) if matches!(**item, Type::Unknown(_) | Type::UnclearMetaobject(_)) => {
             passed.possible().iter().all(Type::is_list)
         }

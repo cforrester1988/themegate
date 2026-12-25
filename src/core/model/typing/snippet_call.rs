@@ -15,11 +15,10 @@ use crate::core::shopify::render_tag::Passes;
 use crate::core::shopify::render_tag::RenderTag;
 
 /// Nothing when it isn't written out which snippet it is. `value_of` gives what's known here of
-/// something in the code, and `surely_runs` is whether the code gets here every time.
+/// something in the code.
 pub fn snippet_call(
     tag: &RenderTag,
     context: &Context,
-    surely_runs: bool,
     value_of: &impl Fn(&Expression) -> Value,
 ) -> Option<SnippetCall> {
     let snippet = tag.snippet.clone()?;
@@ -56,7 +55,7 @@ pub fn snippet_call(
     }
 
     let mut depends_on_others = false;
-    let mut is_sure = surely_runs;
+    let mut is_sure = true;
     for argument in &arguments {
         let basis = &argument.value.basis;
         depends_on_others |= !basis.parameters.is_empty();

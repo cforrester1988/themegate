@@ -69,7 +69,8 @@ pub fn combine_uses(followed: Followed, context: &Context) -> AllUses {
             operator: alone.operator,
             right,
         };
-        let callers = both(left_callers, right_callers);
+        // A mistake needs one side that's written out, so never both.
+        let callers = left_callers.or(right_callers);
         all.comparisons.push((comparison, callers));
     }
     for (alone, passed) in alone.loops.into_iter().zip(with_callers.loops) {
@@ -119,15 +120,5 @@ fn from_callers(basis: &Basis, context: &Context) -> FromCallers {
     FromCallers {
         arguments,
         is_sure: basis.is_sure,
-    }
-}
-
-fn both(left: Option<FromCallers>, right: Option<FromCallers>) -> Option<FromCallers> {
-    match (left, right) {
-        (Some(left), Some(right)) => Some(FromCallers {
-            arguments: [left.arguments, right.arguments].concat(),
-            is_sure: left.is_sure && right.is_sure,
-        }),
-        (left, right) => left.or(right),
     }
 }

@@ -86,6 +86,10 @@ fn every_way_to_pass_a_value() {
             "{% assign p = product %}{% render 'a', x: p %}{% assign p = 1 %}",
             object("product"),
         ),
+        (
+            "{% for m in product.media %}{% render 'a', x: p %}{% assign p = product %}{% endfor %}",
+            object("product"),
+        ),
     ]);
     let without_as = "{{ a.probe }}";
     let caller = "{% render 'a' with product %}";
@@ -106,6 +110,11 @@ fn every_caller_counts() {
         ("{% render 'a', x: nil %}", object("product")),
         ("{% render 'a', x: not_set %}", object("product")),
         ("{% render 'a', x: product[key] %}", UNCLEAR),
+        // This reason does help somebody who reads the snippet.
+        (
+            "{% render 'a', x: product.metafields.custom.fit %}",
+            Type::Unknown(Reason::DefinitionNotRead),
+        ),
         // It can be any snippet, but it says which names it passes.
         ("{% include name, x: collection %}", FROM_OTHER_FILE),
         ("{% include name, y: collection %}", object("product")),
@@ -193,12 +202,13 @@ fn callers_of_every_kind() {
         };
         assert_eq!(types_in(texts, &objects), [expected], "{path}");
     }
-    // A theme block isn't a snippet, and the page builder can pass it more.
+    // A theme block isn't a snippet, also when one has its name, and the page builder can pass
+    // it more.
     let texts = [
         ("blocks/a.liquid", "{{ x.probe }}"),
         (
             "sections/main.liquid",
-            "{% content_for 'block', type: 'a', id: 'b', x: product %}",
+            "{% content_for 'block', type: 'a', id: 'b', x: product %}{% render 'a', x: shop %}",
         ),
     ];
     assert_eq!(types_in(&texts, &objects), [FROM_OTHER_FILE]);
@@ -247,6 +257,10 @@ fn a_declared_type_wins_unless_it_leaves_something_open() {
         // Shopify's own themes pass a color as a `string`.
         ("{string} ", object("collection")),
         (
+            "{string[]} ",
+            Type::list_of(Type::Unknown(Reason::TextParameter)),
+        ),
+        (
             "{metaobject} ",
             Type::UnclearMetaobject(Reason::UnknownMetaobjectType),
         ),
@@ -266,7 +280,9 @@ fn a_declared_type_wins_unless_it_leaves_something_open() {
     let declared = "{% doc %}\n @param x\n{% enddoc %}{{ x.probe }}";
     let unknown = Type::Unknown(Reason::ParameterType);
     assert_eq!(types_with(declared, ""), slice::from_ref(&unknown));
-    assert_eq!(types_with(declared, "{% render 'a' %}"), [unknown]);
+    for caller in ["{% render 'a' %}", "{% render 'a', x: nil %}"] {
+        assert_eq!(types_with(declared, caller), slice::from_ref(&unknown));
+    }
 }
 
 #[test]
@@ -321,6 +337,27 @@ fn an_included_snippet_also_sees_what_its_caller_got() {
     ];
     let types = types_in(&isolated, &objects);
     assert_eq!(types[0], Type::Unknown(Reason::MaybePassed));
+
+    // Another file passes a product too, but nobody can read what this one does to `x`.
+    let unread = [
+        texts[0],
+        ("snippets/a.liquid", "{% include 'b', z: = 1 %}"),
+        (
+            "sections/main.liquid",
+            "{% render 'a', x: shop %}{% render 'b', x: product %}",
+        ),
+    ];
+    let types = types_in(&unread, &objects);
+    assert_eq!(types[0], Type::Unknown(Reason::UnreadCode));
+
+    // A template can have set `x` before the layout runs, whatever the layout passes.
+    let in_layout = [
+        texts[0],
+        ("layout/theme.liquid", "{% include 'b', x: product %}"),
+        ("templates/page.liquid", "{% assign x = shop %}"),
+    ];
+    let types = types_in(&in_layout, &objects);
+    assert_eq!(types[0], Type::Unknown(Reason::MaybeSetInTemplate));
 }
 
 /// The answer mustn't depend on which file comes first.

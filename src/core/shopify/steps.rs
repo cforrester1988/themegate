@@ -71,8 +71,6 @@ pub struct Comparison {
     /// `==`, `!=`, `<`, `<=`, `>`, `>=` or `contains`
     pub operator: &'static str,
     pub right: Operand,
-    /// Whether it only asks if there's a value, as `a == blank` does.
-    pub is_question: bool,
     /// Whether it's inside `{% snippet %}`, where names mean something else.
     pub is_in_snippet: bool,
 }
@@ -307,7 +305,6 @@ impl StepReader<'_> {
             left: to_operand(left),
             operator,
             right: to_operand(right),
-            is_question: is_question(left, right),
             is_in_snippet: self.in_inline_snippet,
         })
     }

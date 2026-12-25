@@ -77,7 +77,6 @@ pub fn find_uses(context: &Context) -> Uses {
     if follower.has_too_many_rounds() {
         // Some loops weren't repeated enough. Once more, with every name unknown.
         follower.gave_up = true;
-        follower.may_not_run = false;
         follower.uses = Uses::default();
         follower.follow(&context.file.steps, KnownNames::new());
     }
@@ -161,7 +160,7 @@ impl Follower<'_> {
                 }
                 Step::Render(tag) => {
                     let value_of = |expression: &Expression| self.value_here(expression, &names);
-                    let call = snippet_call(tag, self.context, !self.may_not_run, &value_of);
+                    let call = snippet_call(tag, self.context, &value_of);
                     self.uses.calls.extend(call);
                     self.may_not_run |= can_leave_loop(slice::from_ref(step));
                 }
@@ -310,14 +309,11 @@ impl Follower<'_> {
 
     fn compare(&mut self, comparison: &Comparison, names: &KnownNames) {
         let is_in_snippet = comparison.is_in_snippet;
-        let mut typed = TypedComparison {
+        let typed = TypedComparison {
             left: self.type_operand(&comparison.left, is_in_snippet, names),
             operator: comparison.operator,
             right: self.type_operand(&comparison.right, is_in_snippet, names),
         };
-        for side in [&mut typed.left, &mut typed.right] {
-            side.basis.is_sure &= !comparison.is_question;
-        }
         self.uses.comparisons.push(typed);
     }
 

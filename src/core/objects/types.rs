@@ -204,7 +204,6 @@ impl Type {
     pub fn leaves_something_open(&self) -> bool {
         match self {
             Type::Unknown(_) | Type::UnclearMetaobject(_) => true,
-            Type::List(item) => item.leaves_something_open(),
             Type::ValueOf(stored) => stored.holds.leaves_something_open(),
             _ => false,
         }

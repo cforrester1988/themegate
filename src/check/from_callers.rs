@@ -35,11 +35,10 @@ pub fn with_callers(verdict: Verdict, callers: Option<&FromCallers>) -> Verdict 
 fn describe_origin(callers: &FromCallers) -> String {
     let mut arguments: Vec<String> = Vec::new();
     for (name, place) in &callers.arguments {
-        let argument = format!("`{name}` (as in {}:{})", place.path, place.start.line);
-        // Both sides of a comparison can have it.
-        if !arguments.contains(&argument) {
-            arguments.push(argument);
-        }
+        arguments.push(format!(
+            "`{name}` (as in {}:{})",
+            place.path, place.start.line
+        ));
     }
     format!(
         "This is about what other files pass as {}.",
@@ -113,6 +112,64 @@ mod tests {
         assert_eq!(verdicts(key, &[PRODUCT]), [both]);
     }
 
+    const KEY: &str = "`key` (as in sections/main.liquid:1).";
+
+    #[test]
+    fn a_key_can_be_made_from_what_callers_pass() {
+        let with_e = "{% assign k = key | append: 'e' %}{{ product[k] }}";
+        let computed = "the property's name is only known when the page is built";
+        for (snippet, callers, expected) in [
+            (
+                "{% assign k = '' | append: key %}{{ product[k] }}",
+                &["{% render 'a', key: 'titel' %}"][..],
+                KEY,
+            ),
+            (with_e, &["{% render 'a', key: 'titl' %}"], "fine"),
+            // The second one makes it `e`.
+            (
+                with_e,
+                &["{% render 'a', key: 'titl' %}", "{% render 'a' %}"],
+                KEY,
+            ),
+            (
+                "{{ product[key] }}",
+                &["{% assign keys = 'titel,zzz' | split: ',' %}{% render 'a' for keys as key %}"],
+                KEY,
+            ),
+            // Shopify has a `page_title` too, and the second one leaves that as it is.
+            (
+                "{{ product[page_title] }}",
+                &["{% render 'a', page_title: 'title' %}", "{% render 'a' %}"],
+                computed,
+            ),
+        ] {
+            assert_eq!(verdicts(snippet, callers), [expected], "{snippet}");
+        }
+    }
+
+    #[test]
+    fn arguments_that_are_unclear_are_listed_once() {
+        let theme = typed_theme_of(&[
+            ("snippets/a.liquid", "{% include 'b' %}"),
+            ("snippets/b.liquid", "{{ x.title }}{{ y.title }}"),
+            (
+                "sections/main.liquid",
+                "{% render 'a', x: product, y: product %}\n\
+                 {% render 'a', x: product[z],\n y: product[z] %}",
+            ),
+        ]);
+        let mut found = Vec::new();
+        for place in theme.types.unwrap().unclear_arguments {
+            found.push(format!("{}:{}", place.path, place.start.line));
+        }
+        let expected = [
+            "sections/main.liquid:2",
+            "sections/main.liquid:3",
+            "snippets/a.liquid:1",
+        ];
+        assert_eq!(found, expected);
+    }
+
     #[test]
     fn code_in_a_setting_can_render_a_snippet_too() {
         let settings = |code: &str| {
@@ -174,6 +231,7 @@ mod tests {
             "{% for x in list %}{{ item.author }}{% endfor %}",
             "{% for x in list %}{% else %}{{ item.author }}{% endfor %}",
             "{% if type == 'product' %}{% break %}{% endif %}{{ item.author }}",
+            "{% break %}{{ item.author }}",
             "{% include 'other' %}{{ item.author }}",
             "{% if key == 'author' %}{{ item[key] }}{% endif %}",
             // The condition decides what a name is, further up.
@@ -182,6 +240,7 @@ mod tests {
             "{% assign k = 'title' %}{% if type == 'article' %}{% assign k = 'author' %}{% endif %}\
              {{ item[k] }}",
             // Nothing passes `x` yet.
+            "{% assign k = x | append: 'titel' %}{{ product[k] }}",
             "{% if type == 'article' %}{% assign x = product %}{% endif %}{{ x.author }}",
             "{% if key == 'x' %}{% assign x = product %}{% endif %}{% assign y = x %}{{ y.author }}",
             "{% capture k %}author{% endcapture %}\
@@ -309,6 +368,10 @@ mod tests {
         let always = "{% render 'a', item: item %}";
         let origin = "`item` (as in snippets/b.liquid:1).";
         assert_eq!(with_call(always, snippet, ""), [origin]);
+        let of_list = "{% for x in list %}{% render 'a', item: x %}{% endfor %}";
+        let list = "{% render 'b', list: product.media %}";
+        let missing = "{{ item.zzz }}";
+        assert_eq!(with_call(of_list, missing, list), ["for something else"]);
         // It passes on what it says itself.
         let own = "{% if type == 'article' %}{% render 'a', item: product %}{% endif %}";
         assert_eq!(with_call(own, snippet, ""), [origin]);

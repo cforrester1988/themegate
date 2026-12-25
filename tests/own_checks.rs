@@ -929,7 +929,8 @@ fn a_value_is_followed_into_the_snippet_that_gets_it() {
 {% if fit == 'regulr' %}{{ other.title }}{% endif %}
 {% assign text = fit | append: '' %}{% case text %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
 {% if large %}{% if fit == 'large' %}{% endif %}{% endif %}{% unless fit %}{% endunless %}{% if large %}{% if fit == true %}{% endif %}{% endif %}
-{% for size in sizes %}{{ size.width }}{% endfor %}";
+{% for size in sizes %}{{ size.width }}{% endfor %}
+{% if card.metafields.custom.fit.value == 'x' %}{% endif %}";
     let section = "\
 {% assign fit = product.metafields.custom.fit.value %}
 {% render 'fit', fit: fit, sizes: product.metafields.custom.sizes, other: product[key] %}";
@@ -972,6 +973,15 @@ snippets/fit.liquid:1:14: warning[MetafieldValue]: `regulr` isn't one of the cho
     let for_something_else =
         "it doesn't work with what other files pass now, but it may be meant for something else";
     assert_eq!(unchecked[for_something_else], 2, "{unchecked}");
+    // No file passes a `card`.
+    let maybe_passed = "nothing here gives the name a value, but another file may";
+    assert_eq!(unchecked[maybe_passed], 1, "{unchecked}");
+
+    // An argument matters only when it leaves something unchecked.
+    let without_reads = [&files[..3], &[("snippets/fit.liquid", "{{ other }}")]].concat();
+    let folder = theme("own-callers-unused", &without_reads);
+    let run = gate_check("own-callers-unused", &folder, &[]);
+    assert!(!run.stdout.contains("gate can't tell"), "{}", run.stdout);
 
     // A template that can't be opened, here because it's a folder, can pass anything.
     let config = format!("{config}ignore: [templates/old.json]\n");

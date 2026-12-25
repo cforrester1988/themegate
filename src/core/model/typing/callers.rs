@@ -192,9 +192,8 @@ fn passed_to(
     calls: &[&SnippetCall],
     unknown: &UnknownNames,
 ) -> BTreeMap<String, Passed> {
-    let is_snippet = context.file.kind == FileKind::Snippet;
     let mut calls = calls.to_vec();
-    calls.retain(|call| is_snippet && call.snippet == context.file.name);
+    calls.retain(|call| call.snippet == context.file.name);
     let mut passed = BTreeMap::new();
     for name in context.passed.keys() {
         passed.insert(name.clone(), passed_by_all(name, &calls));
