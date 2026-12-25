@@ -89,21 +89,21 @@ The two that stay open are `background_color_` with a value from a setting after
 `UndefinedSetting` doesn't use known texts. A trial that did would decide 9 of the 15 computed keys on Horizon, 11 of 32 on the private theme and none of 2 on KS BootShop, without a report. It costs 0.1 s of user time more on Horizon, 0.15 s on Dawn and 0.4 s on the private theme, because the types are then worked out in every run.
 
 ### Speed
-`844bf69` against `ea8aa09`, which also lacks what `main` got since then. Medians of 7 runs each, or 3 for the last three themes, old and new in turn, at a lowered priority with a load of 1.4 to 2.9. Each cell is before / now.
+`1808c1f` against `ea8aa09`, which also lacks what `main` got since then. Medians of 7 runs each, 15 for Horizon with types and 3 for the last three themes, old and new in turn, at a lowered priority on a busy computer, with a load of 2 to 10. Each cell is before / now.
 
 | Theme | Checks | User time in s | Wall time in s | Memory in MB |
 | --- | --- | --- | --- | --- |
-| Horizon | default | 1.05 / 0.98 | 0.71 / 0.68 | 87 / 88 |
-| | with types | 1.16 / 1.29 | 0.83 / 0.94 | 87 / 89 |
-| Dawn | default | 0.48 / 0.47 | 0.44 / 0.44 | 77 / 77 |
-| | with types | 0.53 / 0.52 | 0.48 / 0.49 | 76 / 78 |
-| The private theme | default | 1.10 / 1.15 | 0.69 / 0.73 | 95 / 96 |
-| | with types | 1.40 / 1.69 | 0.93 / 1.21 | 97 / 100 |
-| Balx | property checks | 3.99 / 3.56 | 3.85 / 3.57 | 88 / 93 |
-| biblesocks | property checks | 34.27 / 28.74 | 34.32 / 29.64 | 118 / 133 |
-| Ickle-Bubba | with types | 15.43 / 6.78 | 15.19 / 6.16 | 695 / 699 |
+| Horizon | default | 1.02 / 1.06 | 0.70 / 0.72 | 87 / 89 |
+| | with types | 1.10 / 1.21 | 0.76 / 0.88 | 87 / 89 |
+| Dawn | default | 0.61 / 0.61 | 0.58 / 0.51 | 76 / 77 |
+| | with types | 0.49 / 0.52 | 0.46 / 0.50 | 76 / 77 |
+| The private theme | default | 1.09 / 1.09 | 0.71 / 0.71 | 95 / 97 |
+| | with types | 1.31 / 1.41 | 0.89 / 0.98 | 97 / 100 |
+| Balx | property checks | 3.11 / 2.76 | 3.09 / 2.73 | 88 / 90 |
+| biblesocks | property checks | 24.54 / 26.04 | 24.51 / 26.13 | 119 / 134 |
+| Ickle-Bubba | with types | 11.88 / 6.50 | 11.45 / 6.09 | 696 / 700 |
 
-All three themes with a limit in the overview stay below it. Horizon with all checks on types is the closest, with 0.94 s of 1 s. The last three are public themes with much code from page builders.
+All three themes with a limit in the overview stay below it. Horizon with all checks on types is the closest to its 1 s. An earlier 7 runs at the same commit gave a median of 1.00 s there, against 0.80 s before, but the least processor time was the same for both builds, so that's the load. The last three are public themes with much code from page builders.
 
 ### Deliberate breaks
 The code for callers, for `replace` and for questions was broken on purpose in 149 ways, each against all tests. The ones that no test noticed got a test, or the code went because it had no effect. Two are left that no small theme shows:
