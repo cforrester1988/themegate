@@ -51,7 +51,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 - **One item at a time on shared files.** Items 2 to 5 build on each other. After 5, items 7 and 11 can run side by side, and so can 12 with either. Items 8, 9, 10 and 19 to 21 all touch the type model, so they go one after another. Item 18 adds a reader and a model of its own to the core and shares only the config reader, so it can start right after 1 and run beside 2 to 7. The numbers are names, not the order: the table is the order.
 - **The trial runs alongside.** Item 6 starts when 5 is merged and doesn't hold up the stages after it. It's judged before item 14 publishes anything.
 - **Readable before merged.** Every branch follows the code rules in the architecture spec, and every review includes its reading part (CR7). A branch that works but is hard to follow isn't done.
-- **Gate before anything public.** Item 14 may build and test packages privately. Making the repository public, reserving names and publishing each need the user's yes at that moment.
+- **Gate before anything public.** Item 14 may build and test packages privately. Reserving names and publishing each need the user's yes at that moment.
 - **Rendering comes early (D32).** The user wants fast rendering during development, for single files and whole projects, so that small mistakes are gone before the final preview on Shopify. Item 15 shares nothing with 7 and 8, so it can run beside them. The other rendering items go one after another, because they share the core's engine folder, but they can run beside 9 and 19 to 22. Before each, check whether Shopify has released its own local renderer.
 - **Item 14 can move earlier.** It needs only stage 1, so it can go ahead of 7 to 13 if the user wants to publish sooner.
 - **Before each stage,** look at the `theme-check` releases and Shopify's changelog for a check that does the same job. If Shopify has shipped it, drop ours and record that in decisions.md.
@@ -60,7 +60,7 @@ Themegate is a small command-line toolkit for people who build Shopify themes an
 ## When to stop
 
 - Shopify ships its own fast `theme check` program with an undefined-settings check. Keep only what it still misses.
-- The trial caught nothing that Theme Check missed. Keep the tool private and skip the release.
+- The trial caught nothing that Theme Check missed. Skip the release.
 - Object properties can't get below 1 wrong report in 20 after two rounds of corrections. Leave them behind their option and go on.
 - The engine needs over 10 seconds to parse Horizon, or `gate render` over 30 for the private theme. Stop and ask before building more on it.
 - `gate render` isn't used, or finds nothing. It's judged after 10 days on which theme code was changed, with a log like the trial's. Item 26 starts only if it found something that `gate check` missed, or if the user wants it anyway. Tests (16) and sample data (25) don't wait for that.
