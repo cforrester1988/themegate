@@ -16,6 +16,7 @@ use crate::core::objects::reason::Reason;
 use crate::core::objects::types::Type;
 use crate::core::project::files::FileKind;
 use crate::core::shopify::liquid_file::Call;
+use crate::core::shopify::liquid_file::LiquidFile;
 
 /// A snippet that renders itself with `key | append: 'x'` never settles. Horizon and Dawn need
 /// fewer than 10.
@@ -48,6 +49,15 @@ pub fn follow_files(contexts: &mut [Context], calls_elsewhere: Option<&[Call]>) 
 }
 
 fn add_passed_values(contexts: &mut [Context], followed: &mut [Followed], elsewhere: &[Call]) {
+    let callers = files_that_render_snippets(contexts);
+    let mut unknown = find_unread_calls(contexts, &callers, followed);
+    add_names_from_elsewhere(contexts, elsewhere, &mut unknown);
+    mark_rendered(contexts, &all_calls(&callers, followed), &unknown);
+    follow_until_nothing_changes(contexts, followed, &callers, unknown);
+}
+
+/// Sorted by path, so the order of the files doesn't matter.
+fn files_that_render_snippets(contexts: &[Context]) -> Vec<usize> {
     let mut callers = Vec::new();
     for (file, context) in contexts.iter().enumerate() {
         if context.file.calls.iter().any(|call| is_for_snippet(&call)) {
@@ -55,7 +65,14 @@ fn add_passed_values(contexts: &mut [Context], followed: &mut [Followed], elsewh
         }
     }
     callers.sort_by_key(|file| &contexts[*file].file.source.path);
-    let mut unknown = find_unread_calls(contexts, &callers, followed);
+    callers
+}
+
+fn add_names_from_elsewhere(
+    contexts: &[Context],
+    elsewhere: &[Call],
+    unknown: &mut [UnknownNames],
+) {
     for call in elsewhere.iter().filter(is_for_snippet) {
         for index in snippets_named(call.name.as_deref(), contexts) {
             for argument in &call.arguments {
@@ -63,8 +80,12 @@ fn add_passed_values(contexts: &mut [Context], followed: &mut [Followed], elsewh
             }
         }
     }
-    // So a snippet that renders itself doesn't take its own names for unknown.
-    for call in all_calls(&callers, followed) {
+}
+
+/// Also notes which names each snippet gets, so one that renders itself doesn't take its own
+/// names for unknown.
+fn mark_rendered(contexts: &mut [Context], calls: &[&SnippetCall], unknown: &[UnknownNames]) {
+    for call in calls {
         for index in snippets_named(Some(&call.snippet), contexts) {
             contexts[index].is_rendered = true;
             for argument in &call.arguments {
@@ -73,41 +94,60 @@ fn add_passed_values(contexts: &mut [Context], followed: &mut [Followed], elsewh
             }
         }
     }
-    for (context, unknown) in contexts.iter_mut().zip(&unknown) {
+    for (context, unknown) in contexts.iter_mut().zip(unknown) {
         context.is_rendered |= !unknown.is_empty();
     }
+}
 
-    // Following a file is what takes the time, so only those that get something else than in
-    // the round before are followed again.
+/// Following a file is what takes the time, so only those that get something else than in the
+/// round before are followed again.
+fn follow_until_nothing_changes(
+    contexts: &mut [Context],
+    followed: &mut [Followed],
+    callers: &[usize],
+    mut unknown: Vec<UnknownNames>,
+) {
     let mut changed: Vec<usize> = (0..contexts.len()).collect();
     changed.retain(|index| contexts[*index].is_rendered);
     for round in 0.. {
-        for file in &callers {
+        for file in callers {
             if changed.contains(file) {
                 followed[*file].with_callers = Some(find_uses(&contexts[*file]));
             }
         }
-        changed.clear();
-        let calls = all_calls(&callers, followed);
-        for index in 0..contexts.len() {
-            let passed = passed_to(&contexts[index], &calls, &unknown[index]);
-            if passed == contexts[index].passed {
-                continue;
-            }
-            if round > MAX_ROUNDS {
-                for (name, passed) in &passed {
-                    if contexts[index].passed.get(name) != Some(passed) {
-                        unknown[index].insert(name.clone(), Reason::FromOtherFile);
-                    }
-                }
-            }
-            changed.push(index);
-            contexts[index].passed = passed;
-        }
+        let calls = all_calls(callers, followed);
+        changed = pass_values(contexts, &calls, &mut unknown, round > MAX_ROUNDS);
         if changed.is_empty() && !add_names_without_value(contexts, &mut unknown) {
             return;
         }
     }
+}
+
+/// Gives each file what the calls pass to it, and returns the files for which that changed.
+/// With `gives_up`, the names that changed are unknown from the next round on.
+fn pass_values(
+    contexts: &mut [Context],
+    calls: &[&SnippetCall],
+    unknown: &mut [UnknownNames],
+    gives_up: bool,
+) -> Vec<usize> {
+    let mut changed = Vec::new();
+    for (index, context) in contexts.iter_mut().enumerate() {
+        let passed = passed_to(context, calls, &unknown[index]);
+        if passed == context.passed {
+            continue;
+        }
+        if gives_up {
+            for (name, passed) in &passed {
+                if context.passed.get(name) != Some(passed) {
+                    unknown[index].insert(name.clone(), Reason::FromOtherFile);
+                }
+            }
+        }
+        changed.push(index);
+        context.passed = passed;
+    }
+    changed
 }
 
 /// What the callers pass, as far as that's known by now.
@@ -164,12 +204,8 @@ fn find_unread_calls(
         let Context { file, meanings, .. } = &contexts[*caller];
         for call in file.calls.iter().filter(is_for_snippet) {
             let name = call.name.as_deref();
-            let all = file.calls.iter().filter(is_for_snippet);
-            let all = all.filter(|other| other.name == call.name).count();
-            let calls = calls_of(&followed[*caller]).iter();
-            let calls = calls.filter(|other| Some(other.snippet.as_str()) == name);
-            // One of them is in code that has no steps, and it can be this one.
-            if calls.count() == all {
+            // Which of the calls with this name it is isn't known, so it can be this one.
+            if !has_unread_call(name, file, &followed[*caller]) {
                 continue;
             }
             for index in snippets_named(name, contexts) {
@@ -184,6 +220,16 @@ fn find_unread_calls(
         }
     }
     unknown
+}
+
+/// Whether the file has a call of this name in code that couldn't be read. The other calls were
+/// all found when it was followed.
+fn has_unread_call(name: Option<&str>, file: &LiquidFile, followed: &Followed) -> bool {
+    let calls = file.calls.iter().filter(is_for_snippet);
+    let all = calls.filter(|call| call.name.as_deref() == name).count();
+    let calls = calls_of(followed).iter();
+    let read = calls.filter(|call| Some(call.snippet.as_str()) == name);
+    read.count() != all
 }
 
 /// What a snippet gets for each name that any call gives it.
