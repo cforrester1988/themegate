@@ -20,18 +20,10 @@ use crate::core::report::rendered::Rendered;
 /// sees that the line goes on and writes `...` there.
 const NEAR: usize = 1_000;
 
-pub fn format(report: &Report, colour: bool) -> String {
-    let renderer = if colour {
-        Renderer::styled()
-    } else {
-        Renderer::plain()
-    };
+const NOT_FINISHED: &str = "This run isn't finished, so there can be more to find.\n";
 
-    let mut text = String::new();
-    for finding in &report.findings {
-        text.push_str(&format_finding(finding, &renderer));
-        text.push_str("\n\n");
-    }
+pub fn format(report: &Report, colour: bool) -> String {
+    let mut text = format_findings(&report.findings, colour);
     text.push_str(&format_extensions(report));
     text.push_str(&format_summary(report));
     text.push('\n');
@@ -44,7 +36,36 @@ pub fn format(report: &Report, colour: bool) -> String {
         text.push('\n');
     }
     if !report.is_finished() {
-        text.push_str("This run isn't finished, so there can be more to find.\n");
+        text.push_str(NOT_FINISHED);
+    }
+    text
+}
+
+/// Each finding with its line of code.
+pub fn format_findings(findings: &[Finding], colour: bool) -> String {
+    let renderer = if colour {
+        Renderer::styled()
+    } else {
+        Renderer::plain()
+    };
+    let mut text = String::new();
+    for finding in findings {
+        text.push_str(&format_finding(finding, &renderer));
+        text.push_str("\n\n");
+    }
+    text
+}
+
+/// How many findings there are, on one line, and whether there can be more.
+pub fn format_total(report: &Report) -> String {
+    let mut text = String::new();
+    // "0 errors" would look like a clean result of a run that didn't look at anything.
+    if report.is_finished() || !report.files.is_empty() {
+        text.push_str(&format_summary(report));
+        text.push('\n');
+    }
+    if !report.is_finished() {
+        text.push_str(NOT_FINISHED);
     }
     text
 }

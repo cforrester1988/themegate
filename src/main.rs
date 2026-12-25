@@ -21,6 +21,8 @@ use crate::core::report::Severity;
 use crate::core::report::format_stopped;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
+use crate::core::report::watched::format_stopped_line;
+use crate::core::watch::Style;
 
 /// Checks and tools for Shopify themes and apps
 #[derive(Parser)]
@@ -49,6 +51,22 @@ enum Command {
         /// How to print the result
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
+
+        /// Stay open and check again after every save
+        #[arg(long, conflicts_with = "fail_level")]
+        watch: bool,
+
+        /// With --watch, print every finding after each run and not only what changed
+        #[arg(long, requires = "watch")]
+        list_all: bool,
+    },
+    /// One of the checks of `gate check --watch`, for gate itself
+    #[command(name = check::own_program::COMMAND, hide = true)]
+    CheckForWatch {
+        path: PathBuf,
+
+        #[arg(long)]
+        no_baseline: bool,
     },
     /// Render a theme's pages and find what prints an error
     Render {
@@ -106,7 +124,29 @@ fn main() -> ExitCode {
             no_baseline,
             fail_level,
             format,
+            watch: false,
+            ..
         } => end_with_report(check::run(&path, !no_baseline, fail_level, format), format),
+        Command::Check {
+            path,
+            no_baseline,
+            format,
+            list_all,
+            ..
+        } => match watch_style(format, list_all) {
+            Some(style) => {
+                // Not 0 or 1, which stand for a finished run.
+                let ended = check::watch(&path, !no_baseline, style);
+                end_after_printing(ended, ExitCode::from(2))
+            }
+            None => end_with_report(Err(no_github_format()), format),
+        },
+        Command::CheckForWatch { path, no_baseline } => {
+            match check::own_program::answer(&path, !no_baseline) {
+                Ok(text) => print_result(&text, ExitCode::SUCCESS),
+                Err(_) => ExitCode::from(2),
+            }
+        }
         Command::Render {
             paths,
             output,
@@ -135,6 +175,21 @@ fn main() -> ExitCode {
     }
 }
 
+/// Nothing for a format that `--watch` doesn't have.
+fn watch_style(format: Format, list_all: bool) -> Option<Style> {
+    match format {
+        Format::Text if list_all => Some(Style::Everything),
+        Format::Text => Some(Style::Changes),
+        Format::Json => Some(Style::Json),
+        Format::Github => None,
+    }
+}
+
+fn no_github_format() -> Problem {
+    let message = "--watch can't be used with --format github, which is for one run in a workflow";
+    Problem::new(ProblemCode::WrongOptions, message)
+}
+
 /// `result` has the text to print and the code to end with, or why nothing was looked at.
 fn end_with_report(result: Result<(String, u8), Problem>, format: Format) -> ExitCode {
     match result {
@@ -156,18 +211,27 @@ fn end_without_command(message: &clap::Error) -> ExitCode {
     let text = message.to_string();
     let text = text.trim_start_matches("error: ").trim_end();
     let problem = Problem::new(ProblemCode::WrongOptions, text);
-    let format = requested_format(env::args_os());
-    print_result(&format_stopped(problem, format), ExitCode::from(2))
+    let options = options_in(env::args_os());
+    let format = requested_format(&options);
+    let text = if format == Format::Json && options.contains(&"--watch".to_string()) {
+        format_stopped_line(problem)
+    } else {
+        format_stopped(problem, format)
+    };
+    print_result(&text, ExitCode::from(2))
+}
+
+/// Only paths come after `--`.
+fn options_in(arguments: impl Iterator<Item = OsString>) -> Vec<String> {
+    arguments
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .take_while(|argument| argument != "--")
+        .collect()
 }
 
 /// The format that wrong options ask for. Clap doesn't say what it understood of
 /// them, and a script that wants JSON needs it most when something is wrong.
-fn requested_format(arguments: impl Iterator<Item = OsString>) -> Format {
-    // Only paths come after `--`.
-    let options: Vec<String> = arguments
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .take_while(|argument| argument != "--")
-        .collect();
+fn requested_format(options: &[String]) -> Format {
     // One text, so `--format json` and `--format=json` look the same.
     let options = options.join(" ").replace("--format=", "--format ");
     // The space after a name keeps `--format jsonl` from counting as JSON.
@@ -204,7 +268,7 @@ fn end_after_printing(printed: io::Result<()>, code: ExitCode) -> ExitCode {
 mod tests {
     use std::ffi::OsString;
 
-    use super::requested_format;
+    use super::{options_in, requested_format};
     use crate::core::report::Format;
 
     #[test]
@@ -220,7 +284,7 @@ mod tests {
             ("gate check a b -- --format json", Format::Text),
         ] {
             let list = arguments.split(' ').map(OsString::from);
-            assert_eq!(requested_format(list), expected, "{arguments}");
+            assert_eq!(requested_format(&options_in(list)), expected, "{arguments}");
         }
     }
 }

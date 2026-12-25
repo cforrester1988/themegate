@@ -1,0 +1,156 @@
+//! One look at the files that a run reads. It asks the system for the size and the times of
+//! each and opens none, so it can be done several times a second.
+
+use std::collections::BTreeMap;
+use std::collections::BTreeSet;
+use std::fs;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use crate::core::project::THEME_FOLDERS;
+use crate::core::project::all_files::find_all_files;
+use crate::core::project::app_paths::full_path;
+use crate::core::project::extension_folders::names_in;
+use crate::core::project::extension_folders::search;
+use crate::core::watch::places::Places;
+
+/// What was at each path. A file that a folder doesn't hold any more has no entry.
+#[derive(PartialEq)]
+pub struct Look {
+    seen: BTreeMap<PathBuf, Seen>,
+}
+
+#[derive(PartialEq)]
+enum Seen {
+    File {
+        size: u64,
+        written: Option<SystemTime>,
+        /// The seconds and nanoseconds of the last change of anything about the file. Only this
+        /// one tells of new permissions, and of another file that was moved here.
+        changed: (i64, i64),
+    },
+    /// Where it really is, because a link can be made to point to another folder.
+    Folder(PathBuf),
+    Nothing,
+    /// With the reason.
+    Unreadable(String),
+}
+
+impl Look {
+    pub fn at(places: &Places) -> Look {
+        let mut look = Look {
+            seen: BTreeMap::new(),
+        };
+        for path in &places.paths {
+            look.add(path);
+        }
+        for folder in &places.toml_folders {
+            look.add_toml_files(folder);
+        }
+        for root in &places.theme_roots {
+            look.add_theme(root);
+        }
+        for (app, directory) in &places.searches {
+            look.add_search(app, directory);
+        }
+        look
+    }
+
+    /// The paths where something else was seen, or something in only one of the two.
+    pub fn differences(&self, other: &Look) -> BTreeSet<PathBuf> {
+        let is_different = |path: &&PathBuf| self.seen.get(*path) != other.seen.get(*path);
+        let paths = self.seen.keys().chain(other.seen.keys());
+        paths.filter(is_different).cloned().collect()
+    }
+
+    fn add(&mut self, path: &Path) {
+        let seen = see(path).unwrap_or_else(|error| {
+            // A link to nothing isn't the same as nothing: gate can't read it.
+            if error.kind() == io::ErrorKind::NotFound && !path.is_symlink() {
+                Seen::Nothing
+            } else {
+                Seen::Unreadable(error.to_string())
+            }
+        });
+        self.seen.insert(path.to_path_buf(), seen);
+    }
+
+    /// Which of these a folder has tells whether it's an app or an extension.
+    fn add_toml_files(&mut self, folder: &Path) {
+        for name in names_in(folder).unwrap_or_default() {
+            if name.ends_with(".toml") {
+                self.add(&folder.join(name));
+            }
+        }
+    }
+
+    fn add_theme(&mut self, root: &Path) {
+        self.add(root);
+        // Without one of them it's no theme.
+        for name in THEME_FOLDERS {
+            self.add(&root.join(name));
+        }
+        let found = find_all_files(root);
+        for file in found.files {
+            self.add(&root.join(file));
+        }
+        for (folder, reason) in found.unreadable_folders {
+            let folder = root.join(folder);
+            self.seen.insert(folder, Seen::Unreadable(reason));
+        }
+        self.add_assets(&root.join("assets"));
+    }
+
+    /// Rules ask whether an asset is there and how large it is, and read the CSS and JavaScript.
+    fn add_assets(&mut self, folder: &Path) {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                // A link could lead back to a folder above.
+                if !path.is_symlink() {
+                    self.add_assets(&path);
+                }
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // Editors keep what isn't saved yet in hidden files.
+            if !name.starts_with('.') || name.ends_with(".css") || name.ends_with(".js") {
+                self.add(&path);
+            }
+        }
+    }
+
+    /// The files that describe an extension, and whatever hides one.
+    fn add_search(&mut self, app: &Path, directory: &str) {
+        let search = search(app, directory);
+        for file in &search.files {
+            self.add(&full_path(app, file));
+        }
+        for problem in search.problems {
+            let path = full_path(app, &problem.path.unwrap_or_default());
+            self.seen.insert(path, Seen::Unreadable(problem.message));
+        }
+        let directory = app.join(directory);
+        let fitting = if search.has_fitting_folder {
+            Seen::Folder(directory.clone())
+        } else {
+            Seen::Nothing
+        };
+        self.seen.entry(directory).or_insert(fitting);
+    }
+}
+
+fn see(path: &Path) -> io::Result<Seen> {
+    let metadata = fs::metadata(path)?;
+    if metadata.is_dir() {
+        return Ok(Seen::Folder(fs::canonicalize(path)?));
+    }
+    Ok(Seen::File {
+        size: metadata.len(),
+        written: metadata.modified().ok(),
+        changed: (metadata.ctime(), metadata.ctime_nsec()),
+    })
+}

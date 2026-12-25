@@ -1,6 +1,6 @@
 //! Searches the code for what the architecture spec forbids and no lint
 //! covers: AR1 (modules stay apart), AR2 (one adapter), CR4 (no unsafe code but
-//! one exception), CR5 (no macros) and D29 (gate starts no program and opens no
+//! one exception), CR5 (no macros) and D29 (gate starts no program but itself and opens no
 //! connection).
 //!
 //! It reads text, not Rust, so an import that renames a crate can get past it.
@@ -19,6 +19,9 @@ const PROGRAMS_AND_CONNECTIONS: [&str; 7] = [
     "net::",
     "std::net",
 ];
+
+/// Each check of `gate check --watch` is gate itself, started again.
+const STARTS_GATE_ITSELF: &str = "src/check/own_program.rs";
 
 #[test]
 fn code_follows_the_architecture_rules() {
@@ -95,8 +98,11 @@ fn problem_in(line: &str, file: &Path, modules: &[String]) -> Option<String> {
     let reaches_out = PROGRAMS_AND_CONNECTIONS
         .iter()
         .any(|text| line.contains(text));
-    if file.starts_with("src") && reaches_out {
-        return Some("gate starts no program and opens no connection".to_string());
+    let starts_gate = file == Path::new(STARTS_GATE_ITSELF)
+        && (line == "use std::process::Command;"
+            || line.trim() == "let mut command = Command::new(env::current_exe()?);");
+    if file.starts_with("src") && reaches_out && !starts_gate {
+        return Some("gate starts no program but itself and opens no connection".to_string());
     }
     // main.rs starts the modules, so it may name them all.
     if file == Path::new("src/main.rs") {

@@ -46,6 +46,7 @@ impl Report {
             self.add_coverage(coverage);
         }
         self.custom_checks_skipped |= extension.custom_checks_skipped;
+        self.has_newest_list |= extension.has_newest_list;
     }
 
     fn put_paths_in(&mut self, folder: &str, files_folder: &str) {

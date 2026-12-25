@@ -1,5 +1,6 @@
 //! Tells what a folder holds: a theme, an app or one of an app's extensions.
 
+pub mod all_files;
 pub mod app_files;
 pub mod app_paths;
 pub mod extension_folders;
@@ -21,7 +22,7 @@ use crate::core::report::problem::ProblemCode;
 use crate::core::shopify::config;
 
 /// The folders that Shopify's CLI looks for to recognise a theme.
-const THEME_FOLDERS: [&str; 3] = ["config", "layout", "templates"];
+pub const THEME_FOLDERS: [&str; 3] = ["config", "layout", "templates"];
 
 /// What the user asked to check. Every folder is an absolute path.
 pub enum Project {
