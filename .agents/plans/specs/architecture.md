@@ -16,6 +16,7 @@ gate (commands and options)
      ├─ engine    Shopify's Ruby Liquid, its filters and the sample store
      ├─ page      the parts of a theme's pages, with their settings, blocks and data, for the engine
      ├─ report    findings, unchecked counts, output formats, exit codes
+     ├─ watch     runs again after every save: looking, waiting, what's new and fixed, printing
      └─ baseline  the accepted findings: the file, and leaving them out of a report
 ```
 
@@ -26,11 +27,13 @@ gate (commands and options)
 - **AR3 One report.** Every module reports through the same findings type, so text, JSON and exit codes behave the same everywhere. The contract is [findings.md](findings.md).
 - **AR4 Unknown is a value.** Anything the model can't determine is an explicit "unknown" with a reason. It's never an empty list, a missing entry or a default.
 - **AR5 No hidden state.** Nothing is cached or written outside the project, except Shopify's shared copy of its object list. If a cache is ever needed, it needs a measurement that shows why.
-- **AR6 No async code and no background process.** A process that answers another program's questions and ends with it, as for tests, isn't one. The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
+- **AR6 No async code and no background process.** A process that answers another program's questions and ends with it, as for tests, isn't one. Neither is `--watch`, which stays open in front of the user and ends with the program that started it. The work is reading files, building one model and printing. Threads are fine inside a module when a measurement shows they help.
 - **AR7 Panics are bugs.** Bad input gives a finding or a clear error, never a crash. A crash inside Shopify's library ends the run with exit code 2 and a plain message.
 - **AR8 Ruby only prints.** The engine gets texts and finished values from Rust and gives back text and errors. It doesn't read files, fill in settings or choose what to render. Ruby files sit in the engine's folder, one family of filters or tags each, and the code rules hold for them too.
 
-AR1 and AR2 are checked by a test, `tests/source_rules.rs`, that searches the source for forbidden paths (`crate::check`, `theme_check::` and so on, not the bare words), so they hold without anyone remembering them. It reads text, so an import that renames a crate can get past it; the review has to catch that.
+- **AR9 gate starts no program but itself.** `gate check --watch` starts each check as `gate check-for-watch`, a command that the help doesn't list, so that it can stop one that a newer save has overtaken. The program prints the whole report, with what the public JSON leaves out. Only one file may do this, and it has no other name to start. Shopify's library runs `curl` by itself.
+
+AR1, AR2 and AR9 are checked by a test, `tests/source_rules.rs`, that searches the source for forbidden paths (`crate::check`, `theme_check::` and so on, not the bare words), so they hold without anyone remembering them. It reads text, so an import that renames a crate can get past it; the review has to catch that.
 
 ## Code
 

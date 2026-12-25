@@ -7,6 +7,7 @@ mod extensions;
 mod from_callers;
 mod metafield_value;
 mod own_check;
+pub mod own_program;
 mod property_reads;
 mod runner;
 mod similar_name;
@@ -17,10 +18,12 @@ mod unknown_object_property;
 mod unknown_property;
 mod write_baseline;
 
+use std::io;
 use std::path::Path;
 
 use crate::check::extensions::check_app;
 use crate::check::extensions::check_extension;
+use crate::check::own_program::Checks;
 use crate::core::baseline::Baseline;
 use crate::core::message::print_message;
 use crate::core::project;
@@ -37,6 +40,8 @@ use crate::core::report::problem::add_problem;
 use crate::core::shopify;
 use crate::core::shopify::SYNTAX_RULES;
 use crate::core::shopify::broken_files::find_broken_files;
+use crate::core::watch;
+use crate::core::watch::Style;
 
 pub use write_baseline::write_baseline;
 
@@ -48,6 +53,22 @@ pub fn run(
     fail_level: Severity,
     format: Format,
 ) -> Result<(String, u8), Problem> {
+    let report = check_and_leave_out_accepted(path, use_baseline)?;
+    print_messages(&report);
+    Ok((report.format(format), report.exit_code(fail_level)))
+}
+
+/// Checks again after every save, and comes back only when it can't go on.
+pub fn watch(path: &Path, use_baseline: bool, style: Style) -> io::Result<()> {
+    let mut checks = Checks {
+        path: path.to_path_buf(),
+        uses_baseline: use_baseline,
+        has_list: false,
+    };
+    watch::watch(path, use_baseline, style, |files| checks.run(files))
+}
+
+fn check_and_leave_out_accepted(path: &Path, use_baseline: bool) -> Result<Report, Problem> {
     let project = project::find_project(path)?;
     let mut report = check_project(&project)?;
     // An app has one baseline for all its extensions, so there's none for a single one.
@@ -61,8 +82,7 @@ pub fn run(
             }
         }
     }
-    print_messages(&report);
-    Ok((report.format(format), report.exit_code(fail_level)))
+    Ok(report)
 }
 
 /// Tells the user on standard error what the run left out.
@@ -142,6 +162,7 @@ fn check_folder(folder: &Path, kind: FolderKind) -> Result<Report, Problem> {
         coverage: own.coverage,
         unclear_arguments: own.unclear_arguments,
         custom_checks_skipped: checked.skipped_javascript,
+        has_newest_list: checked.has_newest_list,
         problems,
         ..Report::default()
     };
@@ -151,8 +172,8 @@ fn check_folder(folder: &Path, kind: FolderKind) -> Result<Report, Problem> {
 
 /// Also tells what the user can't see from the findings that are left.
 fn apply_baseline(baseline: &Baseline, report: &mut Report) {
-    let left_out = baseline.leave_out_accepted(report);
-    for finding in left_out {
+    baseline.leave_out_accepted(report);
+    for finding in &report.accepted {
         if SYNTAX_RULES.contains(&finding.check.as_str()) {
             name_unread_code(&finding.place, &mut report.coverage);
         }

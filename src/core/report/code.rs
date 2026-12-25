@@ -6,11 +6,11 @@ use std::rc::Rc;
 /// A piece of code in a file. It shares the text of the whole file and copies nothing.
 /// A page builder can write a file as one line, and with a copy of that line in each
 /// finding, a theme with thousands of them took gigabytes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Code {
-    file_text: Rc<str>,
-    start: usize,
-    end: usize,
+    pub(super) file_text: Rc<str>,
+    pub(super) start: usize,
+    pub(super) end: usize,
 }
 
 impl Code {

@@ -5,6 +5,7 @@
 pub mod broken_files;
 mod captured_text;
 pub mod config;
+pub mod config_files;
 pub mod connected_settings;
 pub mod docset;
 mod effects;
@@ -62,6 +63,8 @@ pub struct ShopifyRun {
     pub findings: Vec<Finding>,
     /// The folder with Shopify's object list, or nothing when there's no list to use.
     pub object_list: Option<PathBuf>,
+    /// Whether Shopify could be asked for the newest list. If not, a saved one can still do.
+    pub has_newest_list: bool,
     /// The config can turn the rules off that would report it, so a file with a
     /// syntax error isn't always in here.
     pub files_with_reported_syntax_error: HashSet<String>,
@@ -126,6 +129,7 @@ pub fn run_checks(folder: &Path) -> Result<ShopifyRun, Problem> {
         theme_root,
         findings,
         object_list,
+        has_newest_list: object_list::is_newest(&log),
         files_with_reported_syntax_error,
         problems,
         skipped_javascript,

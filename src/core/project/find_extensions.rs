@@ -15,7 +15,7 @@ use crate::core::report::problem::ProblemCode;
 
 /// Where an app has its extensions when it doesn't say. The first is what Shopify's
 /// documentation gives, and the others are how apps write it.
-const USUAL_DIRECTORIES: [&str; 3] = ["extensions", "extensions/*", "extensions/**"];
+pub const USUAL_DIRECTORIES: [&str; 3] = ["extensions", "extensions/*", "extensions/**"];
 
 #[derive(Default)]
 pub struct Extensions {
