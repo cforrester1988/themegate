@@ -59,6 +59,7 @@ pub fn read(name: &str, files: &[(&str, &str)]) -> ThemePages {
     let wanted = Wanted {
         language: &language.unwrap().unwrap_or("en".to_string()),
         states: true,
+        skips_unchanged: true,
         strict_names: false,
     };
     read_pages(&theme, &list_folder, &list, store, &wanted)

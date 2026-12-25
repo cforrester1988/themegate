@@ -16,11 +16,13 @@ use crate::core::page::AskedBy;
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
 use crate::core::page::Role;
+use crate::core::page::changed_names::names_changed_by;
 use crate::core::page::layouts::Layout;
 use crate::core::page::layouts::PageInLayout;
 use crate::core::page::layouts::USUAL_LAYOUT;
 use crate::core::page::markers::rendered_apart;
 use crate::core::page::markers::unknown;
+use crate::core::page::named_files::always_places;
 use crate::core::page::page_objects::page_objects;
 use crate::core::page::page_states::PageState;
 use crate::core::page::page_states::states_of;
@@ -30,6 +32,7 @@ use crate::core::page::template_name::is_plain_text;
 use crate::core::page::template_name::page_type_of;
 use crate::core::page::template_name::without_ending;
 use crate::core::page::used_files::ThemeUses;
+use crate::core::page::used_files::Uses;
 use crate::core::page::wrapper::read_wrapper;
 use crate::core::report::problem::Problem;
 use crate::core::report::problem::ProblemCode;
@@ -48,6 +51,8 @@ pub struct PageBuilder<'a> {
     pub strict_names: bool,
     /// Also add the pages in other states than the usual one.
     pub states: bool,
+    /// Leave out what no state can change.
+    pub skips_unchanged: bool,
 
     pub parts: Vec<PlacedPart>,
     pub left_out: Vec<String>,
@@ -66,20 +71,28 @@ pub struct Page {
     pub state: Option<&'static PageState>,
     /// What its files can read beside the store, such as `product`.
     pub objects: Map<String, Value>,
+    /// The variables that are other ones than in the usual state, such as `product`.
+    changed: BTreeSet<String>,
 }
 
 impl PageBuilder<'_> {
     /// `path` is that of a template. The usual state comes first.
     fn pages_of(&self, path: &str) -> Vec<Page> {
-        let template = without_ending(path);
-        let states = states_of(&page_type_of(template)).into_iter();
+        let states = states_of(&page_type_of(without_ending(path))).into_iter();
         let states = states.filter(|state| state.is_none() || self.states);
-        let pages = states.map(|state| Page {
+        states.map(|state| self.page_in(path, state)).collect()
+    }
+
+    /// `path` is that of a template.
+    pub fn page_in(&self, path: &str, state: Option<&'static PageState>) -> Page {
+        let (template, store) = (without_ending(path), &self.values.store);
+        let changed = state.map(|state| names_changed_by(template, state, store));
+        Page {
             template: path.to_string(),
             state,
-            objects: page_objects(template, state, &self.values.store),
-        });
-        pages.collect()
+            objects: page_objects(template, state, store),
+            changed: changed.unwrap_or_default(),
+        }
     }
 
     /// Adds the sections of a JSON template.
@@ -92,7 +105,7 @@ impl PageBuilder<'_> {
         let pages = self.pages_of(path);
         for page in &pages {
             for (name, part) in &sections {
-                if !self.can_change(part, page.state) {
+                if !self.can_change(&self.uses.of_part(part), page) {
                     continue;
                 }
                 self.add_section((path, name), page, part.clone(), None);
@@ -113,12 +126,13 @@ impl PageBuilder<'_> {
         };
         match layout {
             Layout::File(layout) => {
-                for state in states_for_layout(&pages) {
+                for page in &pages {
                     self.with_layout.push(PageInLayout {
                         template: path.to_string(),
-                        state,
+                        state: page.state,
                         layout: layout.clone(),
                         chosen_by: None,
+                        is_new: false,
                         content: content.clone(),
                     });
                 }
@@ -140,16 +154,17 @@ impl PageBuilder<'_> {
     }
 
     fn add_page_of_liquid_template(&mut self, path: &str, page: Page) {
-        let place = self.parts.len();
         let state = page.state;
-        self.add_file(PartKind::Template, path, page, None);
+        let place = self.add_file(PartKind::Template, path, page, None, false);
         // `robots.txt` isn't a page.
-        if is_plain_text(without_ending(path)) || state.is_some_and(|state| !state.is_for_layout())
-        {
+        if is_plain_text(without_ending(path)) {
             return;
         }
-        let tags = &self.parts[place].layout_tags;
+        let template = &self.parts[place];
+        let tags = &template.layout_tags;
         let chosen_by = (!tags.is_empty()).then_some(place);
+        // When the template is the same in this state, so is its choice.
+        let is_new = chosen_by.is_some() && template.state.is_some();
         let of_tags = tags.iter().filter_map(|tag| match Layout::of_tag(tag) {
             Layout::File(layout) => Some(layout),
             Layout::None | Layout::Unknown => None,
@@ -162,36 +177,47 @@ impl PageBuilder<'_> {
                 state,
                 layout,
                 chosen_by,
+                is_new,
                 content: rendered_apart(path, "", ""),
             });
         }
     }
 
-    /// Adds a file that isn't a section, and the sections that it asks for with its tags.
+    /// Adds a file that isn't a section, and the sections that it asks for with its tags. In
+    /// another state than the usual one, that's only what the state can change, unless the file
+    /// `is_new` on the page. Gives back the place of the file, which can be the usual one.
     pub fn add_file(
         &mut self,
         kind: PartKind,
         path: &str,
         mut page: Page,
         asked_by: Option<AskedBy>,
-    ) {
-        let asker = self.parts.len();
+        is_new: bool,
+    ) -> usize {
         let uses = self.uses.of_all([path.to_string()]);
-        self.parts.push(PlacedPart {
-            kind,
-            file: path.to_string(),
-            name: None,
-            page: Some(page.template.clone()),
-            state: page.state,
-            asked_by,
-            layout_tags: uses.layout_tags,
-            role: Role::Wanted,
-            render: self.render(without_ending(path), None, &page.objects),
-        });
+        let is_rendered = is_new || self.can_change(&uses, &page);
+        let usual = self.usual_place_of(path, &page);
+        let asker = usual.filter(|_| !is_rendered).unwrap_or(self.parts.len());
+        if asker == self.parts.len() {
+            self.parts.push(PlacedPart {
+                kind,
+                file: path.to_string(),
+                name: None,
+                page: Some(page.template.clone()),
+                state: page.state,
+                asked_by,
+                layout_tags: uses.layout_tags,
+                role: Role::Wanted,
+                render: self.render(without_ending(path), None, &page.objects),
+            });
+        }
         page.objects.remove("content_for_layout");
+        let text = self.files.get(path).map_or("", String::as_str);
         for file in uses.sections {
+            // Behind a condition, a section can be on the page in this state alone.
+            let may_be_new = is_new || (is_rendered && !always_places(text, &file));
             for (name, part) in self.asked_sections(&file) {
-                if !self.can_change(&part, page.state) {
+                if !may_be_new && !self.can_change(&self.uses.of_part(&part), &page) {
                     continue;
                 }
                 let asked_by = AskedBy {
@@ -201,11 +227,21 @@ impl PageBuilder<'_> {
                 self.add_section((&file, &name), &page, part, Some(asked_by));
             }
         }
+        asker
     }
 
-    /// Whether a section may be another one in this state than usual.
-    fn can_change(&self, part: &Part, state: Option<&PageState>) -> bool {
-        state.is_none_or(|state| self.uses.of_part(part).objects.contains(state.page_type))
+    /// Whether something with these uses may be another one in this state than usual.
+    fn can_change(&self, uses: &Uses, page: &Page) -> bool {
+        page.state.is_none() || !self.skips_unchanged || !uses.names.is_disjoint(&page.changed)
+    }
+
+    /// Where the layout or template is in the list for the usual state of the page.
+    fn usual_place_of(&self, path: &str, page: &Page) -> Option<usize> {
+        page.state?;
+        self.parts.iter().position(|part| {
+            let is_file = part.name.is_none() && part.file == path;
+            is_file && part.state.is_none() && part.page.as_ref() == Some(&page.template)
+        })
     }
 
     /// `place` is the file that has the section, and its name there.
@@ -252,10 +288,4 @@ impl PageBuilder<'_> {
             ..Problem::new(ProblemCode::BrokenTemplate, message)
         });
     }
-}
-
-/// The states of these pages in which their layout is rendered too.
-fn states_for_layout(pages: &[Page]) -> impl Iterator<Item = Option<&'static PageState>> {
-    let states = pages.iter().map(|page| page.state);
-    states.filter(|state| state.is_none_or(PageState::is_for_layout))
 }

@@ -3,6 +3,7 @@
 //! will tests of a theme's code.
 
 mod addresses;
+mod changed_names;
 mod colors;
 mod fonts;
 pub mod layouts;
@@ -29,6 +30,8 @@ mod used_files;
 mod wrapper;
 
 #[cfg(test)]
+mod skipped_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod whole_page_tests;
@@ -43,6 +46,7 @@ use crate::core::engine::store::Store;
 use crate::core::engine::theme_files::read_theme;
 use crate::core::engine::translations::read_editor_texts;
 use crate::core::objects::list::ObjectList;
+use crate::core::page::changed_names::names_that_change;
 use crate::core::page::page_builder::PageBuilder;
 use crate::core::page::page_states::PageState;
 use crate::core::page::part_schemas::PartSchemas;
@@ -142,6 +146,8 @@ pub struct Wanted<'a> {
     pub language: &'a str,
     /// Also the pages in other states than the usual one.
     pub states: bool,
+    /// Leave out what no state can change. Only a test does without it.
+    pub skips_unchanged: bool,
     /// Report variables and properties that don't exist.
     pub strict_names: bool,
 }
@@ -163,7 +169,8 @@ pub fn read_pages(
     let mut settings = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
     let theme_blocks = schemas.unchanged_blocks(&mut settings.for_parts);
-    let uses = ThemeUses::read(&shared.files, &theme_blocks);
+    let changing = names_that_change(&settings.for_parts.store);
+    let uses = ThemeUses::read(&shared.files, &theme_blocks, changing);
 
     let mut builder = PageBuilder {
         theme_root,
@@ -174,6 +181,7 @@ pub fn read_pages(
         static_sections: settings.static_sections,
         strict_names: wanted.strict_names,
         states: wanted.states,
+        skips_unchanged: wanted.skips_unchanged,
         parts: Vec::new(),
         left_out: Vec::new(),
         problems: schemas.problems(),

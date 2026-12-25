@@ -136,6 +136,7 @@ fn render_theme(
         let wanted = page::Wanted {
             language,
             states: is_first,
+            skips_unchanged: true,
             strict_names: checks.need_strict_names(),
         };
         let mut pages = read_pages(

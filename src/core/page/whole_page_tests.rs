@@ -18,11 +18,14 @@ const BAR: &str = "{{ section.settings.text }} {{ section.location }} {{ section
     \"default\": { \"settings\": { \"text\": \"By default\" } } }{% endschema %}";
 const EMPTY: &str = r#"{ "sections": {}, "order": [] }"#;
 
-/// Every part with the place that a user sees, and what it prints.
+/// Every part in its usual state with the place that a user sees, and what it prints.
 fn render_by_place(name: &str, files: &[(&str, &str)]) -> BTreeMap<String, Rendered> {
     let pages = read(name, files);
-    let places = pages.parts.iter().map(|part| part.place());
-    places.zip(render(name, files)).collect()
+    let parts = pages.parts.iter().zip(render(name, files));
+    let usual = parts.filter(|(part, _)| part.state.is_none());
+    usual
+        .map(|(part, rendered)| (part.place(), rendered))
+        .collect()
 }
 
 /// The folder of a test stays, so each test that expects a file to be missing has its own.

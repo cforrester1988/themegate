@@ -25,7 +25,11 @@ impl ThemePages {
             folders.any(|folder| file.starts_with(folder))
         };
         let all_are_wanted = named.iter().any(|file| is_everywhere(file));
-        let theme_uses = ThemeUses::read(&self.shared.files, &self.shared.theme_blocks);
+        let theme_uses = ThemeUses::read(
+            &self.shared.files,
+            &self.shared.theme_blocks,
+            BTreeSet::new(),
+        );
         let mut not_used = named.clone();
         for part in &mut self.parts {
             let uses = uses_of(part, &theme_uses);
@@ -72,7 +76,11 @@ impl ThemePages {
 
     /// The Liquid files that a part may come to, for one that was stopped and can't say.
     pub fn files_of(&self, part: &PlacedPart) -> BTreeSet<String> {
-        let theme_uses = ThemeUses::read(&self.shared.files, &self.shared.theme_blocks);
+        let theme_uses = ThemeUses::read(
+            &self.shared.files,
+            &self.shared.theme_blocks,
+            BTreeSet::new(),
+        );
         uses_of(part, &theme_uses).files
     }
 
@@ -98,7 +106,7 @@ impl ThemePages {
 
 /// Whether the tag for this section or group is outside of every condition, loop and other
 /// block, so that it runs whenever the text is rendered.
-fn always_places(text: &str, file: &str) -> bool {
+pub fn always_places(text: &str, file: &str) -> bool {
     let tags = tags_in(text);
     let names: BTreeSet<&str> = tags.iter().map(|tag| tag.name).collect();
     let mut open_blocks = 0_usize;

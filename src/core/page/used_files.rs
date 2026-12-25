@@ -15,7 +15,7 @@ use crate::core::page::liquid_tags::Tag;
 use crate::core::page::liquid_tags::argument;
 use crate::core::page::liquid_tags::name_in_quotes;
 use crate::core::page::liquid_tags::tags_in;
-use crate::core::page::object_use::objects_read_in;
+use crate::core::page::object_use::names_read_in;
 use crate::core::page::suffix_use::SuffixUse;
 use crate::core::page::suffix_use::suffix_use;
 
@@ -33,21 +33,25 @@ pub struct Uses {
     /// What follows the name in each `{% layout %}`.
     pub layout_tags: Vec<String>,
     pub suffix: SuffixUse,
-    /// Those of the page's objects that it may read, such as `product`.
-    pub objects: BTreeSet<&'static str>,
+    /// The variables that it may read and that some state of the page changes, such as `product`.
+    pub names: BTreeSet<String>,
 }
 
 /// What each Liquid file of the theme uses by itself.
 pub struct ThemeUses {
     by_file: BTreeMap<String, Uses>,
+    /// The variables to look for.
+    names: BTreeSet<String>,
 }
 
 impl ThemeUses {
     /// `files` has the text of the theme's Liquid files by path, and `theme_blocks` each block
-    /// as its schema makes it, by its type.
+    /// as its schema makes it, by its type. `names` are the variables that some state of a page
+    /// changes, and empty when it doesn't matter who reads them.
     pub fn read(
         files: &BTreeMap<String, String>,
         theme_blocks: &BTreeMap<String, Part>,
+        names: BTreeSet<String>,
     ) -> ThemeUses {
         // `in_text` looks up the names of all files, so they have to be here before the first
         // text is read.
@@ -56,6 +60,7 @@ impl ThemeUses {
                 .keys()
                 .map(|path| (path.clone(), Uses::default()))
                 .collect(),
+            names,
         };
         let mut by_file = BTreeMap::new();
         for (path, text) in files {
@@ -121,7 +126,7 @@ impl ThemeUses {
         for tag in tags_in(text) {
             self.add_tag(&mut uses, &tag);
             add_inline_assets(&mut uses, tag.markup);
-            uses.objects.extend(objects_read_in(tag.markup));
+            uses.names.extend(names_read_in(&tag, &self.names));
             let suffix = match tag.name {
                 // `{% # a comment %}` has no name.
                 "" => SuffixUse::None,
@@ -175,7 +180,7 @@ impl Uses {
         self.sections.extend(other.sections);
         self.layout_tags.extend(other.layout_tags);
         self.suffix = self.suffix.max(other.suffix);
-        self.objects.extend(other.objects);
+        self.names.extend(other.names);
     }
 }
 

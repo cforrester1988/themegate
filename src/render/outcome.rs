@@ -62,6 +62,9 @@ struct Counted {
     findings: Findings,
     summary: Summary,
     files: BTreeSet<String>,
+    /// What was said about the files that a part asks for: the part, and the file or the reason.
+    /// In other states and languages it's mostly the same.
+    told: BTreeSet<(String, String)>,
 }
 
 impl Counted {
@@ -129,24 +132,33 @@ impl Counted {
     fn add_missing_files(&mut self, run: &LanguageRun, part: &PlacedPart, rendered: &Rendered) {
         let place = run.place_of(part);
         for file in rendered.asked_for.keys() {
-            if !run.pages.asked_files.contains(file) {
+            if !run.pages.asked_files.contains(file) && self.is_news(part, file) {
                 add_problem(&mut self.problems, not_there(file, &place));
             }
         }
-        // In other states it's the same layout.
-        if part.layout_tags.is_empty() || part.state.is_some() {
+        if part.layout_tags.is_empty() {
             return;
         }
         match layout_of(part, rendered) {
             Ok(Layout::File(file)) if !run.pages.shared.files.contains_key(&file) => {
-                add_problem(&mut self.problems, not_there(&file, &place));
+                if self.is_news(part, &file) {
+                    add_problem(&mut self.problems, not_there(&file, &place));
+                }
             }
             Ok(_) => {}
-            Err(reason) => {
+            Err(reason) if self.is_news(part, reason) => {
                 let reason = format!("the layout of {place}, because {reason}");
                 self.summary.leave_out(reason);
             }
+            Err(_) => {}
         }
+    }
+
+    /// The usual state of the first language comes first.
+    fn is_news(&mut self, part: &PlacedPart, what: &str) -> bool {
+        let on_page = part.page.as_deref().unwrap_or_default();
+        let part = format!("{} on {on_page}", part.written_in());
+        self.told.insert((part, what.to_string()))
     }
 }
 

@@ -248,3 +248,63 @@ fn a_mistake_in_a_themes_data_ends_the_run_with_its_line() {
         assert!(message.contains(line), "{message}");
     }
 }
+
+/// A layout with sections, and pages with a sold-out product and an empty cart.
+#[test]
+fn a_section_that_only_one_state_has_is_rendered_there() {
+    let mistake = "{{ 1 | divided_by: 0 }}";
+    let theme = theme(
+        "render-only-in-state",
+        &[
+            (
+                "layout/theme.liquid",
+                "{% if cart.empty? %}{% section 'free-shipping' %}{% endif %}\n\
+                 {% section 'breadcrumbs' %}{{ content_for_layout }}",
+            ),
+            ("sections/free-shipping.liquid", mistake),
+            // It doesn't say `product`.
+            (
+                "sections/breadcrumbs.liquid",
+                "{% unless all_products[handle].available or handle == blank %}\n\
+                 {{ 1 | divided_by: 0 }}{% endunless %}",
+            ),
+            ("sections/notify-me.liquid", mistake),
+            (
+                "templates/product.liquid",
+                "{% unless product.available %}{% section 'notify-me' %}{% endunless %}",
+            ),
+            (
+                "templates/cart.liquid",
+                "{% if cart.empty? %}{% layout 'gone' %}{% endif %}",
+            ),
+            ("templates/search.liquid", "{{ search.terms }}"),
+        ],
+    );
+    let (code, report) = render_report("render-only-in-state", &theme, &[]);
+    assert_eq!(code, Some(2));
+    let problems = report["problems"].as_array().unwrap().iter();
+    let problems: Vec<&str> = problems
+        .map(|one| one["message"].as_str().unwrap())
+        .collect();
+    let missing = "templates/cart.liquid with an empty cart asks for layout/gone.liquid, \
+        which isn't there";
+    assert_eq!(problems, [missing]);
+
+    fs::write(theme.join("templates/cart.liquid"), "{{ cart.item_count }}").unwrap();
+    let expected = [
+        (
+            2,
+            "sections/breadcrumbs.liquid (static) on templates/product.liquid with a sold-out product",
+        ),
+        (
+            1,
+            "sections/free-shipping.liquid (static) on templates/cart.liquid with an empty cart",
+        ),
+        (
+            1,
+            "sections/notify-me.liquid (static) on templates/product.liquid with a sold-out product",
+        ),
+    ];
+    let expected = expected.map(|(line, place)| (line, place.to_string()));
+    assert_eq!(found("render-only-in-state", &theme, &[]), expected);
+}

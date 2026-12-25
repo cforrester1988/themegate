@@ -8,9 +8,7 @@ use serde_json::Value;
 use crate::core::page::AskedBy;
 use crate::core::page::PartKind;
 use crate::core::page::liquid_tags::name_in_quotes;
-use crate::core::page::page_builder::Page;
 use crate::core::page::page_builder::PageBuilder;
-use crate::core::page::page_objects::page_objects;
 use crate::core::page::page_states::PageState;
 use crate::core::page::suffix_use::SuffixUse;
 use crate::core::page::template_name::name_of;
@@ -54,6 +52,8 @@ pub struct PageInLayout {
     pub layout: String,
     /// The place of the Liquid template that may choose this layout, if it has a tag for that.
     pub chosen_by: Option<usize>,
+    /// Whether the template may choose this layout only in this state.
+    pub is_new: bool,
     /// The value of `content_for_layout`.
     pub content: Value,
 }
@@ -81,7 +81,7 @@ impl PageBuilder<'_> {
                 page.chosen_by,
             );
             if done.insert(key) {
-                self.add_layout(page, &template);
+                self.add_layout(page);
             } else if suffix_use == SuffixUse::Slightly && page.state.is_none() {
                 let layout = &page.layout;
                 let reason = format!("{layout} for a template with a suffix, where it may differ");
@@ -90,7 +90,7 @@ impl PageBuilder<'_> {
         }
     }
 
-    fn add_layout(&mut self, page: PageInLayout, template: &str) {
+    fn add_layout(&mut self, page: PageInLayout) {
         if !self.files.contains_key(&page.layout) {
             // One that a tag may choose is only missing when the tag runs. For another state of the
             // page, the problem is there already.
@@ -100,18 +100,15 @@ impl PageBuilder<'_> {
             }
             return;
         }
-        let mut objects = page_objects(template, page.state, &self.values.store);
-        objects.insert("content_for_layout".to_string(), page.content);
+        let mut in_state = self.page_in(&page.template, page.state);
+        let content = ("content_for_layout".to_string(), page.content);
+        in_state.objects.extend([content]);
         let asked_by = page.chosen_by.map(|part| AskedBy {
             part,
             file: page.layout.clone(),
         });
-        let in_state = Page {
-            template: page.template,
-            state: page.state,
-            objects,
-        };
-        self.add_file(PartKind::Layout, &page.layout, in_state, asked_by);
+        let kind = PartKind::Layout;
+        self.add_file(kind, &page.layout, in_state, asked_by, page.is_new);
     }
 
     /// Whether the layout, or a section that it places, can be another one for `product.gift`

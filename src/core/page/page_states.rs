@@ -1,8 +1,6 @@
 //! The states of a page that gate tries beside the usual one, such as a product page with a
 //! sold-out product. Each belongs to the one kind of page that it changes.
 
-use std::collections::BTreeSet;
-
 /// The page shows another object of the sample store than usual.
 #[derive(Debug, PartialEq)]
 pub struct PageState {
@@ -61,17 +59,8 @@ const STATES: [PageState; 7] = [
     },
 ];
 
-impl PageState {
-    /// Whether the layout is rendered in this state too. Many headers show the cart. They rarely
-    /// read the other objects, and a layout takes long.
-    pub fn is_for_layout(&self) -> bool {
-        self.page_type == "cart"
-    }
-}
-
-/// The names of the objects that are another one in some state, such as `product`.
-pub fn changed_objects() -> BTreeSet<&'static str> {
-    STATES.iter().map(|state| state.page_type).collect()
+pub fn all_states() -> impl Iterator<Item = &'static PageState> {
+    STATES.iter()
 }
 
 /// The usual state, which is `None`, and the others of this kind of page.
