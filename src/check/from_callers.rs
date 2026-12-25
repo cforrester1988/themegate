@@ -339,6 +339,11 @@ mod tests {
             "{% render 'a', key: 'zzz' %}",
         );
         assert_eq!(verdicts(snippet, &[owner, key]), ["for something else"]);
+        let (owner, key) = (
+            "{% render 'a', item: product, key: nil %}",
+            "{% render 'a', item: nil, key: 'zzz' %}",
+        );
+        assert_eq!(verdicts(snippet, &[owner, key]), ["for something else"]);
         let through_another = [
             ("snippets/a.liquid", snippet),
             ("snippets/b.liquid", "{% render 'a', item: i, key: k %}"),
