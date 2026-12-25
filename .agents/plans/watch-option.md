@@ -121,14 +121,14 @@ On Horizon most edits of a snippet therefore mean a run of about 2 seconds. The 
 Not measured: an idle computer, macOS, how much memory an engine takes that waits without a theme, and a network drive.
 
 ## Progress
-Step 1, `gate check --watch`, is built and reviewed, and what the review found is fixed. Those fixes wait for a second look. Next is step 2.
+Step 1, `gate check --watch`, is built, and what two reviews found is fixed. Next is step 2.
 
 Shown for step 1:
-- A1: `tests/watch/same_as_fresh.rs` makes over 100 edits to small themes and an app. A script made 160 random ones of 22 kinds to a copy of Horizon and compared each result with a fresh run: none differed. 6 of the edits gave no result, each to a file that the config didn't name just then, and a fresh run hadn't changed either. After the review, 128 more edits in four rounds, with new kinds for `require`, linked folders, hidden files, Shopify's definitions file and the baseline: none differed, and each result that came named the edited file.
+- A1: `tests/watch/same_as_fresh.rs` makes over 100 edits to small themes and an app. A script made 160 random ones of 22 kinds to a copy of Horizon and compared each result with a fresh run: none differed. 6 of the edits gave no result, each to a file that the config didn't name just then, and a fresh run hadn't changed either. After the review, 168 more edits in five rounds, with new kinds for `require`, linked folders, hidden files, Shopify's definitions file and the baseline: none differed, and each result that came named the edited file.
 - A2 to A5: tests in `tests/watch/`. "A section that never ends" in A4 belongs to `gate render`, so to step 3.
 - A7 for `check`, at nice 10 while other work ran: 1.5% of one core on the private theme (load 4). 10 MB while idle, 12 MB after 10 saves, 13 MB after 100 and after 500.
 - From the save to the result, the median of 10 saves of one snippet: 1.0 to 1.1 s on the private theme, 1.0 s on Horizon (load 2 to 5). A6 needs an idle computer and is measured in step 3.
-- After the review, with a look that also follows links: 1.6% of one core on Horizon while idle (load 6), 10 MB, and 1.1 s from the save to the result.
+- A7 again after the review, with a look that also follows links: 2.3% of one core on the private theme while idle (load 2), 10 MB. On Horizon 1.6% (load 6), and 1.1 s from the save to the result.
 - Looking for files that can't be parsed adds 0.05 to 0.1 s to a check.
 
 Choices:
