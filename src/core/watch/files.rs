@@ -10,7 +10,12 @@ use std::time::Instant;
 use crate::core::watch::look::Look;
 use crate::core::watch::places::Places;
 
-const BETWEEN_LOOKS: Duration = Duration::from_millis(200);
+const SHORTEST_REST: Duration = Duration::from_millis(200);
+/// A large theme takes 4 ms to look at. Resting this many times as long keeps gate below 2% of
+/// one core while nothing happens.
+const REST_PER_LOOK: u32 = 70;
+/// But a rest is never longer than this, unless the look itself was.
+const LONGEST_REST: Duration = Duration::from_millis(400);
 /// Files saved within this time of each other belong together.
 const QUIET: Duration = Duration::from_millis(100);
 /// Longer silence would look like a save without mistakes.
@@ -39,7 +44,7 @@ impl WatchedFiles {
             uses_baseline,
             places,
             last_look,
-            next_look: Instant::now() + BETWEEN_LOOKS,
+            next_look: Instant::now() + SHORTEST_REST,
             changed: BTreeSet::new(),
             changing_since: None,
             has_said_too_long: false,
@@ -50,8 +55,7 @@ impl WatchedFiles {
     pub fn look(&mut self) -> bool {
         let start = Instant::now();
         let look = Look::at(&self.places);
-        // Where a look is slow, as on a network drive, gate rests as long as it looked.
-        self.next_look = Instant::now() + start.elapsed().max(BETWEEN_LOOKS);
+        self.next_look = Instant::now() + rest_after(start.elapsed());
         let differences = look.differences(&self.last_look);
         if differences.is_empty() {
             return false;
@@ -106,6 +110,12 @@ impl WatchedFiles {
         self.changing_since = None;
         self.has_said_too_long = false;
     }
+}
+
+/// Where a look is slow, as on a network drive, gate rests as long as it looked.
+fn rest_after(look: Duration) -> Duration {
+    let rest = look * REST_PER_LOOK;
+    rest.clamp(SHORTEST_REST, LONGEST_REST).max(look)
 }
 
 /// Finds the places again after the look. When they aren't the same, a file that leads to them

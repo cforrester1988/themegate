@@ -340,7 +340,7 @@ A program can wait for the line that names its file in `changed`, and has to loo
 - It ends with Ctrl+C, at the next result when nobody reads its output any more, and within 5 seconds of the end of the program that started it. It never ends with code 0 or 1.
 - Shopify's list of filters, objects and tags is fetched once. A newer one counts when you start gate again.
 - `--format github` and `--fail-level` can't be used with it. They're for single runs.
-- gate looks at the files five times a second instead of waiting for the system to report changes, because Linux in WSL doesn't hear of what a Windows program saves. Where looking takes long, as on a Windows drive in WSL, a result can take several seconds longer.
+- gate looks at the files several times a second instead of waiting for the system to report changes, because Linux in WSL doesn't hear of what a Windows program saves. Where looking takes long, as on a Windows drive in WSL, a result can take several seconds longer.
 
 ## In a script
 

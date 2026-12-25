@@ -1,6 +1,6 @@
 # Checking on every save (roadmap 27)
 
-Status: ready
+Status: in progress, step 1 built
 Repository: themegate · Branch: `feature/watch-option` from `main`
 Verified against: `main` at `c04614c` and `feature/whole-pages` at `d308ba1`, with the times under Measured, 2026-12-24
 Specs: findings.md (FN5, FN11, FN12, FN21, FN28, and new ones for a run that stays open), architecture.md (AR6), overview.md
@@ -121,22 +121,26 @@ On Horizon most edits of a snippet therefore mean a run of about 2 seconds. The 
 Not measured: an idle computer, macOS, how much memory an engine takes that waits without a theme, and a network drive.
 
 ## Progress
-Step 1, `gate check --watch`: the code and its tests are committed. The 20 tests in `tests/watch/` and clippy passed on `f80b45f`, the source rules just before it. `scripts/check.py` hasn't run on it yet.
+Step 1, `gate check --watch`, is built and waits for its review. Next is step 2.
 
-Left in step 1, in this order:
-- Time how much looking for files that can't be parsed (`find_broken_files` in `src/check/own_program.rs`) adds to a check. It parses the whole theme again on each run. If that shows, do it only when a known finding is missing.
-- A1 on Horizon by a script, and A7: idle load, memory, and memory after 10 and 500 saves.
-- `docs/output.md`: `--watch`, `--list-all`, the `watch` field, `files-keep-changing`. findings.md: new entries for a run that stays open. architecture.md: the `watch` part, AR6, and that gate starts only itself.
-- `scripts/check.py`, and the same bytes as `main` without `--watch` on Horizon and Dawn.
+Shown for step 1:
+- A1: `tests/watch/same_as_fresh.rs` makes over 100 edits to small themes and an app. A script made 160 random ones of 23 kinds to a copy of Horizon and compared each result with a fresh run: none differed. 6 of the edits gave no result, each to a file that the config didn't name just then, and a fresh run hadn't changed either.
+- A2 to A5: tests in `tests/watch/`. "A section that never ends" in A4 belongs to `gate render`, so to step 3.
+- A7 for `check`, at nice 10 while other work ran: 1.5% of one core on the private theme (load 4). 10 MB while idle, 12 MB after 10 saves, 13 MB after 100 and after 500.
+- From the save to the result, the median of 10 saves of one snippet: 1.0 to 1.1 s on the private theme, 1.0 s on Horizon (load 2 to 5). A6 needs an idle computer and is measured in step 3.
+- Looking for files that can't be parsed adds 0.05 to 0.1 s to a check.
 
-Choices so far:
+Choices:
+- A look takes 4 ms, which was 2.2% of a core at five looks a second. gate now rests 70 times as long as a look took, between 0.2 and 0.4 s, so it looks about three times a second.
 - A look also compares the time of the last change of anything about a file (ctime). Only that tells of new permissions and of a file moved over another with the same size and time.
-- The result for files that keep changing doesn't use up `changed`: the next finished one names those files too.
+- The result for files that keep changing doesn't use up `changed`: the next finished one names those files too. It comes once, until there's a result.
 - A problem without a file has the path `.` with `--list-all`. Whether VS Code shows that is for step 4.
 - When only some of several like findings are new, the last ones count as new.
-- `tests/source_rules.rs` lets one file start gate itself, for P2.
+- `--list-all` with `--format json` changes nothing, because JSON always has every finding.
+- A check that the system stops, as one with a stack overflow, also ends the command when it's the first one.
+- `tests/source_rules.rs` lets one file start gate itself, for P2, and architecture.md has that as AR9.
 
-A3 to A5 have tests, but "a section that never ends" in A4 belongs to `gate render`, so to step 3.
+Known limit: on a disk that keeps times only to the second, as some USB sticks do, a second save within the same second that leaves the size as it was goes unnoticed.
 
 ## Review
 The plan was read once by someone who hadn't written it, and their points are worked in. The code isn't written.
