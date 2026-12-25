@@ -14,7 +14,7 @@ Themes break on the products nobody tried: the sold-out one, the one without a p
 - R2 Page states: a product template is also rendered with the sold-out product, the one with one variant and the one without a picture; a collection and the cart also empty; search also without results and before a search.
 - R3 Languages: `--language <code>` renders one language of the theme. By default a run uses the languages listed in the theme's own data, otherwise only the default one.
 - R4 Custom data from definitions: when the project has a definitions file, metafields and metaobjects get values made from their type, choices and limits, and a reference points to a sample object of the right type. What the file didn't read is unknown.
-- R5 A theme's own data (RN8): files in `tests/store/` add objects or replace sample ones by handle, only in the properties they name. A misspelled property, or a reference to something that doesn't exist, is an error with file and line, and the run ends with code 2.
+- R5 A theme's own data (RN8), which `gate render --watch` watches too: files in `tests/store/` add objects or replace sample ones by handle, only in the properties they name. A misspelled property, or a reference to something that doesn't exist, is an error with file and line, and the run ends with code 2.
 - R6 A finding names the state and language it was found in. The same finding in the usual state isn't repeated for the others.
 - R7 The documentation shows how to add a product with metafields, and says that made-up values prove nothing about a store.
 

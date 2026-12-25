@@ -1,6 +1,6 @@
 # Tests for theme code with Vitest (roadmap 16)
 
-Status: ready, starts when page-rendering (23) is done
+Status: ready, starts when watch-option (27) is done
 Repository: themegate · Branch: `feature/theme-tests` from `main`
 Verified against: `main` at `9d129a6`, npm's and GitHub's figures of 2026-12-24, Vitest 5.1.2's documentation, and a throwaway trial on a copy of Dawn (see Trial)
 Specs: rendering.md (RN3, RN6), overview.md, architecture.md (AR6, Scripts); a new `specs/tests.md` when it's merged
@@ -43,7 +43,7 @@ Vitest ── runs the tests, compares, watches files, reports
 The trial below showed that this works for snippets. Why Vitest, and what it was compared with, is at the end under Comparison.
 
 ## Requirements
-- R1 One engine per worker and theme: `gate` gets a command that reads the theme once and then answers renders, one JSON line each, until its input closes. It's for `themegate/test` only, so the help doesn't list it, and its format can change in any version. It ends with the process that started it.
+- R1 One engine per worker and theme: `gate` gets a command that reads the theme once and then answers renders, one JSON line each, until its input closes. It uses the engine that stays open from [watch-option](watch-option.md) (P5). It's for `themegate/test` only, so the help doesn't list it, and its format can change in any version. It ends with the process that started it.
 - R2 `themegate/test` gives `render()` and `sample()`, for snippets, blocks and sections. It has type declarations and no dependencies, and doesn't import Vitest.
 - R3 The theme is the folder that the tests run in, or the one in the environment variable `THEMEGATE_THEME`, which a Vitest config can set. The `gate` program is the one installed with `themegate/test`, and one of another version is refused.
 - R4 Data as RN6: `sample()` takes an object from the sample store or the theme's `tests/store/` by handle and can change single properties. Data written in a test is checked too. A mistake in it names the property, as in `product.compare_at_prize`, and Vitest shows the line of the test.
@@ -91,7 +91,7 @@ D31, D33, D35, D39, D40 and D41 from the decisions log.
 None.
 
 ## Boundaries
-Starts once [page-rendering](page-rendering.md) is merged. Nothing is published, and no store is contacted. Horizon's and Dawn's tests stay in the ignored folder because of their licence; committed ones use this project's small themes. The private theme is read by path and never changed.
+Starts once [watch-option](watch-option.md) is merged. Nothing is published, and no store is contacted. Horizon's and Dawn's tests stay in the ignored folder because of their licence; committed ones use this project's small themes. The private theme is read by path and never changed.
 
 ## Checks
 - `python3 scripts/check.py`, which this branch extends to install the locked packages (`npm ci --ignore-scripts`) and run the JavaScript tests, passes locally and in CI on Linux and macOS.
