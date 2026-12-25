@@ -1,6 +1,6 @@
 # Following values (roadmap 21)
 
-Status: ready
+Status: in review
 Repository: themegate · Branch: `feature/following-values` from `main`
 Verified against: the same prototype, which followed 215 of 285 `.value` reads on one real theme, 2026-12-23
 Specs: checks.md (CK2, CK13, CK15)
@@ -19,11 +19,11 @@ Most reads the prototype couldn't decide had two causes: a snippet that doesn't 
 - R7 Loops of snippets that call each other end, with the same answer whatever the file order.
 
 ## Acceptance criteria
-- [ ] A1 Callers (R1 to R3): agreeing, disagreeing, one unknown, nested, and no caller at all. Shown by: tests.
+- [x] A1 Callers (R1 to R3): agreeing, disagreeing, one unknown, nested, and no caller at all. Shown by: tests.
 - [x] A2 Keys (R4, R5): several known sizes with one missing field gives one report that names it; a key from a setting, and one with more texts than the limit, stay unchecked. Shown by: tests.
-- [ ] A3 Filters and cycles (R6, R7). Shown by: tests.
-- [ ] A4 Coverage (R1, R4): the share of decided reads before and after, on the reference themes and the private one, with no wrong report added. Shown by: figures in Progress, private ones in the local log.
-- [ ] A5 Speed (R7): the overview's limits hold. Shown by: timed runs.
+- [x] A3 Filters and cycles (R6, R7). Shown by: tests.
+- [x] A4 Coverage (R1, R4): the share of decided reads before and after, on the reference themes and the private one, with no wrong report added. Shown by: figures in Progress, private ones in the local log.
+- [x] A5 Speed (R7): the overview's limits hold. Shown by: timed runs.
 
 ## Out of scope
 - Text that comes from settings, products or translations.
@@ -46,7 +46,7 @@ None beyond the repository's own.
 3. Coverage and speed (A4, A5).
 
 ## Progress
-All three steps are built. Left: what the deliberate breaks showed, the speed, the comparison with Shopify's CLI and the last run of the checks.
+All three steps are built and checked. Left: the review.
 
 ### Counts
 All five checks that use types on, with a definitions file written by hand for the metafields that the public themes read. No theme has a new report, and none is gone. Before is `ea8aa09`, step 1 is filters and known text, now is with callers. Each cell has checked / unchecked.
@@ -86,18 +86,41 @@ Each of 73 choices in the private theme's definitions removed in turn: 15 report
 
 The two that stay open are `background_color_` with a value from a setting after it. Dawn has no such key. So [rename-setting](rename-setting.md) can settle more than the quarter of the section and block settings that it expects.
 
-`UndefinedSetting` doesn't use known texts. A trial that did would decide 9 of the 15 computed keys on Horizon, 11 of 32 on the private theme and none of 2 on KS BootShop, without a report. The time that it takes: not measured yet.
+`UndefinedSetting` doesn't use known texts. A trial that did would decide 9 of the 15 computed keys on Horizon, 11 of 32 on the private theme and none of 2 on KS BootShop, without a report. It costs 0.1 s of user time more on Horizon, 0.15 s on Dawn and 0.4 s on the private theme, because the types are then worked out in every run.
 
 ### Speed
-Not measured yet on a quiet machine, and nor is the comparison with Shopify's CLI.
+`844bf69` against `ea8aa09`, which also lacks what `main` got since then. Medians of 7 runs each, or 3 for the last three themes, old and new in turn, at a lowered priority with a load of 1.4 to 2.9. Each cell is before / now.
+
+| Theme | Checks | User time in s | Wall time in s | Memory in MB |
+| --- | --- | --- | --- | --- |
+| Horizon | default | 1.05 / 0.98 | 0.71 / 0.68 | 87 / 88 |
+| | with types | 1.16 / 1.29 | 0.83 / 0.94 | 87 / 89 |
+| Dawn | default | 0.48 / 0.47 | 0.44 / 0.44 | 77 / 77 |
+| | with types | 0.53 / 0.52 | 0.48 / 0.49 | 76 / 78 |
+| The private theme | default | 1.10 / 1.15 | 0.69 / 0.73 | 95 / 96 |
+| | with types | 1.40 / 1.69 | 0.93 / 1.21 | 97 / 100 |
+| Balx | property checks | 3.99 / 3.56 | 3.85 / 3.57 | 88 / 93 |
+| biblesocks | property checks | 34.27 / 28.74 | 34.32 / 29.64 | 118 / 133 |
+| Ickle-Bubba | with types | 15.43 / 6.78 | 15.19 / 6.16 | 695 / 699 |
+
+All three themes with a limit in the overview stay below it. Horizon with all checks on types is the closest, with 0.94 s of 1 s. The last three are public themes with much code from page builders.
 
 ### Deliberate breaks
-105 breaks of the code for callers, for `replace` and for questions, each against the tests: 75 made a test fail and 30 didn't. One of those has a test now. The rest still needs one, or the code that they show to be unneeded goes.
+The code for callers, for `replace` and for questions was broken on purpose in 113 ways, each against all tests. The ones that no test noticed got a test, or the code went because it had no effect. Two are left that no small theme shows:
+- The most rounds over the callers (`MAX_ROUNDS` in `callers.rs`). The limit on texts ends every case we know before it.
+- That the snippet's own answer wins for a comparison or a loop (`is_open` in `with_callers.rs`). It only matters when following the file with its callers takes too many rounds, and without them doesn't.
+
+The tests showed one mistake, which is fixed: `{% include 'media' %}` in a snippet that got a list `media` passes the items, like `include 'media' with media`. `media.alt` was reported there as missing on a list.
+
+### Comparison with Shopify's CLI
+`scripts/parity.py` shows no differences on Horizon (50 findings), Dawn (27) and the private theme (52).
 
 ### Shown by
 - A1: `src/core/model/typing/caller_tests.rs` and `src/check/from_callers.rs`, and through the command in `tests/own_checks.rs`.
 - A2: tests in `src/check/undefined_metafield.rs`, `undefined_metaobject.rs`, `property_reads.rs` and `src/core/model/typing/text_tests.rs`, and through the command in `tests/own_checks.rs`.
 - A3: `src/core/model/typing/tests.rs` for filters, `caller_tests.rs` for snippets that render each other, with the files in different orders.
+- A4: the counts above, and the trial with choices.
+- A5: the table under Speed.
 
 ### Calls made by the implementer
 - A text that doesn't exist is reported only when every text surely gets to the read, and the rest is unchecked (CK16 has the cases). Any condition around the read counts as one that can rule a text out, also `{% if product.available %}`: telling them apart takes more code than it gives.
