@@ -322,7 +322,7 @@ Checked 4 files: 0 errors, 1 warning, 0 infos
 
 A finding is known by its `fingerprint`, so one that only moved is neither new nor fixed, and one on a line that was edited is both. When a line with a finding is copied, the last of them counts as the new one, because nothing tells which it really is.
 
-**What's fixed isn't always known.** A run that isn't finished can have missed a finding, and so can one with a file that can't be parsed, as when you save half a tag. No finding is called fixed then, and those that were only hidden don't come back as new ones. One that is missing from a file you changed, and that can be read, is called fixed later, in the first result that sees everything. If you make the same mistake again before that, it's new.
+**What's fixed isn't always known.** A run that isn't finished can have missed a finding, and so can one with a file that can't be parsed, as when you save half a tag. No finding is called fixed then, and those that were only hidden don't come back as new ones. One that you did repair meanwhile is called fixed later, in the first result that sees everything. If you make the same mistake again before that, it's new.
 
 Findings that you accept into the baseline meanwhile are neither new nor fixed. When the baseline can't be read, all accepted findings are listed, but none is called new or fixed.
 
