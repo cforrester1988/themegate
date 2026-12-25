@@ -46,7 +46,7 @@ None beyond the repository's own.
 3. Coverage and speed (A4, A5).
 
 ## Progress
-All three steps are built and checked. Left: the review.
+All three steps are built and checked, and the findings of the first review are fixed.
 
 ### Counts
 All five checks that use types on, with a definitions file written by hand for the metafields that the public themes read. No theme has a new report, and none is gone. Before is `ea8aa09`, step 1 is filters and known text, now is with callers. Each cell has checked / unchecked.
@@ -69,9 +69,9 @@ All five checks that use types on, with a definitions file written by hand for t
 - On Horizon, Dawn and KS BootShop the metafield checks count the same as before.
 - No check decides fewer reads. The two property checks count fewer reads in all, on Horizon about 360. Nearly all of those are reads of settings that a snippet gets, which belong to `UndefinedSetting`, so they were counted twice until now.
 - Where a check leaves more unchecked, that's code it didn't recognise before, such as a comparison with a metafield that a snippet gets.
-- What's left in `UnknownProperty` on Horizon: 323 because a file passes something unknown, 139 that Shopify's list doesn't describe, 137 whose `{% doc %}` says too little. On Dawn 247 for the type of a setting, 247 for a `{% doc %}`, 184 for Shopify's list. On the private theme 346, 168 for the list, 139 for a `{% doc %}`. The unclear values come from 75 arguments on Horizon, 19 on Dawn and 101 on the private theme.
+- What's left in `UnknownProperty` on Horizon: 323 because a file passes something unknown, 139 that Shopify's list doesn't describe, 137 whose `{% doc %}` says too little. On Dawn 247 for the type of a setting, 247 for a `{% doc %}`, 184 for Shopify's list. On the private theme 344, 168 for the list, 139 for a `{% doc %}`. The unclear values that leave something unchecked come from 20 arguments on Horizon, 1 on Dawn and 29 on the private theme.
 - The 9 more places in `MetafieldValue` after step 1 are all in entries of metaobjects that a loop takes from a sorted list. 5 are decided: comparisons with `blank`, and loops over a list with `.value`. 4 are unchecked, because they compare with a variable or a changed value.
-- On 76 other public themes, with only the two property checks: `UnknownProperty` 116,536 / 114,345 to 122,616 / 72,090, `UnknownObjectProperty` 111,183 / 527 to 141,738 / 1,747. One report is new and right, none is gone.
+- On 76 other public themes, with only the two property checks: `UnknownProperty` 116,536 / 114,345 to 122,444 / 73,039, `UnknownObjectProperty` 111,183 / 527 to 141,098 / 1,724. One report is new and right, none is gone. The 37% that object-properties counted was on 100 themes that aren't on record, so it can't be counted again.
 
 ### Trial with choices
 Each of 73 choices in the private theme's definitions removed in turn: 15 reports for 11 choices, where it was 9 for 5, and none about anything else. Another 36 comparisons with 17 of the choices, on 30 lines, are recognised as wrong but left unchecked, because they stand in a condition or a loop of a snippet (D42). That's what the simple rule costs. Going by the code, a rule for only the conditions that read a parameter would report at most 8 of them. Counting code that only asks if there's a value as unchecked costs nothing more, here or in the reads of the five themes.
@@ -106,8 +106,8 @@ The two that stay open are `background_color_` with a value from a setting after
 All three themes with a limit in the overview stay below it. Horizon with all checks on types is the closest, with 0.94 s of 1 s. The last three are public themes with much code from page builders.
 
 ### Deliberate breaks
-The code for callers, for `replace` and for questions was broken on purpose in 115 ways, each against all tests. The ones that no test noticed got a test, or the code went because it had no effect. Two are left that no small theme shows:
-- The most rounds over the callers (`MAX_ROUNDS` in `callers.rs`). The limit on texts ends every case we know before it.
+The code for callers, for `replace` and for questions was broken on purpose in 149 ways, each against all tests. The ones that no test noticed got a test, or the code went because it had no effect. Two are left that no small theme shows:
+- The most rounds over the callers (`MAX_ROUNDS` in `callers.rs`). A small theme did reach it: two snippets that render each other swapped the order of their types in every round. Types and texts from callers have a fixed order now, and the limit on texts ends every other case we know.
 - That the snippet's own answer wins for a comparison or a loop (`is_open` in `with_callers.rs`). It only matters when following the file with its callers takes too many rounds, and without them doesn't.
 
 Two mistakes in how `{% include 'media' %}` passes on the file's own variable `media` came up on the way, and both are fixed. For a list the snippet gets the items, so `media.alt` isn't missing. And that variable is set last, so it wins over an argument, as in `{% include 'media', media: product %}`.
@@ -116,13 +116,16 @@ Two mistakes in how `{% include 'media' %}` passes on the file's own variable `m
 `scripts/parity.py` shows no differences on Horizon (50 findings), Dawn (27) and the private theme (52).
 
 ### Shown by
-- A1: `src/core/model/typing/caller_tests.rs` and `src/check/from_callers.rs`, and through the command in `tests/own_checks.rs`.
+- A1: `src/core/model/typing/caller_tests.rs` and `src/check/from_callers.rs`, with code in settings and shared names, and through the command in `tests/own_checks.rs`.
 - A2: tests in `src/check/undefined_metafield.rs`, `undefined_metaobject.rs`, `property_reads.rs` and `src/core/model/typing/text_tests.rs`, and through the command in `tests/own_checks.rs`.
 - A3: `src/core/model/typing/tests.rs` for filters, `caller_tests.rs` for snippets that render each other, with the files in different orders.
 - A4: the counts above, and the trial with choices.
 - A5: the table under Speed.
 
 ### Calls made by the implementer
+- The code in a setting is a caller of its own, with its own names, instead of a list of arguments: a "Custom Liquid" section can assign a name and then `include` the snippet. The files' own names don't take part in it, so `UndefinedSetting` counts as before.
+- In an app's extension, a block's setting that an `include` shares is unknown, as it is in the block itself.
+- `gate definitions import` reads past a byte order mark (`c29af17`). That was left over from definition-values and isn't part of this plan's goal.
 - A text that doesn't exist is reported only when every text surely gets to the read, and the rest is unchecked (CK16 has the cases). Any condition around the read counts as one that can rule a text out, also `{% if product.available %}`: telling them apart takes more code than it gives.
 - A read with several texts stays one read in the count and gives one report, which names all the wrong texts.
 - `first`, `last` and `find` give one of the items, though R6 only names filters that give a list.
@@ -132,4 +135,4 @@ Two mistakes in how `{% include 'media' %}` passes on the file's own variable `m
 - `{% assign x = item.author %}` counts as asking if there's a value when the file asks for `x`. A `{% capture %}` doesn't, and neither does `item.count > 0`.
 
 ## Review
-Not reviewed.
+First review, of 3a414d4. Three ways in which a caller was still ignored, all fixed: code in settings counted only for its written arguments, a name that an `include` shares or a `render` leaves out was taken for nothing where Shopify has it in a tag, and `include kind with product` passed nothing. Also fixed: two snippets that render each other never settled, the output listed arguments that left nothing unchecked, a `settings_data.json` that can't be opened counted as missing, and the default of a `liquid` setting wasn't looked at. Then 78 small themes with one more caller, each a way to make a report wrong: before the fixes 36 of them had a wrong report, now none has.
