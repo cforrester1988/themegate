@@ -52,7 +52,7 @@ No store is contacted. Results from the private theme stay in the local log.
 3. Values from definitions (R4, A3, A5), then the documentation (R7, A7).
 
 ## Progress
-Step 1 is done (A1, and A6 as measured so far). Step 2 is being built.
+Steps 1 and 2 are done (A1, A2, A4, A6). Step 3, the definitions, is next.
 
 Step 1:
 - A1: `tests/render_states.rs`. R1: `the_usual_collection_has_a_product_in_each_state` in `src/core/engine/sample_tests.rs`.
@@ -60,11 +60,16 @@ Step 1:
 - Properties beside `$handle` change a copy of that object (`src/core/engine/store/copies.rs`). R5 and theme-tests can use the same.
 - States are in `src/core/page/page_states.rs`. Only sections whose code can read the changed object are rendered again (`object_use.rs`), and the layout only for the empty cart.
 - Findings name the state, and `--output` has a folder `states`. The documentation describes both.
-- A6, first measurement on the private theme, 5 runs in turns at nice 10 and a load of 5.5 to 9: 9.2 seconds (median) with all states, 8.4 before. So `--states` isn't needed so far.
 
-Plan for step 2: a run renders each language on its own, as that of a shop with only this language, so its addresses need no guess. The theme's data lists languages as `globals.shop.published_locales`. Files in `tests/store/` replace the properties they name, one function lists them, and a mistake in one is a problem with code 2.
+Step 2:
+- A2 and A4: `tests/render_states.rs`.
+- One function lists the files in `tests/store/`, for watching: `list_data_files` in `src/core/engine/store/own_data.rs`. A mistake in one is the problem `bad-data` with code 2.
+- An own object with a handle that the sample store has keeps the properties that the file doesn't name. A property is replaced as a whole.
+- The theme's data lists languages as `globals.shop.published_locales`. The first one is rendered in all states, the others only in the usual one, each as the only language of a shop, so its addresses need no guess.
 
-Next: step 2.
+A6 on the private theme, medians of 7 runs in turns with main's build, at nice 10 and a load of 1.5 to 3: 9.4 seconds for the whole theme (7.6 before; the slowest run took 10.7), 0.8 for one section (0.8 before), and 0.7 for `gate check` (0.7 before). So `--states` isn't needed, but there's little room left. A second language in the theme's data adds a whole run in the usual state.
+
+One and four engines give the same bytes on Horizon, Dawn and the private theme. None has a finding, in the default language or in French.
 
 ## Review
 Not reviewed.
