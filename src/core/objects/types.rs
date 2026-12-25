@@ -5,7 +5,7 @@ use std::slice;
 use crate::core::objects::reason::Reason;
 use crate::core::shopify::type_names::TypeName;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
     Text,
     Number,
@@ -52,7 +52,7 @@ pub enum Type {
 }
 
 /// A metafield, or the field of a metaobject, by its place in the definitions.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FieldName {
     Metafield {
         kind: String,
@@ -66,7 +66,7 @@ pub enum FieldName {
 }
 
 /// A value together with where it comes from.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StoredValue {
     pub origin: Origin,
     /// Unknown for JSON, for example.
@@ -74,7 +74,7 @@ pub struct StoredValue {
 }
 
 /// What a value has to do with metafields.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Origin {
     /// It's exactly what this metafield holds, or an item of that.
     Metafield(FieldName),
@@ -85,7 +85,7 @@ pub enum Origin {
 }
 
 /// Whose settings they are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SettingsOf {
     Theme,
     Section,
@@ -200,7 +200,17 @@ impl Type {
         }
     }
 
-    fn is_unknown(&self) -> bool {
+    /// Whether something else can say more about it. What a list holds only matters where an item
+    /// is read, so that doesn't count.
+    pub fn leaves_something_open(&self) -> bool {
+        match self {
+            Type::Unknown(_) | Type::UnclearMetaobject(_) => true,
+            Type::ValueOf(stored) => stored.holds.leaves_something_open(),
+            _ => false,
+        }
+    }
+
+    pub fn is_unknown(&self) -> bool {
         match self {
             Type::Unknown(_) => true,
             Type::ValueOf(stored) => stored.holds.is_unknown(),
@@ -209,8 +219,42 @@ impl Type {
     }
 
     /// `nil`, or a name that nothing sets, which is `nil` in Liquid too.
-    fn has_no_value(&self) -> bool {
+    pub fn has_no_value(&self) -> bool {
         matches!(self, Type::Nothing | Type::Unknown(Reason::Undeclared))
+    }
+
+    /// What a snippet can get from `include 'card' with this`. Liquid passes some lists item
+    /// by item there, and nobody knows which of Shopify's.
+    pub fn itself_or_item(&self) -> Type {
+        let mut passed = Vec::new();
+        for one in self.possible() {
+            passed.push(one.clone());
+            if one.is_list() {
+                passed.push(one.item());
+            }
+        }
+        Type::one_of(passed)
+    }
+
+    pub fn is_list(&self) -> bool {
+        match self {
+            Type::List(_) | Type::ListByHandle(_) | Type::References(_) => true,
+            Type::ValueOf(stored) => stored.holds.is_list(),
+            _ => false,
+        }
+    }
+
+    /// What a snippet gets from `render 'card' for this`. Unlike a loop, that passes on what
+    /// isn't a list.
+    pub fn passed_item(&self) -> Type {
+        let mut passed = Vec::new();
+        for one in self.possible() {
+            passed.push(match one.without_origin() {
+                Type::Text | Type::Number | Type::Boolean => one.clone(),
+                _ => one.item(),
+            });
+        }
+        Type::one_of(passed)
     }
 
     /// What a loop over this gives, one at a time.

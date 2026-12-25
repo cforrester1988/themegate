@@ -26,7 +26,7 @@ UndefinedMetafield:
 - It knows what the metafield is read from: one that's defined for variants is reported when it's read from a product. When the code can read it from either, one definition is enough.
 - Settings that the theme editor connected to a metafield, in JSON templates and section groups, are checked too.
 - **A metafield can have a value without a definition,** for example one that an app or an old import wrote. Such a report is true but of no use, so list the namespace under `ignoreNamespaces`. Shopify's own themes read `reviews`, which only stores with a review app have.
-- What it can't decide isn't reported, and the end of the output counts it with the reason: a kind of object that no file covers, such as customers in Shopify's file, a namespace that starts with `app--` or `$app`, `metafields.custom[key]`, a loop over a whole namespace, and an object that isn't known. `size`, `first` and `last` without a definition aren't reported either, because `product.metafields.custom.size` then gives the number of metafields.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a kind of object that no file covers, such as customers in Shopify's file, a namespace that starts with `app--` or `$app`, `metafields.custom[key]` when the key isn't put together from written texts, a loop over a whole namespace, and an object that isn't known. `size`, `first` and `last` without a definition aren't reported either, because `product.metafields.custom.size` then gives the number of metafields.
 - It doesn't see, or count, metafields in a tag that Shopify's parser can't read, or in a text such as `where: 'metafields.custom.lead_tme'`.
 
 ## UndefinedMetaobject
@@ -45,8 +45,8 @@ UndefinedMetaobject:
 - Settings that the theme editor connected to a metaobject, in JSON templates and section groups, are checked too.
 - `system` is always fine. `{{ author.handle }}` is reported unless the type has such a field, because Shopify has the handle under `author.system.handle`.
 - When two definitions files give a field different types, that field isn't checked and the run ends with code 2.
-- What it can't decide isn't reported, and the end of the output counts it with the reason: a type that no file covers, one that belongs to an app (`app--` or `$app`) or to Shopify (`shopify--` or `product_review`) and isn't in a file, `metaobjects[type]`, and a reference whose definition doesn't say what it points to.
-- It doesn't see, or count, what a snippet reads from an entry that it gets as a parameter (unless the `{% doc %}` calls it a `{metaobject}`, and then it's counted), nor what comes after a filter such as `sort`. Whether there is an entry with a certain handle isn't checked either: that's content of the store.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a type that no file covers, one that belongs to an app (`app--` or `$app`) or to Shopify (`shopify--` or `product_review`) and isn't in a file, `metaobjects[type]` when the type isn't put together from written texts, and a reference whose definition doesn't say what it points to.
+- It follows an entry into the snippets that get it, [as below](#values-that-a-snippet-gets). When neither the snippet's `{% doc %}` nor the files that render it say that a parameter is an entry, what's read from it isn't seen or counted. Whether there is an entry with a certain handle isn't checked either: that's content of the store.
 
 ## MetafieldValue
 
@@ -70,8 +70,8 @@ MetafieldValue:
 - `blank`, `empty` and `nil` are always fine, and so is a metafield that is only tested for a value, as in `{% if product.metafields.custom.fit %}`.
 - **A store can still hold a value that isn't a choice any more,** from before the definition changed, and a translated value can differ from every choice. The message names the file and the store it came from.
 - When two definitions files have different choices, or only one of them has any, the comparison is unchecked. When the code can read one of several metafields, it's reported only if it's wrong for all of them.
-- What it can't decide isn't reported, and the end of the output counts it with the reason: a value that went through any other filter, such as `downcase` or `default`, or into another text with `append` or `{% capture %}`, a name that an `{% include %}` can change, a comparison with another variable, a comparison with `''`, and types such as JSON, files and products. So is a metafield without `.value` that is compared with a text or a number, because Shopify doesn't say what that does. A text that isn't one of its choices is still reported there, because it's wrong either way.
-- It doesn't see, or count, comparisons in a snippet with a value or an entry that it gets as a parameter.
+- What it can't decide isn't reported, and the end of the output counts it with the reason: a value that went through any other filter, such as `downcase` or `default` (but `sort`, `where` and others that only pick or reorder the items of a list are fine), or into another text with `append` or `{% capture %}`, a name that an `{% include %}` can change, a comparison with another variable, a comparison with `''`, and types such as JSON, files and products. So is a metafield without `.value` that is compared with a text or a number, because Shopify doesn't say what that does. A text that isn't one of its choices is still reported there, because it's wrong either way.
+- It follows a value into the snippets that get it, [as below](#values-that-a-snippet-gets).
 
 ## UnknownProperty and UnknownObjectProperty
 
@@ -88,11 +88,26 @@ UnknownObjectProperty:
 ```
 
 - They follow what each name holds through `assign`, loops, filters, settings and `{% doc %}` parameters. A name that can hold several things is reported only when none of them has the property.
-- What they can't follow isn't reported. That's so for a snippet's parameter that its `{% doc %}` gives no type, or only `{string}`, which themes also use for colors. It's also so for a name in a snippet or block that nothing there sets, for one in a layout that a Liquid template can have set, and for `product[name]`.
-- The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 37% on those 100 themes, so no report doesn't mean no mistake.
+- What they can't follow isn't reported. That's so for a name in a snippet or block that nothing gives a value, for one in a layout that a Liquid template sets, also when it's one of Shopify's own such as `product`, and for `product[name]`.
+- `product[key]` is checked when every text that the key can be is written out in the code, as after `assign key = size | append: '_label'` in a loop over `'s,m,l' | split: ','`. The message names the text that doesn't exist. That goes for metafields and metaobjects too. When a condition may keep such a text away from the read, as in `{% if size == 's' %}`, it's counted as not checked. So is a key that went through any filter but `append`, `prepend`, `replace`, `replace_first` and `split`, or that can be more than 50 texts.
+- The end of the output says how many reads were checked. Reads from something that isn't known count under `UnknownProperty`, so the share of `UnknownObjectProperty` is always high. `UnknownProperty` could judge 63% on 76 other public themes, so no report doesn't mean no mistake.
 - With definitions files they also know what a metafield's `value` holds: `{{ product.metafields.custom.lead_time.value.width }}` is reported when it's a number. The same goes for the field of a metaobject: `{{ author.name.value.width }}` is reported by `UnknownProperty` when the name is a text. Lists of products, files and the like aren't followed.
 - Settings are left to `UndefinedSetting`, metafields without a definition to `UndefinedMetafield`, types and fields of metaobjects to `UndefinedMetaobject`, a property that only a metafield's `value` has to `MetafieldValue`, and names that don't exist to Shopify's `UndefinedObject`. So `product.metafields.custom.maker.name` is only reported when `MetafieldValue` is on.
 - When a report is wrong, the property is probably missing from [Shopify's own reference](https://shopify.dev/docs/api/liquid/objects). Silence it with a comment as below.
+
+## Values that a snippet gets
+
+The checks that are off by default follow what a file passes with `render` or `include` into the snippet, also through several snippets. So `{{ item.titel }}` in a snippet is reported when every file that renders it passes a product as `item`. The hint then says where one of them does.
+
+- A type in the snippet's `{% doc %}` wins. Without one, or with only `{object}`, `{metaobject}` or `{string}`, which themes also use for colors, the files that render the snippet decide.
+- All of them count, and so does code in a setting: a "Custom Liquid" section in a JSON template or section group, `config/settings_data.json`, and the default of a `liquid` setting. When one passes something that gate can't tell, reads from that parameter are unchecked, and the end of the output names an argument that leaves something unchecked. `--format json` lists all of them. A type in the `{% doc %}` settles it.
+- With `include`, a snippet gets every name that the file has at that place: a block's settings, `form` inside a `{% form %}`, and what the file got itself. A file that doesn't pass `product` leaves the snippet with Shopify's own.
+- An `include` whose snippet isn't written out, as in `{% include name %}`, can be of any snippet. What it can pass is unknown in all of them.
+- When JSON that can hold such code can't be read, gate doesn't know every file that renders a snippet, and leaves all of this unchecked.
+- A snippet can be ready for more than the theme uses today. With only products passed, `{% if type == 'article' %}{{ item.author }}{% endif %}` isn't a mistake. So what follows only from other files is reported where the snippet always runs, and not inside a condition or a loop, nor after a `{% break %}`. There it's counted as not checked.
+- Such a snippet can also look which kind of thing it got. So `{% if item.author %}`, `{{ item.excerpt | default: item.description }}` and a comparison with `blank`, `empty`, `nil` or `''` aren't reported either when the mistake follows only from other files, and neither is `{% assign author = item.author %}` when the snippet asks for `author` that way.
+- What `{% content_for 'block' %}` passes to a block isn't followed, and neither is anything in a snippet that no file renders.
+- `UndefinedSetting` doesn't use this.
 
 ## Settings
 

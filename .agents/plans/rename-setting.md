@@ -62,7 +62,7 @@ Try it only on copies of the reference themes in ignored folders, each its own G
 ## Progress
 Step 1, the preview, is built on `feature/rename-setting` (`534bf75`), not reviewed and not merged. That branch's copy of this plan has the details.
 
-The probe tried 24 settings of each kind on Horizon and on Dawn. No setting was missed, but on Horizon all 72 had places in R4's first group, and on Dawn 13 of 72. The cause is `settings[key]` in shared snippets, so P2 applies. [Following-values](following-values.md) works out which names such a key can hold. By a rough estimate that settles every theme setting on Horizon, but only about a quarter of the section and block settings.
+The probe tried 24 settings of each kind on Horizon and on Dawn. No setting was missed, but on Horizon all 72 had places in R4's first group, and on Dawn 13 of 72. The cause is `settings[key]` in shared snippets, so P2 applies. [Following-values](following-values.done.md) works out which names such a key can hold. By a rough estimate that settles every theme setting on Horizon, but only about a quarter of the section and block settings.
 
 Next, once 21 is merged: bring the branch up to date and count again. If the numbers hold, `--write` is for theme settings only. If not, ask the user whether to keep the preview or drop the command.
 

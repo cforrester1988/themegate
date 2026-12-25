@@ -482,6 +482,38 @@ templates/page.liquid:1:30: warning[UndefinedMetafield]: The metafield `product.
     assert_eq!(run.code, Some(0), "{}", run.stderr);
 }
 
+/// The key is put together from known texts, and one of them has no definition.
+#[test]
+fn a_key_in_brackets_is_reported_once_and_names_the_text() {
+    let code = "\
+{% assign sizes = 'regular,slim' | split: ',' %}
+{% for size in sizes %}
+  {% assign key = 'fit_' | append: size %}
+  {{ product.metafields.custom[key].value }}
+{% endfor %}";
+    let definitions = CHOICES.replace("\"fit\"", "\"fit_slim\"");
+    let config = "Definitions:\n  files: [defs.json]\nUndefinedMetafield:\n  enabled: true\n";
+    let files = [
+        (".theme-check.yml", config),
+        ("defs.json", definitions.as_str()),
+        ("sections/fit.liquid", code),
+    ];
+    let run = gate_check("own-key", &theme("own-key", &files), &[]);
+
+    let finding = "\
+sections/fit.liquid:4:32: warning[UndefinedMetafield]: The metafield `product.metafields.custom.fit_regular` isn't defined in defs.json. The key in the brackets can be `fit_regular`.
+  |
+4 |   {{ product.metafields.custom[key].value }}
+  |                                ^^^
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    let expected = ["sections/fit.liquid:4"];
+    assert_eq!(places(&run.stdout, "UndefinedMetafield"), expected);
+    let summary = "\nUndefinedMetafield, metafield reads: 1 checked, 0 not checked";
+    assert!(run.stdout.contains(summary), "{}", run.stdout);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+}
+
 #[test]
 fn definitions_that_cannot_be_used_end_with_2_only_when_a_check_needs_them() {
     let other_type = |file_type: &str| {
@@ -888,4 +920,84 @@ fn a_file_that_cannot_be_read_or_is_ignored_does_not_stop_the_check_on_values() 
     let summary =
         "\nMetafieldValue, comparisons and loops with metafields: 3 checked, 2 not checked";
     assert!(run.stdout.contains(summary), "{}", run.stdout);
+}
+
+/// The snippet only says `fit`, so the hint tells where that comes from.
+#[test]
+fn a_value_is_followed_into_the_snippet_that_gets_it() {
+    let snippet = "\
+{% if fit == 'regulr' %}{{ other.title }}{% endif %}
+{% assign text = fit | append: '' %}{% case text %}{% when 'slim' %}{% when 'wide' %}{% endcase %}
+{% if large %}{% if fit == 'large' %}{% endif %}{% endif %}{% unless fit %}{% endunless %}{% if large %}{% if fit == true %}{% endif %}{% endif %}
+{% for size in sizes %}{{ size.width }}{% endfor %}
+{% if card.metafields.custom.fit.value == 'x' %}{% endif %}";
+    let section = "\
+{% assign fit = product.metafields.custom.fit.value %}
+{% render 'fit', fit: fit, sizes: product.metafields.custom.sizes, other: product[key] %}";
+    let config = format!(
+        "Definitions:\n  files: [defs.json]\nMetafieldValue:\n  enabled: true\n{METAFIELD_CHECKS}"
+    );
+    let files = [
+        (".theme-check.yml", config.as_str()),
+        ("defs.json", CHOICES),
+        ("sections/fit.liquid", section),
+        ("snippets/fit.liquid", snippet),
+    ];
+    let folder = theme("own-callers", &files);
+    let run = gate_check("own-callers", &folder, &[]);
+
+    let finding = "\
+snippets/fit.liquid:1:14: warning[MetafieldValue]: `regulr` isn't one of the choices of the metafield `product.metafields.custom.fit` in defs.json. They are `regular`, `slim`.
+  |
+1 | {% if fit == 'regulr' %}{{ other.title }}{% endif %}
+  |              ^^^^^^^^
+  |
+  = help: Did you mean `regular`? If the store has it, save and import the definitions again. This is about what other files pass as `fit` (as in sections/fit.liquid:2).
+";
+    assert!(run.stdout.contains(finding), "{}", run.stdout);
+    let expected = [
+        "snippets/fit.liquid:1",
+        "snippets/fit.liquid:2",
+        "snippets/fit.liquid:4",
+    ];
+    assert_eq!(places(&run.stdout, "MetafieldValue"), expected);
+    let unclear = "\ngate can't tell what 1 argument holds for snippets, which leaves code in them \
+                   unchecked. The first is sections/fit.liquid:2: product[key]\n";
+    assert!(run.stdout.contains(unclear), "{}", run.stdout);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+
+    let json = gate_check("own-callers", &folder, &["--format", "json"]);
+    let output: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    assert_eq!(output["unclearArguments"][0]["path"], "sections/fit.liquid");
+    let unchecked = &output["unchecked"]["MetafieldValue"]["reasons"];
+    let for_something_else =
+        "it doesn't work with what other files pass now, but it may be meant for something else";
+    assert_eq!(unchecked[for_something_else], 2, "{unchecked}");
+    // No file passes a `card`.
+    let maybe_passed = "nothing here gives the name a value, but another file may";
+    assert_eq!(unchecked[maybe_passed], 1, "{unchecked}");
+
+    // An argument matters only when it leaves something unchecked.
+    let without_reads = [&files[..3], &[("snippets/fit.liquid", "{{ other }}")]].concat();
+    let folder = theme("own-callers-unused", &without_reads);
+    let run = gate_check("own-callers-unused", &folder, &[]);
+    assert!(!run.stdout.contains("gate can't tell"), "{}", run.stdout);
+
+    // One of these that can't be opened, here because it's a folder, can pass anything.
+    for unread in ["templates/old.json", "config/settings_data.json"] {
+        let config = format!("{config}ignore: [{unread}]\n");
+        let file_inside = format!("{unread}/a.txt");
+        let with_folder = [
+            &[
+                (".theme-check.yml", config.as_str()),
+                (file_inside.as_str(), ""),
+            ],
+            &files[1..],
+        ]
+        .concat();
+        let folder = theme("own-callers-old", &with_folder);
+        let run = gate_check("own-callers-old", &folder, &[]);
+        let found = places(&run.stdout, "MetafieldValue");
+        assert!(found.is_empty(), "{unread}: {}", run.stdout);
+    }
 }

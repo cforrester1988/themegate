@@ -84,6 +84,8 @@ pub fn effects_of_tag(tag_name: &str, text: &str) -> Effects {
                 name: Some(snippet),
                 arguments: to_setters(names_passed(&code)),
                 shares_names: tag_name == "include",
+                is_unread: true,
+                is_app_block: false,
             }],
             ..Effects::default()
         };
@@ -104,7 +106,7 @@ pub fn effects_of_code(code: &str) -> Effects {
     let has_tag = |name: &str| words.iter().any(|word| word.text == name);
     Effects {
         names_set,
-        calls: calls_to_any_file(passed, has_tag("include")),
+        calls: calls_to_any_file(passed, has_tag("render"), has_tag("include")),
         can_render_static_blocks: ["content_for", "include", "render"]
             .into_iter()
             .any(has_tag),
@@ -123,16 +125,17 @@ fn effects_of_unknown_tag(tag_name: &str, text: &str) -> Effects {
     if words_in_name.len() > 1 {
         names.extend(words_in_name.into_iter().map(|word| word.text));
     }
-    let can_include = names.iter().any(|name| name == "include");
+    let has_word = |word: &str| names.iter().any(|name| name == word);
+    let calls = calls_to_any_file(names.clone(), has_word("render"), has_word("include"));
     Effects {
         goes_unnoticed: !names.is_empty(),
-        names_set: names.clone(),
-        calls: calls_to_any_file(names, can_include),
+        names_set: names,
+        calls,
         can_render_static_blocks: true,
     }
 }
 
-fn calls_to_any_file(names_passed: Vec<String>, can_include: bool) -> Vec<Call> {
+fn calls_to_any_file(names_passed: Vec<String>, can_render: bool, can_include: bool) -> Vec<Call> {
     let mut calls = Vec::new();
     for kind in [FileKind::Snippet, FileKind::Block, FileKind::Section] {
         calls.push(Call {
@@ -140,6 +143,8 @@ fn calls_to_any_file(names_passed: Vec<String>, can_include: bool) -> Vec<Call> 
             name: None,
             arguments: to_setters(names_passed.clone()),
             shares_names: can_include && kind == FileKind::Snippet,
+            is_unread: can_render || can_include,
+            is_app_block: false,
         });
     }
     calls

@@ -71,6 +71,9 @@ fn report_json(report: &Report) -> Value {
             "staleBaseline": report.stale_baseline(),
         },
     });
+    if !report.unclear_arguments.is_empty() {
+        output["unclearArguments"] = report.unclear_arguments.iter().map(place_json).collect();
+    }
     if let Some(extensions) = &report.extensions {
         output["extensions"] = extensions.iter().map(extension_json).collect();
     }

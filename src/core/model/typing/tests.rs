@@ -1,5 +1,6 @@
 //! What type tracking does beyond Shopify's own tests, with Shopify's real object list.
 
+use std::slice;
 use std::thread;
 
 use crate::core::model::setting_reads::Undecided;
@@ -168,20 +169,92 @@ fn every_type_that_a_branch_can_give_is_kept() {
 }
 
 #[test]
-fn a_template_can_have_set_what_a_layout_does_not() {
+fn a_file_that_renders_a_snippet_can_pass_what_it_does_not_set() {
     let code = "{% unless x %}{% assign x = shop %}{% endunless %}{{ x.probe }}\
                 {% assign x = shop %}{{ x.probe }}";
     let shop = Type::object("shop");
-    for (path, reason) in [
-        ("layout/theme.liquid", Reason::MaybeSetInTemplate),
-        ("snippets/card.liquid", Reason::MaybePassed),
-    ] {
-        let expected = vec![Type::Unknown(reason), shop.clone()];
-        compare(path, vec![(code, expected)]);
-    }
+    let expected = vec![Type::Unknown(Reason::MaybePassed), shop.clone()];
+    compare("snippets/card.liquid", vec![(code, expected)]);
     // Nothing reaches these from outside.
-    for path in ["sections/main.liquid", "templates/page.liquid"] {
+    for path in [
+        "sections/main.liquid",
+        "templates/page.liquid",
+        "layout/theme.liquid",
+    ] {
         compare(path, vec![(code, vec![shop.clone(), shop.clone()])]);
+    }
+}
+
+#[test]
+fn a_layout_can_find_a_name_as_a_template_left_it() {
+    let objects = reference_objects();
+    let layout = "{% if a %}{% assign x = cart %}{% endif %}{{ x.probe }}{{ product.probe }}\
+                  {% assign x = cart %}{{ x.probe }}";
+    let unknown = Type::Unknown(Reason::MaybeSetInTemplate);
+    let [cart, product] = ["cart", "product"].map(Type::object);
+    let neither = [cart.clone(), product.clone(), cart.clone()];
+    let only_product = [cart.clone(), unknown.clone(), cart.clone()];
+    let only_x = [unknown.clone(), product.clone(), cart.clone()];
+    // `cart` too, so assigning it says nothing.
+    let every_name = [unknown.clone(), unknown.clone(), unknown.clone()];
+    for (template, expected) in [
+        ("{% assign y = 1 %}{{ x }}", &neither),
+        (
+            "{% assign product = product.selected_variant %}",
+            &only_product,
+        ),
+        (
+            "{% if b %}{% capture x %}a{% endcapture %}{% endif %}",
+            &only_x,
+        ),
+        ("{% for i in b %}{% increment x %}{% endfor %}", &only_x),
+        (
+            "{% form 'contact' %}{% decrement x %}{% endform %}",
+            &only_x,
+        ),
+        ("{% capture y %}{% assign x = 1 %}{% endcapture %}", &only_x),
+        ("{% capture 'x' %}a{% endcapture %}", &only_x),
+        ("{% layout 'x' %}{% assign x = 1 %}", &only_x),
+        (
+            "{% if b %}{% layout none %}{% endif %}{% assign x = 1 %}",
+            &only_x,
+        ),
+        // A mistake in the HTML doesn't hide what the Liquid does.
+        ("<div>{% assign x = 1 %}</p>", &only_x),
+        ("{% layout none %}{% assign x = 1 %}", &neither),
+        // These names end with their tag, or stay in another file.
+        ("{% for x in b %}{{ x }}{% endfor %}", &neither),
+        ("{% tablerow x in b %}{{ x }}{% endtablerow %}", &neither),
+        ("{% render 'sets', x: 1 %}", &neither),
+        ("{% include 'sets' %}", &only_product),
+        ("{% include 'more' %}", &only_product),
+        // Nobody knows what these set.
+        ("{% include name %}", &every_name),
+        ("{% assign y = 1 %}{% endif %}", &every_name),
+    ] {
+        let texts = [
+            ("layout/theme.liquid", layout),
+            ("templates/page.liquid", template),
+            ("snippets/more.liquid", "{% include 'sets' %}"),
+            ("snippets/sets.liquid", "{% assign product = 1 %}"),
+        ];
+        assert_eq!(types_in(&texts, &objects), expected, "{template}");
+    }
+    // An assigned name comes before a counter with the same name.
+    let texts = [
+        ("layout/theme.liquid", "{% increment x %}{{ x.probe }}"),
+        ("templates/page.liquid", "{% assign x = shop %}"),
+    ];
+    assert_eq!(types_in(&texts, &objects), slice::from_ref(&unknown));
+    // What a layout includes finds the same names, and what it renders doesn't.
+    for (tag, expected) in [("include", unknown), ("render", product)] {
+        let layout = format!("{{% {tag} 'head' %}}");
+        let texts = [
+            ("snippets/head.liquid", "{{ product.probe }}"),
+            ("layout/theme.liquid", &layout),
+            ("templates/page.liquid", "{% assign product = 1 %}"),
+        ];
+        assert_eq!(types_in(&texts, &objects), [expected], "{tag}");
     }
 }
 
@@ -245,6 +318,56 @@ fn a_collection_can_be_read_by_its_handle() {
 }
 
 #[test]
+fn a_filter_that_only_selects_or_reorders_keeps_the_items() {
+    let images = Type::list_of(Type::object("image"));
+    let not_in_list = Type::Unknown(Reason::NoTypeInList);
+    let mut cases = Vec::new();
+    for filter in [
+        "where: 'alt', 'x'",
+        "reject: 'alt', 'x'",
+        "sort: 'alt'",
+        "sort_natural: 'alt'",
+        "reverse",
+        "uniq",
+        "compact",
+        "slice: 0, 2",
+        "sort | reverse",
+    ] {
+        let code = format!("{{% assign x = product.images | {filter} %}}{{{{ x.probe }}}}");
+        cases.push((code, images.clone()));
+    }
+    for (value, expected) in [
+        ("product.images | first", Type::object("image")),
+        ("product.images | last", Type::object("image")),
+        ("product.images | find: 'alt', 'x'", Type::object("image")),
+        // These make other items.
+        (
+            "product.images | map: 'alt'",
+            Type::list_of(not_in_list.clone()),
+        ),
+        (
+            "product.images | concat: product.tags",
+            Type::list_of(not_in_list.clone()),
+        ),
+        // The items can't be read by their handle any more.
+        (
+            "collections | where: 'title', 'x'",
+            Type::list_of(Type::object("collection")),
+        ),
+        ("product.title | first", not_in_list.clone()),
+        ("section.x | reverse", Type::list_of(not_in_list)),
+    ] {
+        cases.push((
+            format!("{{% assign x = {value} %}}{{{{ x.probe }}}}"),
+            expected,
+        ));
+    }
+    for (code, expected) in cases {
+        compare("sections/main.liquid", vec![(&code, vec![expected])]);
+    }
+}
+
+#[test]
 fn slice_keeps_a_list_a_list() {
     compare(
         "layout/theme.liquid",
@@ -276,16 +399,16 @@ fn a_name_from_another_file_is_unknown_until_it_is_assigned() {
         (
             "{% render 'card', product: collection %}",
             [
-                from_other_file.clone(),
+                Type::object("collection"),
                 Type::object("cart"),
                 after_assign.clone(),
             ],
         ),
         // Shopify's parser can't read this one, which passes something too.
         (
-            "{% render 'card' product: collection, %}",
+            "{% render 'card', product: = collection %}",
             [
-                from_other_file.clone(),
+                unread_code.clone(),
                 Type::object("cart"),
                 after_assign.clone(),
             ],

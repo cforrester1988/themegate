@@ -3,6 +3,7 @@
 //! files and settings for our own checks.
 
 pub mod broken_files;
+mod captured_text;
 pub mod config;
 pub mod config_files;
 pub mod connected_settings;
@@ -14,6 +15,7 @@ pub mod json_text;
 pub mod liquid_file;
 mod object_list;
 pub mod path_pattern;
+pub mod render_tag;
 pub mod schema;
 pub mod silencing;
 pub mod source_text;

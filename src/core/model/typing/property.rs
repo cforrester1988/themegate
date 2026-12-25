@@ -54,12 +54,17 @@ pub fn property_of(owner: &Type, name: Option<&str>, context: &Context) -> Prope
     }
 }
 
-/// The property is missing only when none of the types has it.
 fn property_of_any(types: &[Type], name: Option<&str>, context: &Context) -> Property {
+    let properties = types.iter().map(|one| property_of(one, name, context));
+    any_of(properties.collect())
+}
+
+/// What a property is that can be any of these. It's missing only when all of them are.
+pub fn any_of(properties: Vec<Property>) -> Property {
     let mut found = Vec::new();
     let mut undefined = None;
-    for one_type in types {
-        match property_of(one_type, name, context) {
+    for property in properties {
+        match property {
             Property::Exists(its_type) => found.push(its_type),
             Property::Missing => {}
             // A metafield that one kind of owner lacks can still be defined for another, and so
@@ -126,8 +131,11 @@ fn property_of_object(object: &str, name: &str, context: &Context) -> Property {
             let block = Type::Unknown(Reason::Setting(Undecided::OtherFile.text()));
             Property::Exists(Type::list_of(block))
         }
-        // What stands between `{% block %}` and `{% endblock %}`.
-        ("block", "content") if kind == FileKind::Block => Property::Exists(Type::Text),
+        // What stands between `{% block %}` and `{% endblock %}`. A block can pass itself to a
+        // snippet.
+        ("block", "content") if matches!(kind, FileKind::Block | FileKind::Snippet) => {
+            Property::Exists(Type::Text)
+        }
         // Shopify's list calls it one metaobject, and the documentation on dynamic sources
         // has `closest.metaobject[<definition_type>]`.
         ("closest", "metaobject") => Property::Exists(Type::ClosestMetaobjects),

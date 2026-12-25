@@ -1,13 +1,13 @@
 //! Why the type of something isn't known.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reason {
     /// Nothing gives the name a value, as far as gate can see.
     Undeclared,
     /// The same in a snippet or block, but a file that renders it can pass a value: one that
     /// isn't written yet, or that gate can't follow.
     MaybePassed,
-    /// The same in a layout. What a Liquid template sets is still there when its layout runs.
+    /// A Liquid template sets the name, and that's still there when its layout runs.
     MaybeSetInTemplate,
     /// Shopify gives the name to other files, or inside a tag, such as `forloop`. A snippet
     /// may still see it.
@@ -15,6 +15,8 @@ pub enum Reason {
     /// The file gets the value from one that renders it, and its `{% doc %}` doesn't
     /// say what it is.
     FromOtherFile,
+    /// The same, and one of those files passes something that isn't known there either.
+    UnclearArgument,
     /// The `{% doc %}` gives no type, or one that says too little, such as `object`.
     ParameterType,
     /// The `{% doc %}` says `string`. Shopify's own themes write that for colors too, so
@@ -27,6 +29,8 @@ pub enum Reason {
     InlineSnippet,
     /// `product[name]`
     ComputedName,
+    /// The same when the name is put together from written texts, but it can be too many.
+    TooManyTexts,
     /// Shopify's list doesn't say what the property holds or what the filter gives.
     NoTypeInList,
     /// It may exist, but Shopify's documentation doesn't say so.
@@ -117,15 +121,17 @@ impl Reason {
         match self {
             Reason::Undeclared => "nothing gives the name a value",
             Reason::MaybePassed => "nothing here gives the name a value, but another file may",
-            Reason::MaybeSetInTemplate => "nothing here gives the name a value, but a template may",
+            Reason::MaybeSetInTemplate => "a template may have given the name another value",
             Reason::NotInThisFile => "Shopify gives the name only to some files and tags",
             Reason::FromOtherFile => "the value comes from the file that renders this one",
+            Reason::UnclearArgument => "a file that renders this one passes something unknown",
             Reason::ParameterType => "the `{% doc %}` doesn't say what the parameter holds",
             Reason::TextParameter => "the `{% doc %}` says `string`, which can also be a color",
             Reason::UnreadCode => "code that can't be read may set the name",
             Reason::SyntaxError => "the file has a syntax error",
             Reason::InlineSnippet => "it's inside a `{% snippet %}` tag",
             Reason::ComputedName => "the property's name is only known when the page is built",
+            Reason::TooManyTexts => "the property's name can be more texts than gate follows",
             Reason::NoTypeInList => "Shopify's list doesn't say what it holds",
             Reason::Undocumented => "Shopify doesn't document whether the property exists",
             Reason::NoPropertiesInList => "Shopify's list doesn't say which properties it has",

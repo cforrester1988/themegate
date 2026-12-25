@@ -52,7 +52,7 @@ What `gate render` and tests in Vitest (D40) share: what gets rendered, with whi
 | `LiquidError`: an error Shopify would print into the page | error | low: only if our data or our filter is wrong, and both can be fixed here | syntax errors only | page-rendering |
 | `SilentLiquidError`: an error that Shopify doesn't show, in a tag that prints nothing or inside a `capture` that isn't printed. The open gem decides which (`blank_tag` in its block_body.rb), and users' reports fit it | warning | low, as above. Not for `image_url` of nothing in an `assign`, which themes do on purpose | no | page-rendering |
 | `MissingTranslation` | error | very low: a key is there or it isn't | yes for a key written out, no for one put together from variables | page-rendering |
-| `UnknownProperty` on a section, block, text, number or list | as in checks.md | probably low: 10 right, 0 wrong and 4 doubtful on 100 themes, too few to be sure | only where the type can be followed, 37% of its reads on those themes | page-rendering, only when the theme's config turns it on (D37) |
+| `UnknownProperty` on a section, block, text, number or list | as in checks.md | probably low: 10 right, 0 wrong and 4 doubtful on 100 themes, too few to be sure | only where the type can be followed, 63% of its reads on 76 other themes | page-rendering, only when the theme's config turns it on (D37) |
 | `UnknownObjectProperty` on any other object | as in checks.md | high: Shopify's list has gaps | only where the type can be followed | page-rendering, only when the theme's config turns it on |
 | Text escaped twice | warning | low | no | [rendered-html](../rendered-html.md) |
 | A CSS value that came out empty | warning | middle: some are meant | undefined settings only | rendered-html |

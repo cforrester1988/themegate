@@ -28,7 +28,9 @@ pub fn import(paths: &[PathBuf], output: &Path) -> Result<String, Error> {
     for path in paths {
         let text = fs::read_to_string(path)
             .map_err(|error| Error::new(format!("Can't read {}: {error}", path.display())))?;
-        let saved: Value = serde_json::from_str(&text).map_err(|error| {
+        // Some programs on Windows save a byte order mark before the text.
+        let text = text.trim_start_matches('\u{feff}');
+        let saved: Value = serde_json::from_str(text).map_err(|error| {
             let commands = if path.ends_with("metafields.json") {
                 "\n\n  shopify theme metafields pull\n"
             } else {
@@ -53,7 +55,7 @@ pub fn import(paths: &[PathBuf], output: &Path) -> Result<String, Error> {
                     path.display()
                 )));
             }
-            let file = shopify_metafields::from_shopify_metafields(&text)
+            let file = shopify_metafields::from_shopify_metafields(text)
                 .map_err(|error| in_file(path, &error))?;
             if file.read.metafields.is_empty() {
                 // It would replace a good file by one that knows nothing.

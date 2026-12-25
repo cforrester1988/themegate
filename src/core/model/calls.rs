@@ -42,3 +42,30 @@ pub fn renders_static_blocks(file: &LiquidFile, files: &[LiquidFile]) -> bool {
     }
     false
 }
+
+/// The files for which `is_wanted` is true, together with those that they `include`, directly
+/// or through others. Such files share their names.
+pub fn with_included_files(
+    is_wanted: impl Fn(&LiquidFile) -> bool,
+    files: &[LiquidFile],
+) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut to_visit = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        if is_wanted(file) {
+            to_visit.push(index);
+        }
+    }
+    while let Some(index) = to_visit.pop() {
+        if found.contains(&index) {
+            continue;
+        }
+        found.push(index);
+        for call in &files[index].calls {
+            if call.shares_names {
+                to_visit.extend(called_files(call, files));
+            }
+        }
+    }
+    found
+}

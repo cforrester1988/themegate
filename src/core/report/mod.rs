@@ -127,6 +127,9 @@ pub struct Report {
     /// The files that Shopify's rules checked.
     pub files: Vec<String>,
     pub coverage: Vec<Coverage>,
+    /// What files pass to a snippet though nobody can tell what it holds, when that left
+    /// something in the snippet unchecked.
+    pub unclear_arguments: Vec<Place>,
     /// Only for `gate render`.
     pub rendered: Option<Rendered>,
     /// Whether the config loads checks written in JavaScript, which gate can't run.

@@ -55,6 +55,8 @@ pub struct LiquidFile {
     /// The parameters that its `{% doc %}` declares.
     pub parameters: Vec<Parameter>,
     pub calls: Vec<Call>,
+    /// Whether it's a template that says `{% layout none %}`.
+    pub has_no_layout: bool,
     /// Whether it has `{% content_for 'block' %}`, or code left as text that can do the same.
     pub can_render_static_blocks: bool,
     /// Code left as text that can change what names mean, though none of Shopify's
@@ -62,6 +64,9 @@ pub struct LiquidFile {
     pub unread_code: Vec<Span>,
     /// Only sections and blocks have one.
     pub schema: Schema,
+    /// Where the JSON of each `{% schema %}` is, whatever the kind of file. None in a file that
+    /// can't be parsed.
+    pub schema_json: Vec<Span>,
     pub silenced: Vec<SilencedRange>,
 }
 
@@ -86,6 +91,8 @@ pub struct Key {
     pub name: Option<String>,
     /// Whether it's a number, as in `images[0]`.
     pub is_number: bool,
+    /// The variable in the brackets of `images[name]`.
+    pub variable: Option<Lookup>,
     /// Without the quotes, if it has any.
     pub span: Span,
 }
@@ -124,11 +131,17 @@ pub struct Call {
     pub kind: FileKind,
     /// Nothing when it can be any file of this kind.
     pub name: Option<String>,
-    /// What the other file gets.
+    /// What the other file gets. One has an empty name in `{% include kind with product %}`,
+    /// where it's called after the snippet, whichever that is.
     pub arguments: Vec<Setter>,
     /// `{% include %}` runs the other file as if its code stood here, so all
     /// names are shared, in both directions.
     pub shares_names: bool,
+    /// Whether Shopify's parser left the tag as text, so it can pass less than `arguments`.
+    pub is_unread: bool,
+    /// `{% render block %}` renders an app's block or a `{% snippet %}` in the same file. Liquid
+    /// only takes a written name for a snippet with its own file.
+    pub is_app_block: bool,
 }
 
 pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
@@ -142,14 +155,19 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
 
     let mut found = Found::default();
     let mut schema = Schema::Missing;
+    let mut schema_json = Vec::new();
     let mut silenced = Vec::new();
     let mut steps = Vec::new();
+    let mut has_no_layout = false;
     match &document {
         Ok(document) => {
             let schema_tags = found.look_at_all(document, &source.text);
             schema = read_schema(&schema_tags, &source);
+            let json_of = |tag: &&LiquidRawTag| Span::new(tag.start_tag.end, tag.end_tag.start);
+            schema_json = schema_tags.iter().map(json_of).collect();
             silenced = find_silenced_ranges(document, &source);
-            steps = read_steps(document);
+            steps = read_steps(document, &source.text);
+            has_no_layout = file.kind == FileKind::Template && says_layout_none(document);
         }
         Err(_) => {
             found.add_code_left_as_text(&source.text, Span::new(0, source.text.len()));
@@ -174,9 +192,11 @@ pub fn read_liquid_file(file: LiquidPath, text: String) -> LiquidFile {
         steps,
         parameters: found.parameters,
         calls: found.calls,
+        has_no_layout,
         can_render_static_blocks: found.can_render_static_blocks,
         unread_code: found.unread_code,
         schema,
+        schema_json,
         silenced,
         source,
     }
@@ -329,6 +349,23 @@ pub fn does_not_run(node: NodeRef) -> bool {
     matches!(node, NodeRef::LiquidRawTag(tag) if tag.name != "style")
 }
 
+/// Only a tag that always runs counts, and only when it's the one tag of its kind.
+fn says_layout_none(document: &Document) -> bool {
+    let is_layout_tag =
+        |node: &NodeRef| matches!(node, NodeRef::LiquidTag(tag) if tag.name == "layout");
+    let nodes = walk(NodeRef::Document(document));
+    let at_top = document.children.iter().any(|node| match node {
+        Node::LiquidTag(tag) if tag.name == "layout" => match &tag.markup {
+            Markup::Node(name) => {
+                matches!(name.as_ref(), Node::VariableLookup(name) if to_lookup(name).variable == "none")
+            }
+            _ => false,
+        },
+        _ => false,
+    });
+    at_top && nodes.filter(is_layout_tag).count() == 1
+}
+
 fn parameters_of(doc_tag: &LiquidRawTag) -> Vec<Parameter> {
     let mut parameters = Vec::new();
     for node in walk(NodeRef::LiquidRawTag(doc_tag)) {
@@ -359,6 +396,10 @@ fn to_key(key: &Node) -> Key {
         return Key {
             name: None,
             is_number: matches!(key, Node::Number(_)),
+            variable: match key {
+                Node::VariableLookup(lookup) => Some(to_lookup(lookup)),
+                _ => None,
+            },
             span: key.span(),
         };
     };
@@ -367,6 +408,7 @@ fn to_key(key: &Node) -> Key {
     Key {
         name: Some(text.value.to_string()),
         is_number: false,
+        variable: None,
         span: Span::new(text.span.start + quotes, text.span.end - quotes),
     }
 }
@@ -426,9 +468,11 @@ fn render_call(render: &RenderMarkup, shares_names: bool) -> Call {
     }
     Call {
         kind: FileKind::Snippet,
+        is_app_block: name.is_none() && !shares_names,
         name,
         arguments,
         shares_names,
+        is_unread: false,
     }
 }
 
@@ -444,6 +488,8 @@ fn block_call(content_for: &ContentForMarkup) -> Call {
         },
         arguments: to_setters(&content_for.args),
         shares_names: false,
+        is_unread: false,
+        is_app_block: false,
     }
 }
 
@@ -453,6 +499,8 @@ fn named_call(kind: FileKind, markup: &BlockMarkup) -> Call {
         name: Some(markup.name.value.to_string()),
         arguments: to_setters(&markup.args),
         shares_names: false,
+        is_unread: false,
+        is_app_block: false,
     }
 }
 

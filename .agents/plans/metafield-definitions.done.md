@@ -99,7 +99,7 @@ Settled in the review:
 - A metafield can have a value without a definition, so a true report can be useless. Shopify keeps the title for search engines in one, `global.title_tag`.
 - `{{ section.settings.product.metafields.custom.x }}` in a JSON template is unchecked: the section isn't looked up.
 - `default` values and presets in a schema aren't looked at, nor are the sections in `settings_data.json`.
-- A namespace that a file passes to a snippet isn't followed, and those reads aren't counted either.
+- A namespace that a file passes to a snippet is followed since [following-values](following-values.done.md).
 - Metafields in a tag that Shopify's parser leaves as text, and in filter arguments such as `where: 'metafields.custom.lead_tme'`, are neither checked nor counted.
 
 ## Review

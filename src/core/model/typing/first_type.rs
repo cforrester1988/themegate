@@ -3,7 +3,10 @@
 //! From Shopify's TypeSystem.ts at 2c67a54: `seedSymbolsTable`, `getContextualEntries`,
 //! `themeBlockVariableTypes` and `inferLiquidDocParamType`.
 
+use crate::core::model::typing::basis::Basis;
 use crate::core::model::typing::context::Context;
+use crate::core::model::typing::known_names::Value;
+use crate::core::model::typing::known_texts::Texts;
 use crate::core::model::typing::property::property_of_settings;
 use crate::core::objects::list::Property;
 use crate::core::objects::reason::Reason;
@@ -34,7 +37,94 @@ const CHECKOUT_VARIABLES: [&str; 13] = [
 const SECTION_VARIABLES: [&str; 4] = ["section", "predictive_search", "recommendations", "comment"];
 const BLOCK_VARIABLES: [&str; 4] = ["app", "section", "recommendations", "block"];
 
-pub fn first_type(name: &str, context: &Context) -> Type {
+/// With what the files that render this one pass, when the file itself doesn't say.
+pub fn first_value(name: &str, context: &Context) -> Value {
+    let declared = first_type(name, context);
+    let Some(passed) = context.passed.get(name) else {
+        if context.is_rendered && declared == Type::Unknown(Reason::MaybePassed) {
+            return passed_by_nobody(name);
+        }
+        return Value::at_first(declared);
+    };
+    let can_come_from_callers = match &declared {
+        Type::Unknown(reason) => is_left_to_callers(*reason),
+        _ => true,
+    };
+    if !can_come_from_callers {
+        return Value::at_first(declared);
+    }
+    let mut its_type = passed.its_type.clone();
+    let mut texts = passed.texts.clone();
+    if passed.is_left_out
+        && let Some(without_it) = type_when_left_out(name, context)
+    {
+        its_type = Type::one_of(vec![its_type, without_it]);
+        texts = Texts::unknown();
+    }
+    Value {
+        its_type: narrowed(declared, its_type),
+        texts,
+        basis: Basis {
+            parameters: [name.to_string()].into(),
+            is_sure: passed.is_sure,
+        },
+    }
+}
+
+/// `x` before `{% if a %}{% assign x = product %}{% endif %}`: every file that renders the
+/// snippet is known, and none passes it. One that isn't written yet can, so a mistake can't
+/// rest on that.
+fn passed_by_nobody(name: &str) -> Value {
+    Value {
+        its_type: Type::Nothing,
+        texts: Texts::nothing(),
+        basis: Basis {
+            parameters: [name.to_string()].into(),
+            is_sure: false,
+        },
+    }
+}
+
+/// Whether the file only says that others give the name a value, not which. `MaybePassed` isn't
+/// here, because `first_type` only says it about a name that no other file passes. With any other
+/// reason, something else can still set the name, whatever the callers pass.
+fn is_left_to_callers(reason: Reason) -> bool {
+    matches!(
+        reason,
+        Reason::FromOtherFile
+            | Reason::ParameterType
+            | Reason::TextParameter
+            // `forloop`, from `render 'card' for products`
+            | Reason::NotInThisFile
+    )
+}
+
+/// A type in the `{% doc %}` wins, except where it leaves something open.
+fn narrowed(declared: Type, passed: Type) -> Type {
+    // Nobody knows more than the file itself.
+    if passed == Type::Unknown(Reason::FromOtherFile) {
+        return declared;
+    }
+    let is_metaobject = |one: &Type| {
+        let one = one.without_origin();
+        matches!(one, Type::Metaobject(_) | Type::UnclearMetaobject(_))
+    };
+    let fits = match &declared {
+        Type::Unknown(_) => true,
+        Type::UnclearMetaobject(_) => passed.possible().iter().all(is_metaobject),
+        // `{string[]}` or `{metaobject[]}`
+        Type::List(item) if matches!(**item, Type::Unknown(_) | Type::UnclearMetaobject(_)) => {
+            passed.possible().iter().all(Type::is_list)
+        }
+        _ => false,
+    };
+    if fits { passed } else { declared }
+}
+
+fn first_type(name: &str, context: &Context) -> Type {
+    if context.template_names.has(name) {
+        return Type::Unknown(Reason::MaybeSetInTemplate);
+    }
     if context.file.kind == FileKind::Block
         && let Some(block_variable) = block_variable(name, context)
     {
@@ -44,28 +134,41 @@ pub fn first_type(name: &str, context: &Context) -> Type {
     if let Some(parameter) = parameters.find(|parameter| parameter.name == name) {
         return parameter_type(parameter.type_name.as_ref(), context);
     }
-    if context.meanings.is_given(name) {
+    if context.can_get(name) {
         return Type::Unknown(Reason::FromOtherFile);
     }
-    if name == "settings" {
-        return Type::Settings(SettingsOf::Theme);
+    if let Some(from_shopify) = type_from_shopify(name, context) {
+        return from_shopify;
     }
-    if name == "metaobject" {
-        return context.metaobject.clone();
-    }
-    let from_shopify = if variables_of(context).contains(&name) {
-        context.objects.variable_in_some_files(name)
-    } else {
-        context.objects.variable_in_every_file(name)
-    };
     let without_value = match context.file.kind {
         _ if is_known_elsewhere(name) => Reason::NotInThisFile,
         // So `link | default: false` isn't surely a boolean.
         FileKind::Snippet | FileKind::Block => Reason::MaybePassed,
-        FileKind::Layout => Reason::MaybeSetInTemplate,
-        FileKind::Section | FileKind::Template => Reason::Undeclared,
+        FileKind::Layout | FileKind::Section | FileKind::Template => Reason::Undeclared,
     };
-    from_shopify.unwrap_or(Type::Unknown(without_value))
+    Type::Unknown(without_value)
+}
+
+/// What the name holds in this file when no other file gives it a value.
+fn type_from_shopify(name: &str, context: &Context) -> Option<Type> {
+    if name == "settings" {
+        return Some(Type::Settings(SettingsOf::Theme));
+    }
+    if name == "metaobject" {
+        return Some(context.metaobject.clone());
+    }
+    if variables_of(context).contains(&name) {
+        context.objects.variable_in_some_files(name)
+    } else {
+        context.objects.variable_in_every_file(name)
+    }
+}
+
+/// What a snippet has when a file that renders it doesn't pass the name. Nothing when that's
+/// surely no value.
+fn type_when_left_out(name: &str, context: &Context) -> Option<Type> {
+    let elsewhere = || is_known_elsewhere(name).then_some(Type::Unknown(Reason::NotInThisFile));
+    type_from_shopify(name, context).or_else(elsewhere)
 }
 
 /// Whether Shopify gives the name to other files, or to the content of a tag.
