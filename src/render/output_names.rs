@@ -18,9 +18,13 @@ pub struct OutputNames {
 }
 
 impl OutputNames {
-    /// Such as `templates/index.json/sections/header-group/logo.html`.
-    pub fn name_for(&mut self, part: &PlacedPart) -> String {
-        let path = path_of(part);
+    /// Such as `templates/index.json/sections/header-group/logo.html`. `language` is nothing for
+    /// the usual one.
+    pub fn name_for(&mut self, part: &PlacedPart, language: Option<&str>) -> String {
+        let mut path = path_of(part);
+        if let Some(language) = language {
+            path = format!("languages/{}/{path}", file_name_for(language));
+        }
         let mut name = format!("{path}.html");
         let mut number = 1;
         while !self.taken.insert(name.to_lowercase()) {

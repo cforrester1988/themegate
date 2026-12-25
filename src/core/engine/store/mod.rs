@@ -17,6 +17,8 @@
 //! where the list doesn't. `globals` are the variables that every file can read.
 
 mod copies;
+mod languages;
+pub mod own_data;
 pub mod sample;
 mod stand_ins;
 mod typed_values;
@@ -46,7 +48,7 @@ use typed_values::TypedValues;
 const GLOBALS: &str = "globals";
 
 /// The data in the form that theme_data.rb reads.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Store {
     /// Which properties each type of object has.
     types: BTreeMap<String, PropertyNames>,
@@ -58,6 +60,8 @@ pub struct Store {
     globals: Map<String, Value>,
     /// The variables that aren't a mistake when they have no value here.
     global_names: Vec<String>,
+    #[serde(skip)]
+    listed_languages: Vec<String>,
 }
 
 /// Something in a data file that can't be right.
@@ -91,10 +95,38 @@ impl Store {
             stand_ins: BTreeMap::new(),
             globals: Map::new(),
             global_names: Vec::new(),
+            listed_languages: Vec::new(),
         }
     }
 
     pub fn read(files: &[SourceText], list: &ObjectList) -> Result<Store, Vec<DataMistake>> {
+        let mut store = Store {
+            types: list.all_property_names(),
+            globals: lists_of_everything(list),
+            global_names: names_without_mistake(list),
+            ..Store::empty()
+        };
+        store.add_files(files, list, false)?;
+        Ok(store)
+    }
+
+    /// Adds the data of a theme. An object that's there already keeps every property that the
+    /// files don't name.
+    pub fn add_own_data(
+        &mut self,
+        files: &[SourceText],
+        list: &ObjectList,
+    ) -> Result<(), Vec<DataMistake>> {
+        self.add_files(files, list, true)
+    }
+
+    /// After a mistake, the store can't be used.
+    fn add_files(
+        &mut self,
+        files: &[SourceText],
+        list: &ObjectList,
+        are_own: bool,
+    ) -> Result<(), Vec<DataMistake>> {
         let mut mistakes = Vec::new();
         let mut entries = Vec::new();
         for file in files {
@@ -104,40 +136,75 @@ impl Store {
             }
         }
 
-        let known = entries.iter().filter(|entry| entry.kind != GLOBALS);
-        let known: BTreeSet<String> = known.map(Entry::id).collect();
-        let mut store = Store {
-            types: list.all_property_names(),
-            objects: BTreeMap::new(),
-            stand_ins: BTreeMap::new(),
-            globals: lists_of_everything(list),
-            global_names: names_without_mistake(list),
-        };
+        let new = entries.iter().filter(|entry| entry.kind != GLOBALS);
+        let new = new.map(Entry::id);
+        let known: BTreeSet<String> = new.chain(self.objects.keys().cloned()).collect();
+        let mut done = BTreeSet::new();
         for entry in &entries {
             let mut values = TypedValues::new(&entry.path, list, &known, &mut mistakes);
-            store.add(entry, list, &mut values);
+            let JsonProperty { name, line, .. } = &entry.property;
+            if !done.insert(entry.id()) {
+                let kind = if entry.kind == GLOBALS {
+                    "variable"
+                } else {
+                    &entry.kind
+                };
+                values.report(*line, format!("there is another {kind} `{name}`"));
+            } else if entry.kind == GLOBALS {
+                self.add_global(entry, list, &mut values, are_own);
+            } else {
+                self.add_object_of_file(entry, list, &mut values);
+            }
         }
-        mistakes.extend(store.make_copies(&entries));
+        mistakes.extend(self.make_copies(&entries));
+        if are_own {
+            mistakes.extend(self.read_languages(&entries));
+        }
         if mistakes.is_empty() {
-            Ok(store)
+            Ok(())
         } else {
             Err(mistakes)
         }
     }
 
-    fn add(&mut self, entry: &Entry, list: &ObjectList, values: &mut TypedValues) {
+    fn add_global(
+        &mut self,
+        entry: &Entry,
+        list: &ObjectList,
+        values: &mut TypedValues,
+        is_own: bool,
+    ) {
         let JsonProperty { name, line, value } = &entry.property;
-        if entry.kind == GLOBALS {
-            let Some(expected) = list.variable_in_some_files(name) else {
-                values.report(*line, format!("Shopify has no variable `{name}`"));
-                return;
-            };
-            let value = values.read(value, &expected);
-            self.globals.insert(name.clone(), value);
+        let Some(expected) = list.variable_in_some_files(name) else {
+            values.report(*line, format!("Shopify has no variable `{name}`"));
+            return;
+        };
+        if is_own && !self.can_be_changed(name) {
+            let message = format!(
+                "`{name}` can't be set for all pages. An object of the store stands under its \
+                 kind, as in {{ \"product\": {{ \"linen-shirt\": {{}} }} }}"
+            );
+            values.report(*line, message);
             return;
         }
+        let value = values.read(value, &expected);
+        change(
+            self.globals.entry(name.clone()).or_insert(Value::Null),
+            value,
+        );
+    }
 
-        let mut object = values.read(value, &Type::object(&entry.kind));
+    /// A theme can set the variables that the sample store has, but not a list of everything,
+    /// such as `collections`, nor these two, which depend on the page.
+    fn can_be_changed(&self, variable: &str) -> bool {
+        let value = self.globals.get(variable);
+        value.is_some_and(|value| value.get("$all").is_none())
+            && !["handle", "template"].contains(&variable)
+    }
+
+    fn add_object_of_file(&mut self, entry: &Entry, list: &ObjectList, values: &mut TypedValues) {
+        let name = &entry.property.name;
+        let mut object = values.read(&entry.property.value, &Type::object(&entry.kind));
         // `{ "$handle": "linen-shirt" }` alone makes a copy here, with a handle of its own.
         if let Some(original) = object.get("$object") {
             object = json!({ COPY_OF: original });
@@ -149,9 +216,7 @@ impl Store {
         {
             properties.insert("handle".to_string(), json!(name));
         }
-        if self.objects.insert(entry.id(), object).is_some() {
-            values.report(*line, format!("there is another {} `{name}`", entry.kind));
-        }
+        change(self.objects.entry(entry.id()).or_default(), object);
     }
 
     /// Gives back what would need a copy of itself.
@@ -188,43 +253,6 @@ impl Store {
         self.globals.get(name)
     }
 
-    /// Makes this the only language of the shop, as when a merchant writes in it. What isn't
-    /// known about it, such as its name, is left out and so unknown.
-    pub fn set_language(&mut self, language: &str) {
-        let places = [
-            ("request", "locale"),
-            ("localization", "language"),
-            ("localization", "available_languages"),
-            ("shop", "published_locales"),
-        ];
-        for (object, property) in places {
-            let Some(written) = self
-                .globals
-                .get_mut(object)
-                .and_then(|one| one.get_mut(property))
-            else {
-                continue;
-            };
-            let first = written.get(0).unwrap_or(written);
-            if first["iso_code"] == language {
-                continue;
-            }
-            let locale = json!({
-                "$type": first["$type"], "iso_code": language, "primary": true, "root_url": "/",
-            });
-            *written = if written.is_array() {
-                json!([locale])
-            } else {
-                locale
-            };
-        }
-    }
-
-    /// That of the pages. Nothing when the data doesn't say it.
-    pub fn language(&self) -> Option<&str> {
-        self.globals.get("request")?["locale"]["iso_code"].as_str()
-    }
-
     /// Adds an object that belongs to the theme and not to the store, such as a color scheme.
     pub fn add_object(&mut self, id: String, object: Value) {
         self.objects.insert(id, object);
@@ -241,6 +269,19 @@ impl Store {
 impl Entry {
     fn id(&self) -> String {
         format!("{}/{}", self.kind, self.property.name)
+    }
+}
+
+/// Puts the properties of the new object in place of those that the old one has. Anything else,
+/// and a copy of another object, takes the place of the old value.
+fn change(old: &mut Value, new: Value) {
+    match (old, new) {
+        (Value::Object(old), Value::Object(new))
+            if !new.contains_key(COPY_OF) && !new.contains_key("$object") =>
+        {
+            old.extend(new);
+        }
+        (old, new) => *old = new,
     }
 }
 

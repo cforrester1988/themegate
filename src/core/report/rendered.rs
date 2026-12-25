@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Rendered {
+    /// Such as `en`, with the one first that was rendered in all states.
+    pub languages: Vec<String>,
     /// Those of the pages that were rendered, JSON and Liquid.
     pub templates: usize,
     pub layouts: usize,

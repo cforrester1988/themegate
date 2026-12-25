@@ -27,7 +27,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 | A section, block, snippet, layout or Liquid template | Everything that has it on a page, also through other snippets and blocks |
 | A JSON template or section group | Its sections |
 | An asset | The sections and layouts that print it with `inline_asset_content`, and those that put the name of such an asset together, because it can be any. A stylesheet or script that a page only links to isn't used in this sense |
-| Anything in `config` or `locales` | The whole theme |
+| Anything in `config`, `locales` or `tests/store` | The whole theme |
 
 A path can be absolute, or start from the folder you're in. When nothing uses a file, the result says so and the exit code is 0, because a new snippet is often written before its first use. The same goes for a file that a page uses, but behind a condition that isn't met. A file that doesn't exist ends the run with code 2, so leave out those you deleted. Name the files that used them instead.
 
@@ -65,6 +65,50 @@ Themes often break on the page that nobody opened while they were made. So gate 
 Only the sections whose code reads the product, the collection, the cart or the search are rendered again. The collection of the usual collection page has a product in each state: sold out, with one variant, on sale, without a picture, with a video, without a description, and with a long name that has an accent, quotes and an `&`.
 
 A finding names the state that it needs, as in `seen in templates/product.json (main) with a sold-out product`. One that the usual page shows as well is told once, without the others.
+
+## Languages
+
+A run uses the language of the theme's default file, such as `en.default.json`. `gate render --language fr` renders the theme in another one that it has a file for, and finds the texts that are missing there. To render several languages in every run, list them in the theme's own data, with `"primary": true` for the shop's main one. That one is rendered in all states, and the others only in the usual one:
+
+```json
+{
+  "globals": {
+    "shop": {
+      "published_locales": [
+        { "iso_code": "en", "primary": true, "root_url": "/" },
+        { "iso_code": "fr" }
+      ]
+    }
+  }
+}
+```
+
+Each language but the main one is rendered as in a shop that has only that language. So a menu of languages and addresses such as `/fr/cart` aren't tried there.
+
+## Data of your own
+
+JSON files directly in `tests/store`, in the theme's folder, change the invented shop. Shopify ignores that folder. This one changes a property of a product, adds a product that is a copy of another with changes, and puts both in the usual collection:
+
+```json
+{
+  "product": {
+    "linen-shirt": { "title": "Heavy linen shirt for the garden" },
+    "gift-box": { "$handle": "clay-mug", "title": "Gift box", "price": 12000 }
+  },
+  "collection": {
+    "all-products": {
+      "products": [{ "$handle": "linen-shirt" }, { "$handle": "gift-box" }]
+    }
+  }
+}
+```
+
+- Objects stand under their kind and handle, with the properties of [Shopify's objects](https://shopify.dev/docs/api/liquid/objects). `globals` has the variables that are the same on all pages, such as `shop` and `cart`.
+- Of an object that gate has, only the properties that you name change, and each is replaced as a whole. gate doesn't adapt others to it: with `"available": false`, the variants stay available until you change them too.
+- `{ "$handle": "clay-mug" }` stands for another object. With properties beside it, it's a copy with these changes. The variants of such a copy are still those of the other product.
+- What a new object leaves out is unknown.
+- A product page shows `linen-shirt`, and the pages of the other kinds `all-products`, the blog `journal`, its article `journal/washing-linen` and the page `about`.
+- A misspelled property, a value of the wrong kind or a reference to something that isn't there ends the run with code 2, and the message has the file and the line.
 
 ## For a coding agent
 
@@ -112,6 +156,7 @@ Files ../before/templates/collection.json/main.html and ../after/templates/colle
 
 - Each template has a folder, such as `templates/collection.json`, with its sections, its layout and the sections of that layout. The layout of the usual template stands for others of the same kind. `unused` has the sections that no page has.
 - `states` has the pages in other states than the usual one, such as `states/sold-out/templates/product.json`.
+- `languages` has the pages in other languages than the first one, such as `languages/fr/templates/product.json`.
 - A layout has a comment such as `<!-- sections/footer.liquid -->` where a section or the template belongs, because those are files of their own.
 - An unknown value is written as `[unknown: ...]` with its cause.
 - The folder has to be new, empty or from an earlier run. gate keeps a list of its files there, in `.gate-render`. Each run replaces them all, also when it renders only some files. If the folder has any other file, gate changes nothing and ends with code 2.

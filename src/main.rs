@@ -56,6 +56,11 @@ enum Command {
         #[arg(default_value = ".")]
         paths: Vec<PathBuf>,
 
+        /// The language to render, such as `fr`. Without it, it's the one of the theme's default
+        /// file, or those in the theme's own data
+        #[arg(long, value_name = "CODE")]
+        language: Option<String>,
+
         /// Also write the HTML to this folder, one file for each section and layout
         #[arg(long, value_name = "FOLDER")]
         output: Option<PathBuf>,
@@ -109,11 +114,17 @@ fn main() -> ExitCode {
         } => end_with_report(check::run(&path, !no_baseline, fail_level, format), format),
         Command::Render {
             paths,
+            language,
             output,
             fail_level,
             format,
         } => {
-            let result = render::run(&paths, output.as_deref(), fail_level, format);
+            let wanted = render::Wanted {
+                paths,
+                language,
+                output,
+            };
+            let result = render::run(&wanted, fail_level, format);
             end_with_report(result, format)
         }
         Command::Baseline(BaselineCommand::Write { path, accept_new }) => {

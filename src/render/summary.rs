@@ -6,10 +6,9 @@ use crate::core::engine::LiquidError;
 use crate::core::engine::Rendered;
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
-use crate::core::page::ThemePages;
 use crate::core::report::rendered;
-use crate::render::asked::Asked;
 use crate::render::asked::never_asked_for;
+use crate::render::language_run::LanguageRun;
 
 /// A header is on every page and a snippet in many sections, and each counts once.
 #[derive(Default)]
@@ -19,7 +18,7 @@ pub struct Summary {
     templates: BTreeSet<String>,
     layouts: BTreeSet<String>,
     sections: BTreeSet<String>,
-    unused_sections: usize,
+    unused_sections: BTreeSet<String>,
     /// The cause, the file and the line.
     unknown: BTreeSet<(String, String, Option<usize>)>,
     undecided: BTreeSet<(String, Option<usize>)>,
@@ -41,7 +40,9 @@ impl Summary {
             PartKind::Section => {
                 self.sections.insert(written_in);
             }
-            PartKind::UnusedSection => self.unused_sections += 1,
+            PartKind::UnusedSection => {
+                self.unused_sections.insert(written_in);
+            }
             PartKind::Template => {}
         }
         let begun = rendered.begun_files.iter();
@@ -72,25 +73,34 @@ impl Summary {
         self.left_out.push(reason);
     }
 
-    pub fn for_report(self, pages: &ThemePages, asked: &[Asked]) -> rendered::Rendered {
+    /// What the languages have in common is taken from the first one.
+    pub fn for_report(self, runs: &[LanguageRun]) -> rendered::Rendered {
         let mut summary = rendered::Rendered {
+            languages: runs.iter().map(|run| run.language.clone()).collect(),
             templates: self.templates.len(),
             layouts: self.layouts.len(),
             sections: self.sections.len(),
-            unused_sections: self.unused_sections,
+            unused_sections: self.unused_sections.len(),
             outputs: self.outputs,
             known_outputs: self.known_outputs,
             undecided: self.undecided.len(),
-            stand_ins: pages.stand_ins,
             ..rendered::Rendered::default()
         };
         for (cause, ..) in self.unknown {
             *summary.unknown.entry(cause).or_default() += 1;
         }
+        let Some(LanguageRun { pages, .. }) = runs.first() else {
+            return summary;
+        };
+        summary.stand_ins = pages.stand_ins;
         for reason in pages.left_out.iter().chain(&self.left_out) {
             *summary.left_out.entry(reason.clone()).or_default() += 1;
         }
-        for place in never_asked_for(pages, asked) {
+        let never_asked = runs
+            .iter()
+            .map(|run| never_asked_for(&run.pages, &run.asked));
+        let in_no_language = never_asked.reduce(|first, second| &first & &second);
+        for place in in_no_language.unwrap_or_default() {
             let reason = format!("{place}, which isn't on any page that gate rendered");
             summary.left_out.insert(reason, 1);
         }

@@ -6,6 +6,7 @@ use crate::core::engine::ErrorKind;
 use crate::core::engine::LiquidError;
 use crate::core::engine::Rendered;
 use crate::core::error::Error;
+use crate::core::page::PlacedPart;
 use crate::core::page::Role;
 use crate::core::page::ThemePages;
 use crate::core::page::layouts::Layout;
@@ -19,88 +20,134 @@ use crate::render::asked::layout_of;
 use crate::render::findings::Checks;
 use crate::render::findings::Findings;
 use crate::render::findings::path_of;
+use crate::render::language_run::LanguageRun;
 use crate::render::summary::Summary;
 
-/// `results` are in the order of the pages' parts.
-pub fn report_on(
-    pages: &ThemePages,
-    asked: &[Asked],
-    results: Vec<Result<Rendered, Error>>,
-    setup: &ThemeSetup,
-    checks: &Checks,
-) -> Report {
-    let mut problems = pages.problems.clone();
-    let mut findings = Findings::default();
-    let mut summary = Summary::default();
-    let mut files = BTreeSet::new();
-    let asks_in_vain = who_asks_in_vain(pages, asked);
-    for (index, ((part, result), asked)) in pages.parts.iter().zip(results).zip(asked).enumerate() {
-        if *asked == Asked::No {
-            continue;
-        }
-        let place = part.place();
-        let rendered = match result {
-            Ok(rendered) => rendered,
-            Err(error) => {
-                add_problem(&mut problems, stopped(&part.render.name, &place, &error));
-                summary.add_begun_files(part, pages.files_of(part));
-                continue;
-            }
-        };
-        if part.role == Role::OnlyAsks {
-            // Its mistake can be the reason that the wanted part isn't on the page.
-            if asks_in_vain.contains(&index) {
-                for error in rendered.errors {
-                    if error.kind == ErrorKind::Internal {
-                        add_problem(&mut problems, fault_of_gate(&error, &place));
-                    } else {
-                        findings.add(error, part);
-                    }
-                }
-            }
-            continue;
-        }
-        files.insert(format!("{}.liquid", part.render.name));
-        for file in rendered.asked_for.keys() {
-            if !pages.asked_files.contains(file) {
-                add_problem(&mut problems, not_there(file, &place));
+/// `runs` has at least one language.
+pub fn report_on(mut runs: Vec<LanguageRun>, setup: &ThemeSetup, checks: &Checks) -> Report {
+    let mut counted = Counted::default();
+    for run in &mut runs {
+        // They're only needed here, and take much room.
+        let results = std::mem::take(&mut run.results);
+        for problem in &run.pages.problems {
+            // It's the same in every language.
+            if !counted.problems.contains(problem) {
+                counted.problems.push(problem.clone());
             }
         }
-        // In other states it's the same layout.
-        if !part.layout_tags.is_empty() && part.state.is_none() {
-            match layout_of(part, &rendered) {
-                Ok(Layout::File(file)) if !pages.shared.files.contains_key(&file) => {
-                    add_problem(&mut problems, not_there(&file, &place));
-                }
-                Ok(_) => {}
-                Err(reason) => {
-                    summary.leave_out(format!("the layout of {place}, because {reason}"))
-                }
-            }
-        }
-        summary.add(part, &rendered);
-        for error in rendered.errors {
-            if error.kind == ErrorKind::Internal {
-                add_problem(&mut problems, fault_of_gate(&error, &place));
-            } else if *asked == Asked::Maybe {
-                summary.add_doubtful(error);
-            } else {
-                findings.add(error, part);
-            }
-        }
+        counted.add_run(run, results);
     }
 
-    let summary = summary.for_report(pages, asked);
+    let files = runs.first().map(|run| &run.pages.shared.files);
+    let findings = counted.findings;
+    let theme_root = &setup.config.theme_root;
     let mut report = Report {
-        theme_root: setup.config.theme_root.clone(),
-        findings: findings.for_report(&pages.shared.files, &setup.config.theme_root, checks),
-        files: files.into_iter().collect(),
-        rendered: Some(summary),
-        problems,
+        theme_root: theme_root.clone(),
+        findings: files.map_or(Vec::new(), |files| {
+            findings.for_report(files, theme_root, checks)
+        }),
+        files: counted.files.into_iter().collect(),
+        rendered: Some(counted.summary.for_report(&runs)),
+        problems: counted.problems,
         ..Report::default()
     };
     report.sort_findings();
     report
+}
+
+/// What the languages of a run add up to.
+#[derive(Default)]
+struct Counted {
+    problems: Vec<Problem>,
+    findings: Findings,
+    summary: Summary,
+    files: BTreeSet<String>,
+}
+
+impl Counted {
+    /// `results` are in the order of the pages' parts.
+    fn add_run(&mut self, run: &LanguageRun, results: Vec<Result<Rendered, Error>>) {
+        let asks_in_vain = who_asks_in_vain(&run.pages, &run.asked);
+        let parts = run.pages.parts.iter().zip(results).zip(&run.asked);
+        for (index, ((part, result), asked)) in parts.enumerate() {
+            if *asked == Asked::No {
+                continue;
+            }
+            let place = run.place_of(part);
+            let rendered = match result {
+                Ok(rendered) => rendered,
+                Err(error) => {
+                    let problem = stopped(&part.render.name, &place, &error);
+                    add_problem(&mut self.problems, problem);
+                    self.summary.add_begun_files(part, run.pages.files_of(part));
+                    continue;
+                }
+            };
+            if part.role == Role::OnlyAsks {
+                // Its mistake can be the reason that the wanted part isn't on the page.
+                if asks_in_vain.contains(&index) {
+                    self.add_errors(rendered.errors, run, part);
+                }
+                continue;
+            }
+            self.files.insert(format!("{}.liquid", part.render.name));
+            self.add_missing_files(run, part, &rendered);
+            self.summary.add(part, &rendered);
+            if *asked == Asked::Maybe {
+                self.add_doubtful_errors(rendered.errors, &place);
+            } else {
+                self.add_errors(rendered.errors, run, part);
+            }
+        }
+    }
+
+    fn add_errors(&mut self, errors: Vec<LiquidError>, run: &LanguageRun, part: &PlacedPart) {
+        for error in errors {
+            if error.kind == ErrorKind::Internal {
+                add_problem(
+                    &mut self.problems,
+                    fault_of_gate(&error, &run.place_of(part)),
+                );
+            } else {
+                self.findings.add(error, run, part);
+            }
+        }
+    }
+
+    /// Those in a section that may not be on the page.
+    fn add_doubtful_errors(&mut self, errors: Vec<LiquidError>, place: &str) {
+        for error in errors {
+            if error.kind == ErrorKind::Internal {
+                add_problem(&mut self.problems, fault_of_gate(&error, place));
+            } else {
+                self.summary.add_doubtful(error);
+            }
+        }
+    }
+
+    /// The sections and the layout that a file asks for, when they aren't there.
+    fn add_missing_files(&mut self, run: &LanguageRun, part: &PlacedPart, rendered: &Rendered) {
+        let place = run.place_of(part);
+        for file in rendered.asked_for.keys() {
+            if !run.pages.asked_files.contains(file) {
+                add_problem(&mut self.problems, not_there(file, &place));
+            }
+        }
+        // In other states it's the same layout.
+        if part.layout_tags.is_empty() || part.state.is_some() {
+            return;
+        }
+        match layout_of(part, rendered) {
+            Ok(Layout::File(file)) if !run.pages.shared.files.contains_key(&file) => {
+                add_problem(&mut self.problems, not_there(&file, &place));
+            }
+            Ok(_) => {}
+            Err(reason) => {
+                let reason = format!("the layout of {place}, because {reason}");
+                self.summary.leave_out(reason);
+            }
+        }
+    }
 }
 
 /// The places of the parts, such as layouts, that were rendered to ask for another one and

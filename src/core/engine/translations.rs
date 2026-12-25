@@ -58,13 +58,10 @@ pub fn read_translations(
     }
     // After the sections, because a merchant's changes to their texts are saved here.
     for file_name in locale_files(theme_root)? {
-        // Those of the theme editor are named like `en.default.schema.json`.
-        if !file_name.ends_with(".json") || file_name.ends_with(".schema.json") {
+        let Some(language) = language_of(&file_name) else {
             continue;
-        }
+        };
         let locale = read_locale(theme_root, &file_name)?;
-        let language = file_name.trim_end_matches(".json");
-        let language = language.trim_end_matches(".default").to_string();
         let texts = translations.by_language.entry(language).or_default();
         add_texts("", &locale, texts);
     }
@@ -114,6 +111,21 @@ pub fn default_language(theme_root: &Path) -> Result<Option<String>, Problem> {
         .iter()
         .filter_map(|name| name.strip_suffix(".default.json"));
     Ok(languages.next().map(str::to_string))
+}
+
+/// Those with a file in `locales`, such as `en` for `en.default.json`.
+pub fn languages_of_theme(theme_root: &Path) -> Result<Vec<String>, Problem> {
+    let names = locale_files(theme_root)?;
+    Ok(names.iter().filter_map(|name| language_of(name)).collect())
+}
+
+/// Nothing for a file of the theme editor's texts, such as `en.default.schema.json`.
+fn language_of(file_name: &str) -> Option<String> {
+    let name = file_name.strip_suffix(".json")?;
+    if name.ends_with(".schema") {
+        return None;
+    }
+    Some(name.trim_end_matches(".default").to_string())
 }
 
 /// The texts of the theme editor, which a schema names like `t:names.title`. They're in the

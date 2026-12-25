@@ -41,7 +41,6 @@ use crate::core::engine::Render;
 use crate::core::engine::Shared;
 use crate::core::engine::store::Store;
 use crate::core::engine::theme_files::read_theme;
-use crate::core::engine::translations::default_language;
 use crate::core::engine::translations::read_editor_texts;
 use crate::core::objects::list::ObjectList;
 use crate::core::page::page_builder::PageBuilder;
@@ -138,6 +137,15 @@ impl PlacedPart {
     }
 }
 
+/// Which pages a run needs.
+pub struct Wanted<'a> {
+    pub language: &'a str,
+    /// Also the pages in other states than the usual one.
+    pub states: bool,
+    /// Report variables and properties that don't exist.
+    pub strict_names: bool,
+}
+
 /// `list_folder` is the one with Shopify's list, and `list` what it says. The error means
 /// that nothing can be rendered.
 pub fn read_pages(
@@ -145,17 +153,13 @@ pub fn read_pages(
     list_folder: &Path,
     list: &ObjectList,
     mut store: Store,
-    strict_names: bool,
+    wanted: &Wanted,
 ) -> Result<ThemePages, Problem> {
     let mut shared = read_theme(theme_root, list_folder, list, Store::empty())?;
     let editor_texts = read_editor_texts(theme_root)?;
-    if let Some(language) = default_language(theme_root)? {
-        store.set_language(&language);
-    }
+    store.set_language(wanted.language);
     // A theme can have 30 languages, and each engine would read them all.
-    if let Some(language) = store.language() {
-        shared.translations.keep_only(language);
-    }
+    shared.translations.keep_only(wanted.language);
     let mut settings = read_theme_settings(theme_root, store, editor_texts)?;
     let schemas = PartSchemas::read(&shared.files);
     let theme_blocks = schemas.unchanged_blocks(&mut settings.for_parts);
@@ -168,7 +172,8 @@ pub fn read_pages(
         schemas: &schemas,
         values: &mut settings.for_parts,
         static_sections: settings.static_sections,
-        strict_names,
+        strict_names: wanted.strict_names,
+        states: wanted.states,
         parts: Vec::new(),
         left_out: Vec::new(),
         problems: schemas.problems(),

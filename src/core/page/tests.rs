@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use super::{ThemePages, read_pages};
+use super::{ThemePages, Wanted, read_pages};
 use crate::core::engine::Rendered;
 use crate::core::engine::store::sample::sample_store;
 use crate::core::engine::tests::{engine, temporary_folder};
+use crate::core::engine::translations::default_language;
 use crate::core::engine::unknown_tests::reference_list;
 
 const SETTINGS: &str = r##"[
@@ -54,7 +55,13 @@ pub fn read(name: &str, files: &[(&str, &str)]) -> ThemePages {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes/theme-liquid-docs/data");
     let store = sample_store(&list).unwrap();
     let theme = write_theme(name, files);
-    read_pages(&theme, &list_folder, &list, store, false)
+    let language = default_language(&theme).map_err(|problem| problem.message);
+    let wanted = Wanted {
+        language: &language.unwrap().unwrap_or("en".to_string()),
+        states: true,
+        strict_names: false,
+    };
+    read_pages(&theme, &list_folder, &list, store, &wanted)
         .map_err(|problem| problem.message)
         .unwrap()
 }

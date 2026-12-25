@@ -75,6 +75,7 @@ fn problem_json(problem: &Problem) -> Value {
         ProblemCode::BadConfig => "bad-config",
         ProblemCode::BadBaseline => "bad-baseline",
         ProblemCode::BadDefinitions => "bad-definitions",
+        ProblemCode::BadData => "bad-data",
         ProblemCode::Crashed => "crashed",
         ProblemCode::NoObjectList => "no-object-list",
         ProblemCode::NoEngine => "no-engine",
@@ -117,6 +118,7 @@ fn finding_json(finding: &Finding) -> Value {
 
 fn rendered_json(rendered: &Rendered) -> Value {
     json!({
+        "languages": rendered.languages,
         "templates": rendered.templates,
         "layouts": rendered.layouts,
         "sections": rendered.sections,

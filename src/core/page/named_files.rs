@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::core::engine::store::own_data;
 use crate::core::page::AskedBy;
 use crate::core::page::PlacedPart;
 use crate::core::page::Role;
@@ -13,7 +14,7 @@ use crate::core::page::used_files::Uses;
 use crate::core::page::used_files::placed_file;
 
 /// Every page can read what's in these.
-const USED_EVERYWHERE: [&str; 2] = ["config/", "locales/"];
+const USED_EVERYWHERE: [&str; 3] = ["config/", "locales/", own_data::FOLDER];
 
 impl ThemePages {
     /// Sets the role of every part, for these paths from the theme's root. Gives back those of

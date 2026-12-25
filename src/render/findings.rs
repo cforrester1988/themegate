@@ -19,6 +19,7 @@ use crate::core::shopify::config::ThemeConfig;
 use crate::core::shopify::liquid_file::read_liquid_file;
 use crate::core::shopify::silencing::SilencedRange;
 use crate::core::shopify::source_text::SourceText;
+use crate::render::language_run::LanguageRun;
 
 /// Name, severity, and whether it's on when the config doesn't mention it. The last two are
 /// the ones that `gate check` has as well.
@@ -81,12 +82,12 @@ pub struct Findings {
 #[derive(Default)]
 struct SeenIn {
     usual: Vec<String>,
-    /// Those on a page in another state than the usual one.
-    in_states: Vec<String>,
+    /// Those on a page in another state or language than the usual one.
+    elsewhere: Vec<String>,
 }
 
 impl Findings {
-    pub fn add(&mut self, error: LiquidError, part: &PlacedPart) {
+    pub fn add(&mut self, error: LiquidError, run: &LanguageRun, part: &PlacedPart) {
         let Some((check, message)) = check_and_message(&error) else {
             return;
         };
@@ -97,11 +98,12 @@ impl Findings {
             message,
         );
         let seen = self.seen.entry(key).or_default();
-        let places = match part.state {
-            None => &mut seen.usual,
-            Some(_) => &mut seen.in_states,
+        let places = if run.is_usual(part) {
+            &mut seen.usual
+        } else {
+            &mut seen.elsewhere
         };
-        let place = part.place();
+        let place = run.place_of(part);
         if !places.contains(&place) {
             places.push(place);
         }
@@ -141,9 +143,9 @@ impl Findings {
                 severity: *severity,
                 message,
                 hint: None,
-                // A mistake that needs no special state is told without them.
+                // A mistake that the usual pages show is told without the others.
                 seen_in: if seen.usual.is_empty() {
-                    seen.in_states
+                    seen.elsewhere
                 } else {
                     seen.usual
                 },

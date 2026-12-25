@@ -46,6 +46,8 @@ pub struct PageBuilder<'a> {
     /// The sections in `settings_data.json`, by the name of their file.
     pub static_sections: Option<JsonValue>,
     pub strict_names: bool,
+    /// Also add the pages in other states than the usual one.
+    pub states: bool,
 
     pub parts: Vec<PlacedPart>,
     pub left_out: Vec<String>,
@@ -71,6 +73,7 @@ impl PageBuilder<'_> {
     fn pages_of(&self, path: &str) -> Vec<Page> {
         let template = without_ending(path);
         let states = states_of(&page_type_of(template)).into_iter();
+        let states = states.filter(|state| state.is_none() || self.states);
         let pages = states.map(|state| Page {
             template: path.to_string(),
             state,

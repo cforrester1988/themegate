@@ -1,9 +1,14 @@
 //! Runs `gate render` on small themes with mistakes that only some products, pages or languages
-//! show.
+//! show, and with data of the theme's own.
 
 mod common;
 
+use std::fs;
 use std::path::Path;
+use std::path::PathBuf;
+
+use serde_json::Value;
+use serde_json::json;
 
 use common::render_report;
 use common::small_themes::theme;
@@ -95,4 +100,151 @@ fn a_mistake_is_reported_once_with_the_state_it_needs() {
     ];
     let expected = expected.map(|(line, place)| (line, place.to_string()));
     assert_eq!(found("render-states", &theme, &[]), expected);
+}
+
+/// The French file lacks the text of the button, and a mistake is on the page in any language.
+fn theme_in_two_languages(name: &str, extra_files: &[(&str, &str)]) -> PathBuf {
+    let page = page("card");
+    let files = [
+        (
+            "sections/card.liquid",
+            "{{ 'button' | t }}\n{{ 1 | divided_by: 0 }}\n\
+             {{ request.locale.iso_code }} {{ shop.published_locales.size }}\n\
+             {{- localization.available_languages.size }} {{ request.locale.root_url }}",
+        ),
+        ("templates/index.json", &page),
+        ("locales/en.default.json", r#"{ "button": "Buy" }"#),
+        ("locales/fr.json", "{}"),
+    ];
+    theme(name, &[&files, extra_files].concat())
+}
+
+const TWO_LANGUAGES: &str = r#"{ "globals": { "shop": { "published_locales": [
+    { "iso_code": "fr", "root_url": "/fr" },
+    { "iso_code": "de" },
+    { "iso_code": "en", "primary": true, "root_url": "/" }
+] } } }"#;
+
+#[test]
+fn a_missing_translation_is_found_in_each_language_that_is_rendered() {
+    let usual = (2, "templates/index.json (main)".to_string());
+    let in_french = |line| (line, "templates/index.json (main), in fr".to_string());
+
+    let theme = theme_in_two_languages("render-one-language", &[]);
+    assert_eq!(
+        found("render-one-language", &theme, &[]),
+        std::slice::from_ref(&usual)
+    );
+    assert_eq!(
+        found("render-one-language", &theme, &["--language", "fr"]),
+        [in_french(1), in_french(2)]
+    );
+    let options = ["--language", "de"];
+    let (code, report) = render_report("render-one-language", &theme, &options);
+    assert_eq!(code, Some(2));
+    assert_eq!(report["problems"][0]["code"], "wrong-options");
+
+    let data = [("tests/store/shop.json", TWO_LANGUAGES)];
+    let theme = theme_in_two_languages("render-two-languages", &data);
+    assert_eq!(
+        found("render-two-languages", &theme, &[]),
+        [in_french(1), usual]
+    );
+    let (folder, report) = html_of("render-two-languages", &theme);
+    assert_eq!(report["rendered"]["languages"], json!(["en", "fr"]));
+    let left_out = "the language de, which the theme has no file for";
+    assert_eq!(report["rendered"]["leftOut"], json!({ left_out: 1 }));
+    // French is rendered as the only language of a shop.
+    let page = "templates/index.json/main.html";
+    let read = |path: &str| fs::read_to_string(folder.join(path)).unwrap();
+    assert!(read(page).contains("en 33 /<"), "{}", read(page));
+    let french = read(&format!("languages/fr/{page}"));
+    assert!(french.contains("fr 11 /<"), "{french}");
+}
+
+/// Renders into a new folder.
+fn html_of(name: &str, theme: &Path) -> (PathBuf, Value) {
+    let folder = theme.with_file_name(format!("{name}-html"));
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    let options = ["--output", folder.to_str().unwrap()];
+    let (_, report) = render_report(name, theme, &options);
+    assert_eq!(report["finished"], true, "{report}");
+    (folder, report)
+}
+
+#[test]
+fn a_theme_adds_objects_and_changes_those_of_the_sample_store() {
+    let data = r#"{
+        "product": {
+            "linen-shirt": { "title": "Our shirt" },
+            "gift-box": { "$handle": "clay-mug", "title": "Gift box" },
+            "bare": { "title": "Bare" }
+        },
+        "collection": { "all-products": { "products": [
+            { "$handle": "gift-box" }, { "$handle": "bare" },
+            { "$handle": "straw-hat", "available": false }
+        ] } },
+        "globals": { "shop": { "name": "Our shop" } }
+    }"#;
+    let product = "<{{ product.title }} {{ product.vendor }}, {{ shop.name }} {{ shop.currency }}>";
+    let collection = "<{% for product in collection.products %}{{ product.title }} \
+        {{ product.url }} {{ product.available }}; {% endfor %}{{ all_products['straw-hat'].available }}>";
+    let theme = theme(
+        "render-own-data",
+        &[
+            ("sections/product.liquid", product),
+            ("sections/collection.liquid", collection),
+            ("templates/product.json", &page("product")),
+            ("templates/collection.json", &page("collection")),
+            ("tests/store/data.json", data),
+        ],
+    );
+    let (folder, _) = html_of("render-own-data", &theme);
+    for (page, expected) in [
+        ("product", "<Our shirt Sample maker, Our shop USD>"),
+        (
+            "collection",
+            "<Gift box /products/gift-box true; \
+             Bare [unknown: product.url isn't in the data] \
+             [unknown: product.available isn't in the data]; \
+             Straw hat /products/straw-hat false; true>",
+        ),
+    ] {
+        let file = folder.join(format!("templates/{page}.json/main.html"));
+        let html = fs::read_to_string(file).unwrap();
+        assert!(html.contains(expected), "{html}");
+    }
+}
+
+#[test]
+fn a_mistake_in_a_themes_data_ends_the_run_with_its_line() {
+    let data = "{\n\"product\": {\n\"linen-shirt\": { \"titel\": \"Shirt\" },\n\
+        \"new\": { \"collections\": [{ \"$handle\": \"sale\" }] }\n},\n\
+        \"globals\": { \"product\": {}, \"shop\": {}, \"theme\": 5 }\n}";
+    let other = r#"{ "product": { "new": {} } }"#;
+    let files = [
+        ("tests/store/a.json", data),
+        ("tests/store/b.json", other),
+        // Only the JSON files are read.
+        ("tests/store/notes.md", "{"),
+    ];
+    let theme = theme("render-broken-data", &files);
+    let (code, report) = render_report("render-broken-data", &theme, &[]);
+    assert_eq!(code, Some(2));
+    assert_eq!(report["finished"], false);
+    let problem = &report["problems"][0];
+    assert_eq!(problem["code"], "bad-data");
+    assert_eq!(problem["path"], "tests/store/a.json");
+    let message = problem["message"].as_str().unwrap();
+    for line in [
+        "tests/store/a.json:3: `product` has no property `titel`",
+        "tests/store/a.json:4: the data has no `collection/sale`",
+        "tests/store/a.json:6: `product` can't be set for all pages.",
+        "tests/store/a.json:6: this has to be an object of the type `theme`, not a number",
+        "tests/store/b.json:1: there is another product `new`",
+    ] {
+        assert!(message.contains(line), "{message}");
+    }
 }

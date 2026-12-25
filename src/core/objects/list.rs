@@ -30,7 +30,7 @@ pub enum Property {
 
 /// All properties of an object, for the Liquid engine. It gets them in advance and gives
 /// the same answers as `ObjectList::property`.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct PropertyNames {
     pub documented: Vec<String>,
     /// They may exist.
