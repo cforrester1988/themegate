@@ -235,7 +235,7 @@ fn an_extension_follows_its_own_config() {
                 "{{ metaobject.name }}{{ x.title }}",
             ),
             (
-                "extensions/a/dist/blocks/c.liquid",
+                "extensions/a/dist/snippets/c.liquid",
                 "{% render 'b', x: product[y] %}",
             ),
         ],
@@ -252,7 +252,7 @@ fn an_extension_follows_its_own_config() {
     assert_eq!(output["unchecked"]["UndefinedMetaobject"]["count"], 1);
     assert_eq!(
         output["unclearArguments"][0]["path"],
-        "extensions/a/dist/blocks/c.liquid"
+        "extensions/a/dist/snippets/c.liquid"
     );
     let message = "the .theme-check.yml in the app's folder isn't used for extensions";
     assert!(run.stderr.contains(message), "{}", run.stderr);

@@ -200,7 +200,8 @@ impl Type {
         }
     }
 
-    /// Whether something else can say more about it.
+    /// Whether something else can say more about it. What a list holds only matters where an item
+    /// is read, so that doesn't count.
     pub fn leaves_something_open(&self) -> bool {
         match self {
             Type::Unknown(_) | Type::UnclearMetaobject(_) => true,
