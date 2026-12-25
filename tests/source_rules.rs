@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 
 const SHOPIFY_CRATES: [&str; 3] = ["theme_check", "liquid_parser", "liquid_ast"];
 // Each way to import them, because the search only sees one line at a time.
-const PROGRAMS_AND_CONNECTIONS: [&str; 7] = [
+const PROGRAMS_AND_CONNECTIONS: [&str; 8] = [
+    "Command::new",
     "process::Command",
     "process::{",
     "process::*",
@@ -54,6 +55,16 @@ fn code_follows_the_architecture_rules() {
         problems.join("\n")
     );
     assert_eq!(unsafe_lines, 1, "only one call may be unsafe, see CR4");
+}
+
+#[test]
+fn only_one_line_of_one_file_starts_a_program() {
+    let starts_gate = "        let mut command = Command::new(env::current_exe()?);";
+    let starts_curl = "        let mut command = Command::new(\"curl\");";
+    let own_program = Path::new(STARTS_GATE_ITSELF);
+    assert_eq!(problem_in(starts_gate, own_program, &[]), None);
+    assert!(problem_in(starts_curl, own_program, &[]).is_some());
+    assert!(problem_in(starts_gate, Path::new("src/check/mod.rs"), &[]).is_some());
 }
 
 /// Every folder in src is a module, except the core.
