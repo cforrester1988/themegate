@@ -26,7 +26,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 | --- | --- |
 | A section, block, snippet, layout or Liquid template | Everything that has it on a page, also through other snippets and blocks |
 | A JSON template or section group | Its sections |
-| An asset | The sections and layouts that print it with `inline_asset_content`. A stylesheet or script that a page only links to isn't used in this sense |
+| An asset | The sections and layouts that print it with `inline_asset_content`, and those that put the name of such an asset together, because it can be any. A stylesheet or script that a page only links to isn't used in this sense |
 | Anything in `config` or `locales` | The whole theme |
 
 A path can be absolute, or start from the folder you're in. When nothing uses a file, the result says so and the exit code is 0, because a new snippet is often written before its first use. A file that doesn't exist ends the run with code 2.
