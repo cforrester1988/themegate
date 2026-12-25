@@ -342,7 +342,7 @@ fn a_region_uses_the_texts_of_its_language_and_a_theme_without_texts_needs_none(
     // It's the same in every state and language, so it's told once.
     let left_out = "the layout of templates/search.liquid, because more than one `layout` tag ran";
     assert_eq!(report["rendered"]["leftOut"], json!({ left_out: 1 }));
-    let page = folder.join("languages/fr-CA/templates/search.liquid/template.html");
+    let page = folder.join("languages/fr-CA/templates/search.liquid.html");
     assert_eq!(fs::read_to_string(page).unwrap(), "Acheter");
     let french = render_report(name, &theme_with_texts, &["--language", "fr-CA"]).1;
     assert_eq!(french["finished"], true, "{french}");
