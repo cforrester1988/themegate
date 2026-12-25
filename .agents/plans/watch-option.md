@@ -128,11 +128,11 @@ Shown for step 1:
 - A2 to A5: tests in `tests/watch/`. "A section that never ends" in A4 belongs to `gate render`, so to step 3.
 - A7 for `check`, at nice 10 while other work ran: 1.5% of one core on the private theme (load 4). 10 MB while idle, 12 MB after 10 saves, 13 MB after 100 and after 500.
 - From the save to the result, the median of 10 saves of one snippet: 1.0 to 1.1 s on the private theme, 1.0 s on Horizon (load 2 to 5). A6 needs an idle computer and is measured in step 3.
-- A7 again after the review, with a look that also follows links: 2.3% of one core on the private theme while idle (load 2), 10 MB. On Horizon 1.6% (load 6), and 1.1 s from the save to the result.
+- A7 again after the review, on the private theme: a look that also follows links took 2.3% of one core. Keeping what was seen without an order and resting for up to half a second brought that to 1.5% (load 2), with 10 MB.
 - Looking for files that can't be parsed adds 0.05 to 0.1 s to a check.
 
 Choices:
-- A look takes 4 ms, which was 2.2% of a core at five looks a second. gate now rests 70 times as long as a look took, between 0.2 and 0.4 s, so it looks about three times a second.
+- A look takes 4 ms, which was 2.2% of a core at five looks a second. gate now rests 70 times as long as a look took, between 0.2 and 0.5 s, so it looks two or three times a second.
 - A look also compares the time of the last change of anything about a file (ctime). Only that tells of new permissions and of a file moved over another with the same size and time.
 - The result for files that keep changing doesn't use up `changed`: the next finished one names those files too. It comes once, until there's a result.
 - `changed` also names files that gate reads only since that save, because they can have been saved together with it. Naming one too many is better than leaving a program waiting for one. A folder is named only when no file in it is.

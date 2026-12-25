@@ -11,11 +11,11 @@ use crate::core::watch::look::Look;
 use crate::core::watch::places::Places;
 
 const SHORTEST_REST: Duration = Duration::from_millis(200);
-/// A large theme takes 4 ms to look at. Resting this many times as long keeps gate below 2% of
+/// A large theme takes 4 to 8 ms to look at. Resting this many times as long keeps gate below 2% of
 /// one core while nothing happens.
 const REST_PER_LOOK: u32 = 70;
 /// But a rest is never longer than this, unless the look itself was.
-const LONGEST_REST: Duration = Duration::from_millis(400);
+const LONGEST_REST: Duration = Duration::from_millis(500);
 /// Files saved within this time of each other belong together.
 const QUIET: Duration = Duration::from_millis(100);
 /// Longer silence would look like a save without mistakes.
