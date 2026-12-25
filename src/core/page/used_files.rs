@@ -46,6 +46,8 @@ impl ThemeUses {
         files: &BTreeMap<String, String>,
         theme_blocks: &BTreeMap<String, Part>,
     ) -> ThemeUses {
+        // `in_text` looks up the names of all files, so they have to be here before the first
+        // text is read.
         let mut uses = ThemeUses {
             by_file: files
                 .keys()

@@ -24,7 +24,7 @@ pub struct Summary {
     unknown: BTreeSet<(String, String, Option<usize>)>,
     undecided: BTreeSet<(String, Option<usize>)>,
     left_out: Vec<String>,
-    /// Without `.liquid`.
+    /// The Liquid files, and the JSON files with the sections that were rendered.
     begun_files: BTreeSet<String>,
 }
 
@@ -44,8 +44,8 @@ impl Summary {
             PartKind::UnusedSection => self.unused_sections += 1,
             PartKind::Template => {}
         }
-        self.begun_files
-            .extend(rendered.begun_files.iter().cloned());
+        let begun = rendered.begun_files.iter();
+        self.add_begun_files(part, begun.map(|name| format!("{name}.liquid")));
         for value in &rendered.unknown_values {
             let place = (value.cause.clone(), value.name.clone(), value.line);
             self.unknown.insert(place);
@@ -53,6 +53,12 @@ impl Summary {
         for place in &rendered.undecided_places {
             self.undecided.insert((place.name.clone(), place.line));
         }
+    }
+
+    /// `files` are paths from the theme's root.
+    pub fn add_begun_files(&mut self, part: &PlacedPart, files: impl IntoIterator<Item = String>) {
+        self.begun_files.insert(part.file.clone());
+        self.begun_files.extend(files);
     }
 
     /// An error in a section that may not be on the page.
@@ -88,10 +94,10 @@ impl Summary {
             let reason = format!("{place}, which isn't on any page that gate rendered");
             summary.left_out.insert(reason, 1);
         }
-        let files = pages.shared.files.keys();
-        let not_run =
-            files.filter(|file| !self.begun_files.contains(file.trim_end_matches(".liquid")));
-        summary.not_run = not_run.cloned().collect();
+        let liquid_files = pages.shared.files.keys();
+        let files = liquid_files.chain(pages.parts.iter().map(|part| &part.file));
+        let files: BTreeSet<String> = files.cloned().collect();
+        summary.not_run = files.difference(&self.begun_files).cloned().collect();
         summary
     }
 }

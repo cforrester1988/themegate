@@ -25,6 +25,15 @@ class Templates
     environment.default_resource_limits = { render_length_limit: MOST_OUTPUT_BYTES }
   end
 
+  # Notes when a file begins to render. The gem loads the snippet of `{% render 'card' for
+  # list %}` also when the list is empty, and then none of its code runs.
+  class FileTemplate < Liquid::Template
+    def render(context, **options)
+      context.registers[:file_system].begun_files << name
+      super
+    end
+  end
+
   # `error` is there instead of `template` when the file can't be parsed.
   ParsedFile = Struct.new(:template, :error, :unknown_tags, :trims_next_file)
 
@@ -41,8 +50,12 @@ class Templates
     start_render
   end
 
+  # The names of the files that this render has come to.
+  attr_reader :begun_files
+
   def start_render
     @used_files = {}
+    @begun_files = Set.new
     @parse_context.trim_whitespace = false
   end
 
@@ -54,15 +67,11 @@ class Templates
     file = @parsed_files[[name, trimmed]] ||= parse(name)
     @parse_context.trim_whitespace = file.trims_next_file
     @used_files[name] = file
+    return file.template if file.error.nil?
+
+    @begun_files << name
     # A copy, because the gem adds the place where the file was used.
-    raise file.error.dup if file.error
-
-    file.template
-  end
-
-  # The names of the files that this render has come to.
-  def begun_files
-    @used_files.keys
+    raise file.error.dup
   end
 
   # Tags that Shopify doesn't have, in all files of this render, run or not.
@@ -115,7 +124,7 @@ class Templates
   private
 
   def parse(name)
-    template = Liquid::Template.new(environment: ENVIRONMENT)
+    template = FileTemplate.new(environment: ENVIRONMENT)
     template.name = name
     @parse_context.unknown_tags = []
     begin

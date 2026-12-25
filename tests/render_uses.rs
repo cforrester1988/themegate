@@ -132,6 +132,48 @@ fn files_that_were_not_rendered_are_named_once() {
     assert_eq!(report["problems"][0]["path"], "templates/page.json");
 }
 
+#[test]
+fn only_code_that_ran_counts_as_run() {
+    let name = "render-began";
+    let endless = "{% for a in (1..100000) %}{% for b in (1..100000) %}{% endfor %}{% endfor %}";
+    let group = r#"{ "type": "header", "name": "G",
+        "sections": { "a": { "type": "fine" } }, "order": ["a"] }"#;
+    let page = r#"{ "sections": { "a": { "type": "endless" } }, "order": ["a"] }"#;
+    let theme = theme(
+        name,
+        &[
+            (
+                "layout/theme.liquid",
+                "{% assign none = '' | split: ',' %}{% render 'card' for none as item %}\
+                 {% include 'row' with none %}{% if 1 == 2 %}{% sections 'g' %}{% endif %}",
+            ),
+            ("snippets/card.liquid", MISTAKE),
+            ("snippets/row.liquid", MISTAKE),
+            ("snippets/used.liquid", ""),
+            ("sections/fine.liquid", ""),
+            ("sections/g.json", group),
+            (
+                "sections/endless.liquid",
+                &format!("{{% render 'used' %}}{endless}"),
+            ),
+            ("templates/page.json", page),
+        ],
+    );
+    for (file, code, is_run) in [
+        ("snippets/card.liquid", 0, false),
+        ("snippets/row.liquid", 0, false),
+        ("sections/g.json", 0, false),
+        ("sections/endless.liquid", 2, true),
+        ("snippets/used.liquid", 2, true),
+    ] {
+        let (found, report) = render_report(name, &theme.join(file), &[]);
+        let not_run = if is_run { json!([]) } else { json!([file]) };
+        assert_eq!(report["rendered"]["notRun"], not_run, "{file}");
+        assert_eq!(report["rendered"]["notUsed"], json!([]), "{file}");
+        assert_eq!(found, Some(code), "{file}");
+    }
+}
+
 /// Shopify has no section outside of its folder either.
 #[test]
 fn a_group_outside_of_the_folder_for_sections_is_missing() {

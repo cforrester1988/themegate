@@ -73,7 +73,7 @@ def render(theme, question)
   { text: text, errors: mistakes.to_a, unknown_values: context.registers[:unknown_values].to_a,
     undecided_places: context.registers[:undecided_places].to_a, outputs: context.registers[:outputs],
     asked_for: context.registers[:asked_for], layout_tags: context.registers[:layout_tags].values,
-    begun_files: theme.templates.begun_files }
+    begun_files: theme.templates.begun_files.to_a }
 end
 
 def context_for(theme, question)

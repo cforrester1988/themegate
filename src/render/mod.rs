@@ -137,7 +137,11 @@ fn render_theme(
     let files = html_files(&pages, &asked, &results);
     let mut report = report_on(&pages, &asked, results, setup, &checks);
     if let Some(rendered) = &mut report.rendered {
-        let is_asked = |file: &String| named.is_none_or(|named| named.contains(file));
+        // For a whole run, `leftOut` names the section groups.
+        let is_asked = |file: &String| match named {
+            Some(named) => named.contains(file),
+            None => file.ends_with(".liquid"),
+        };
         rendered
             .not_run
             .retain(|file| is_asked(file) && !not_used.contains(file));

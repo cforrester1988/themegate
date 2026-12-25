@@ -193,7 +193,7 @@ pub struct Rendered {
     /// The `{% layout %}` tags that ran, each once.
     pub layout_tags: Vec<LayoutTag>,
     /// The files that a part of the render came to, named as in `Render`. A snippet or block
-    /// behind a condition that isn't met is not among them.
+    /// behind a condition that isn't met, or for an empty list, is not among them.
     pub begun_files: Vec<String>,
 }
 

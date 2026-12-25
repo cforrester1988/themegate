@@ -69,6 +69,12 @@ impl ThemePages {
         }
     }
 
+    /// The Liquid files that a part may come to, for one that was stopped and can't say.
+    pub fn files_of(&self, part: &PlacedPart) -> BTreeSet<String> {
+        let theme_uses = ThemeUses::read(&self.shared.files, &self.shared.theme_blocks);
+        uses_of(part, &theme_uses).files
+    }
+
     /// Leaves out the parts that `mark_what_uses` found no use for.
     pub fn drop_unneeded(&mut self) {
         let mut new_places = Vec::new();

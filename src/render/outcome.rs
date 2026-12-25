@@ -43,6 +43,7 @@ pub fn report_on(
             Ok(rendered) => rendered,
             Err(error) => {
                 add_problem(&mut problems, stopped(&part.render.name, &place, &error));
+                summary.add_begun_files(part, pages.files_of(part));
                 continue;
             }
         };

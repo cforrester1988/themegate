@@ -279,7 +279,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 - `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
 - `leftOut` names other parts that weren't rendered, so a mistake there isn't found: a template's or section group's changes for one market, a layout or section group that nothing asks for, a section that isn't on any page that was rendered, and the layout of a template when an unknown value chooses it.
 - `notUsed` has the files you named that nothing rendered uses. For a run with files, `standIns` and `leftOut` still describe the whole theme.
-- `notRun` has the Liquid files that no render came to, such as a snippet behind a condition that isn't met. Nothing in them was tried, so a mistake there isn't found. With named files it lists only those of them. One behind a condition that an unknown value decided did run, and isn't listed.
+- `notRun` has the Liquid files that no render came to, such as a snippet behind a condition that isn't met, or one for each item of an empty list. Nothing in them was tried, so a mistake there isn't found. With named files it lists only those of them, and also a section group that you named and that isn't on any page. One behind a condition that an unknown value decided did run, and isn't listed.
 
 A section that no page has is rendered on the page that its `enabled_on` names, or on the home page if it can be added there. For one without a preset gate can't tell, so there everything about the page is unknown, such as `product`.
 

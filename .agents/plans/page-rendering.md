@@ -192,6 +192,10 @@ Step 4 was reviewed from the code and tried by hand, with 190 files of Horizon a
 - The lines for coding agents didn't say what code 0 leaves open, that deleted files give code 2, and that the first run needs a network.
 - An unreadable template was also called unused, long names could break the output folder, and a link to nothing had a poor message.
 - The sample store had no Vimeo video.
+- A snippet for the items of an empty list counted as run, because Liquid loads it anyway.
+- `notRun` named the file of a section that was stopped, although it had run.
+- A named section group behind a condition that isn't met was missing from `notRun`. A JSON template can't end that way: no tag decides about its sections.
+- One step in `used_files.rs` didn't say why it's there.
 
 ## References
 - [research/corpus/pages.md](../../research/corpus/pages.md): the counts, how well each part is documented, and the 92 defects by kind.
