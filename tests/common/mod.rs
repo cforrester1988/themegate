@@ -18,6 +18,7 @@ pub struct CheckRun {
 
 /// `name` has to be different for every test, because tests run at the same time
 /// and Shopify's library writes the object list to the home folder.
+#[allow(dead_code, reason = "not every file of tests checks a theme")]
 pub fn gate_check(name: &str, theme: &Path, options: &[&str]) -> CheckRun {
     run(command(name, theme).args(options))
 }
@@ -32,6 +33,7 @@ pub fn run(command: &mut Command) -> CheckRun {
 }
 
 /// `gate check` ready to start, for a test that needs more than its output.
+#[allow(dead_code, reason = "not every file of tests checks a theme")]
 pub fn command(name: &str, theme: &Path) -> Command {
     command_for(name, &["check"], theme)
 }

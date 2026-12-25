@@ -7,6 +7,7 @@ use crate::core::engine::Rendered;
 use crate::core::error::Error;
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
+use crate::core::page::Role;
 use crate::core::page::ThemePages;
 use crate::core::page::layouts::Layout;
 use crate::core::page::layouts::USUAL_LAYOUT;
@@ -74,10 +75,12 @@ pub fn layout_of(template: &PlacedPart, rendered: &Rendered) -> Result<Layout, &
     }
 }
 
-/// The sections and layouts that some page might have asked for, and none did.
+/// The sections and layouts that some page might have asked for, and none did. With named files,
+/// only those that use one.
 pub fn never_asked_for(pages: &ThemePages, asked: &[Asked]) -> BTreeSet<String> {
     let with = |is_asked: bool| -> BTreeSet<String> {
         let parts = pages.parts.iter().zip(asked);
+        let parts = parts.filter(|(part, _)| part.role == Role::Wanted);
         let parts = parts.filter(|(_, asked)| (**asked != Asked::No) == is_asked);
         parts.map(|(part, _)| part.written_in()).collect()
     };

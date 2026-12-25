@@ -10,6 +10,7 @@ mod left_out;
 mod liquid_in_settings;
 mod liquid_tags;
 mod markers;
+mod named_files;
 mod page_builder;
 mod page_objects;
 mod part_schemas;
@@ -75,7 +76,18 @@ pub struct PlacedPart {
     pub asked_by: Option<AskedBy>,
     /// What each `{% layout %}` of a Liquid template says.
     pub layout_tags: Vec<String>,
+    pub role: Role,
     pub render: Render,
+}
+
+/// What a part is there for when the user has named some files.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Role {
+    /// It uses one of the files, or none were named.
+    Wanted,
+    /// It only tells whether a wanted one is on the page. Its own mistakes aren't reported.
+    OnlyAsks,
+    Unneeded,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

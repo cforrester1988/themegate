@@ -1,0 +1,95 @@
+# Rendering a theme
+
+`gate render` renders the pages of a theme on your computer and reports what would print an error there, with the file and the line. It uses the settings and blocks that the theme's templates have, and a small invented shop with products, collections and a menu. Nothing is sent to Shopify, and it needs no store, no login and no test files.
+
+It finds mistakes that show only once the code runs with real settings: a division by a setting that is 0, a filter that gets a text where it needs a picture, or a translation key that is put together from a variable. `gate check` reads the code without running it, and finds others. [What it finds](output.md#a-render) has the list, and every field of the JSON.
+
+## After an edit
+
+Name the files that you changed, and only what uses them is rendered:
+
+```console
+$ gate render snippets/column-width.liquid
+snippets/column-width.liquid:1:1: error[LiquidError]: Liquid error: divided by 0
+  |
+1 | <style>.grid { --width: {{ 100 | divided_by: columns }}%; }</style>
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: seen in templates/collection.json (main)
+
+Rendered 1 template, 0 layouts, 1 section and 0 unused sections: 1 error, 0 warnings, 0 infos
+Known values: 2 of 2 outputs (100%)
+gate finds some mistakes. Only Shopify's preview shows whether a page is right
+```
+
+| File | What is rendered |
+| --- | --- |
+| A section, block, snippet, layout or Liquid template | Everything that has it on a page, also through other snippets and blocks |
+| A JSON template or section group | Its sections |
+| An asset | The sections and layouts that print it with `inline_asset_content`. A stylesheet or script that a page only links to isn't used in this sense |
+| Anything in `config` or `locales` | The whole theme |
+
+A path can be absolute, or start from the folder you're in. When nothing uses a file, the result says so and the exit code is 0, because a new snippet is often written before its first use. A file that doesn't exist ends the run with code 2.
+
+## The whole theme
+
+In the theme's folder, without a file:
+
+```console
+$ gate render
+Rendered 2 templates, 1 layout, 2 sections and 0 unused sections: 0 errors, 0 warnings, 0 infos
+Known values: 5 of 5 outputs (100%)
+gate finds some mistakes. Only Shopify's preview shows whether a page is right
+```
+
+**A clean run means that gate found no mistake, not that the pages are right.** It knows what Shopify documents, and marks everything else as unknown instead of guessing. The summary counts those values and says what caused them. An app's block, for example, is always unknown. It also names what wasn't rendered at all.
+
+So a clean run shows that:
+
+- no known value leads to an error that Shopify would print, on the pages that were rendered
+- all templates, sections and settings that it needed could be read
+
+It doesn't show how a page looks, whether its texts and links are right, whether a script works, or what happens with your shop's own products. For that there's [Shopify's preview](https://shopify.dev/docs/api/shopify-cli/theme/theme-dev).
+
+## For a coding agent
+
+These lines can go in the instructions of a project, such as `AGENTS.md`:
+
+```text
+- After editing files of the theme, run `gate render <files> --format json` with those files.
+- Before handing over, run `gate check` and `gate render` for the whole theme.
+- Exit code 0: nothing found. 1: `findings` lists mistakes, so fix them. 2: the run isn't
+  finished and proves nothing. `problems` says why.
+- A clean run doesn't show that a page is right. Look at the changed pages in Shopify's preview,
+  or say that nobody has.
+```
+
+## Comparing two versions
+
+With `--output`, gate also writes the HTML to a folder, one file for each section and layout. The same theme always gives the same files, so any tool that compares folders shows what an edit changed:
+
+```console
+$ gate render --output ../before
+Rendered 2 templates, 1 layout, 2 sections and 0 unused sections: 0 errors, 0 warnings, 0 infos
+Known values: 5 of 5 outputs (100%)
+gate finds some mistakes. Only Shopify's preview shows whether a page is right
+```
+
+After a change in `snippets/column-width.liquid`:
+
+```console
+$ gate render --output ../after
+Rendered 2 templates, 1 layout, 2 sections and 0 unused sections: 0 errors, 0 warnings, 0 infos
+Known values: 6 of 6 outputs (100%)
+gate finds some mistakes. Only Shopify's preview shows whether a page is right
+```
+
+```console
+$ diff -rq ../before ../after
+Files ../before/templates/collection.json/main.html and ../after/templates/collection.json/main.html differ
+```
+
+- Each template has a folder, such as `templates/collection.json`, with its sections, its layout and the sections of that layout. The layout of the usual template stands for others of the same kind. `unused` has the sections that no page has.
+- A layout has a comment such as `<!-- sections/footer.liquid -->` where a section or the template belongs, because those are files of their own.
+- An unknown value is written as `[unknown: ...]` with its cause.
+- The folder has to be new, empty or from an earlier run. gate keeps a list of its files there, in `.gate-render`. Each run replaces them all, also when it renders only some files. If the folder has any other file, gate changes nothing and ends with code 2.

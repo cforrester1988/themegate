@@ -45,7 +45,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | Code | Meaning |
 | --- | --- |
 | `wrong-options` | The command line has a mistake |
-| `no-theme` | The folder isn't there, or holds no theme, no app and no theme app extension |
+| `no-theme` | The folder or file isn't there. Or the folder holds no theme, no app and no theme app extension, or the file is in no theme |
 | `bad-config` | `.theme-check.yml` can't be used |
 | `bad-baseline` | `.themegate-baseline.json` can't be used. All findings are listed then, also those it may accept. |
 | `bad-definitions` | A file with definitions of metafields and metaobjects is missing or can't be used, or two of them give one metafield or one field of a metaobject different types. Its `path` starts from the folder with `.theme-check.yml`, also when `root` in there names another one. |
@@ -56,6 +56,7 @@ The `code` of a problem is one of these. The texts of messages and reasons are f
 | `broken-template` | Only for `gate render`, as the next two: a JSON template or section group can't be read or names a section that isn't there, or the layout, section or group that a file asks for isn't there. One problem lists all that's wrong in a template. |
 | `render-stopped` | A section ran for too long or printed too much. The message names it. The others are still rendered. |
 | `no-engine` | The Liquid engine that is installed beside gate is missing or can't be used |
+| `bad-output` | The folder for `--output` can't be written, or has files that gate didn't make |
 
 For an app, every `path` starts from the app's folder instead of the theme's root.
 
@@ -224,10 +225,10 @@ A section with a mistake in its schema.
 
 ## A render
 
-`gate render` renders a theme's pages with their settings and blocks, and with the products and collections of a small invented shop:
+`gate render` renders a theme's pages with their settings and blocks, and with the products and collections of a small invented shop. [Rendering a theme](render.md) says how to use it, with files and with `--output`. This part describes its results. It renders:
 
 - the sections of each JSON template, and each Liquid template
-- each layout with its section groups and other sections, once for each kind of page that uses it. It's rendered for `product.gift` as well as `product` only when it reads the suffix, as with `template.suffix`. Where it only compares, as in `template == 'product'`, `leftOut` counts the templates that weren't tried
+- each layout with its section groups and other sections, once for each kind of page that uses it. It's rendered for `product.gift` as well as `product` only when it reads the suffix, as with `template.suffix`. Where it only compares, as in `template == 'product'`, `leftOut` counts the templates that weren't tried. Trying them too made a theme with 11 such templates take about 40% longer
 - each section that no page has, once, with the settings and blocks of its first preset
 
 It finds what `gate check` can't see in the files alone:
@@ -277,6 +278,7 @@ gate finds some mistakes. Only Shopify's preview shows whether a page is right
 - `undecided` is the number of conditions and loops where an unknown value decided what ran. Other code can run there on Shopify. A condition also counts when it reads a variable that was set behind another such condition in the same file.
 - `standIns` is how many objects the theme's settings pick that only the real shop has, such as a collection or a picture. Each is replaced by one of the invented shop, under the real handle.
 - `leftOut` names other parts that weren't rendered, so a mistake there isn't found: a template's or section group's changes for one market, a layout or section group that nothing asks for, a section that isn't on any page that was rendered, and the layout of a template when an unknown value chooses it.
+- `notUsed` has the files you named that nothing rendered uses. For a run with files, `standIns` and `leftOut` still describe the whole theme.
 
 A section that no page has is rendered on the page that its `enabled_on` names, or on the home page if it can be added there. For one without a preset gate can't tell, so there everything about the page is unknown, such as `product`.
 

@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
+use crate::core::page::Role;
 use crate::core::page::markers::unknown;
 use crate::core::page::page_builder::PageBuilder;
 use crate::core::page::page_objects::is_page_type;
@@ -72,6 +73,7 @@ impl PageBuilder<'_> {
             page: None,
             asked_by: None,
             layout_tags: Vec::new(),
+            role: Role::Wanted,
             render,
         });
     }

@@ -15,6 +15,7 @@ use crate::core::engine::part::Part;
 use crate::core::page::AskedBy;
 use crate::core::page::PartKind;
 use crate::core::page::PlacedPart;
+use crate::core::page::Role;
 use crate::core::page::layouts::Layout;
 use crate::core::page::layouts::PageInLayout;
 use crate::core::page::layouts::USUAL_LAYOUT;
@@ -139,6 +140,7 @@ impl PageBuilder<'_> {
             page: Some(page.to_string()),
             asked_by,
             layout_tags: uses.layout_tags,
+            role: Role::Wanted,
             render: self.render(without_ending(path), None, &globals),
         });
         globals.remove("content_for_layout");
@@ -170,6 +172,7 @@ impl PageBuilder<'_> {
             page: Some(page.to_string()),
             asked_by,
             layout_tags: Vec::new(),
+            role: Role::Wanted,
             render: self.render(&file, Some(part), globals),
         });
     }

@@ -98,13 +98,8 @@ fn uses_in(text: &str, files: &BTreeMap<String, String>) -> Uses {
 }
 
 fn add_tag(uses: &mut Uses, Tag { name, markup }: &Tag, files: &BTreeMap<String, String>) {
+    uses.sections.extend(placed_file(name, markup));
     match (*name, name_in_quotes(markup)) {
-        ("section", Some((file, ""))) => {
-            uses.sections.insert(format!("sections/{file}.liquid"));
-        }
-        ("sections", Some((file, ""))) => {
-            uses.sections.insert(format!("sections/{file}.json"));
-        }
         ("layout", _) => uses.layout_tags.push((*markup).to_string()),
         ("render" | "include", Some((file, _))) => {
             // Shopify finds `{% render 'Card' %}` in card.liquid too.
@@ -125,6 +120,15 @@ fn add_tag(uses: &mut Uses, Tag { name, markup }: &Tag, files: &BTreeMap<String,
             }
         }
         _ => {}
+    }
+}
+
+/// The section or section group that a tag puts in its place.
+pub fn placed_file(name: &str, markup: &str) -> Option<String> {
+    match (name, name_in_quotes(markup)) {
+        ("section", Some((file, ""))) => Some(format!("sections/{file}.liquid")),
+        ("sections", Some((file, ""))) => Some(format!("sections/{file}.json")),
+        _ => None,
     }
 }
 

@@ -183,6 +183,9 @@ fn format_rendered(rendered: &Rendered) -> String {
     for (what, times) in &rendered.left_out {
         text.push_str(&format!("Left out: {what} ({times})\n"));
     }
+    for file in &rendered.not_used {
+        text.push_str(&format!("Nothing that gate renders uses {file}\n"));
+    }
     text.push_str(
         "gate finds some mistakes. Only Shopify's preview shows whether a page is right\n",
     );

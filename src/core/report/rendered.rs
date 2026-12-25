@@ -23,6 +23,8 @@ pub struct Rendered {
     pub stand_ins: usize,
     /// What wasn't rendered, with how often it's there.
     pub left_out: BTreeMap<String, usize>,
+    /// The files that the user named and that nothing rendered uses.
+    pub not_used: Vec<String>,
 }
 
 impl Rendered {

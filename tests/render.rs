@@ -182,6 +182,7 @@ fn unknown_parts_are_named_and_the_rest_renders() {
             "custom CSS from the theme editor": 1,
             "the section group header-group for one market": 2,
         },
+        "notUsed": [],
     });
     assert_eq!(report["rendered"], expected);
     let expected =
