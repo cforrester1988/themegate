@@ -212,6 +212,26 @@ fn files_behind_links_and_hidden_ones() {
     expect_the_same("fresh-links", &theme, "", &edits);
 }
 
+/// The links to folders above must not send gate through them, or in a circle.
+#[test]
+fn two_links_to_one_folder() {
+    let section = "{% render 'a/deep/x' %}{% render 'b/deep/x' %}";
+    let theme = theme("fresh-twin-links", &[(SECTION, section)]);
+    let shared = folder("fresh-twin-links-shared", &[("deep/x.liquid", "a")]);
+    fs::create_dir(theme.join("snippets")).unwrap();
+    for link in ["snippets/a", "snippets/b"] {
+        symlink(&shared, theme.join(link)).unwrap();
+    }
+    symlink("..", shared.join("deep/up")).unwrap();
+    symlink(&theme, shared.join("deep/theme")).unwrap();
+    let edits = [
+        Delete("snippets/b"),
+        Link("snippets/b", "../../fresh-twin-links-shared"),
+        Delete("snippets/a"),
+    ];
+    expect_the_same("fresh-twin-links", &theme, "", &edits);
+}
+
 /// Without the folder, Shopify's rules can't tell which snippets are in use.
 #[test]
 fn a_folder_without_files() {
