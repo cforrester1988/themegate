@@ -14,6 +14,7 @@ class Settings
     @data = data
     @part = part
     @read = {}
+    @read_in_doubt = {}
   end
 
   def cause
@@ -25,16 +26,16 @@ class Settings
 
     # Behind an undecided condition, an error in the setting isn't noted, so it's read again
     # elsewhere.
-    return UnknownInData.known(read(id)) if RenderContext.running.behind_undecided && !@read.key?(id)
-
-    @read[id] = read(id) unless @read.key?(id)
-    UnknownInData.known(@read[id])
+    in_doubt = RenderContext.running.behind_undecided && !@read.key?(id)
+    values = in_doubt ? @read_in_doubt : @read
+    values[id] = read(id) unless values.key?(id)
+    UnknownInData.known(values[id])
   end
 
   # As in ThemeObject (theme_data.rb).
   def with_only(id, items)
     before = @read
-    @read = before.merge(id => ChosenList.new(items))
+    @read = before.merge(id => items.is_a?(Unknown) ? items : ChosenList.new(items))
     yield
   ensure
     @read = before

@@ -68,7 +68,7 @@ fn forms_have_the_documented_html() {
         ),
         (
             "{% form 'contact', id: 'mine', class: 'wide', data-x: '1', return_to: '/' %}{% endform %}",
-            "<form method=\"post\" action=\"/contact#contact_form\" id=\"mine\" \
+            "<form method=\"post\" action=\"[unknown]\" id=\"mine\" \
              accept-charset=\"UTF-8\" class=\"wide\" data-x=\"1\">\
              <input type=\"hidden\" name=\"form_type\" value=\"contact\" />\
              <input type=\"hidden\" name=\"utf8\" value=\"✓\" />\
@@ -114,10 +114,6 @@ fn a_form_knows_what_it_is_about_and_that_nothing_was_sent() {
 
     let about = [
         (
-            "{% form 'product', product %}{% endform %}",
-            "name=\"product-id\" value=\"",
-        ),
-        (
             "{% form 'product' %}{% endform %}",
             "name=\"product-id\" value=\"[unknown",
         ),
@@ -135,6 +131,27 @@ fn a_form_knows_what_it_is_about_and_that_nothing_was_sent() {
         assert!(rendered.text.contains(part), "{text}: {}", rendered.text);
         assert_eq!(rendered.errors, [], "{text}");
     }
+}
+
+/// The number in the two IDs is the product's.
+/// <https://shopify.dev/docs/api/liquid/tags/form#form-product>
+#[test]
+fn a_product_form_has_the_product_in_it() {
+    let rendered = render_each(&[
+        "{{ product.id }}",
+        "{% form 'product', product, novalidate: true %}in{% endform %}",
+    ]);
+    let id = &rendered[0].text;
+    assert!(id.parse::<u64>().is_ok(), "{id}");
+    let expected = format!(
+        "<form method=\"post\" action=\"/cart/add\" id=\"product_form_{id}\" \
+         accept-charset=\"UTF-8\" class=\"shopify-product-form\" enctype=\"multipart/form-data\" \
+         novalidate=\"[unknown: the attribute novalidate with true]\">\
+         <input type=\"hidden\" name=\"form_type\" value=\"product\" />\
+         <input type=\"hidden\" name=\"utf8\" value=\"✓\" />in\
+         <input type=\"hidden\" name=\"product-id\" value=\"{id}\" /></form>"
+    );
+    assert_eq!(rendered[1].text, expected);
 }
 
 /// <https://shopify.dev/docs/api/liquid/tags/paginate>, with
@@ -190,4 +207,23 @@ fn a_list_has_the_items_of_the_first_page() {
             "[unknown]",
         ),
     ]);
+}
+
+/// How long the list on the page is depends on the number, so nothing in it is known.
+#[test]
+fn a_list_with_an_unknown_page_size_is_unknown_inside_the_tag() {
+    let sizes = ["by 300", "by '2'", "by product.metafields.a.b", "by", ""];
+    for list in ["collection.products", "collections"] {
+        for size in sizes {
+            let text = format!(
+                "{{% paginate {list} {size} %}}{{% for one in {list} %}}x{{% endfor %}}\
+                 {{{{ {list} | size }}}}{{% endpaginate %}}{{{{ {list}.size }}}}"
+            );
+            let rendered = render_each(&[&text]).remove(0);
+            assert_eq!(rendered.undecided_places.len(), 1, "{text}: {rendered:?}");
+            assert_eq!(rendered.outputs.unknown, 1, "{text}: {rendered:?}");
+            assert_eq!(rendered.outputs.known, 1, "{text}: {rendered:?}");
+            assert_eq!(rendered.errors, [], "{text}");
+        }
+    }
 }

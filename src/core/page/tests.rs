@@ -500,3 +500,17 @@ fn output_tags_are_counted() {
     assert_eq!((rendered.outputs.known, rendered.outputs.unknown), (6, 2));
     assert_eq!(rendered.errors.len(), 1);
 }
+
+/// Such a setting is read again behind an undecided condition, and has to stay the same list.
+#[test]
+fn a_list_from_a_setting_is_paginated_behind_an_undecided_condition_too() {
+    let text = "{% if content_for_header %}{% paginate section.settings.list.products by 2 %}\
+        {{ section.settings.list.products.size }}{% endpaginate %}{% endif %}";
+    let rendered = render_settings(
+        "paginate-setting",
+        r#"[{ "type": "collection", "id": "list" }]"#,
+        r#"{ "list": "all-products" }"#,
+        text,
+    );
+    assert!(rendered.text.contains(">2<"), "{}", rendered.text);
+}

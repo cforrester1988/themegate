@@ -120,7 +120,8 @@ class ThemeObject < Liquid::Drop
     RenderContext.running.unknown(cause) if cause
   end
 
-  # For as long as the block runs, this list has only these items (paginate_tag.rb).
+  # For as long as the block runs, this list has only these items, or is unknown
+  # (paginate_tag.rb).
   def with_only(name, items)
     before = @read
     @read = before.merge(name => items)
@@ -271,6 +272,11 @@ class ObjectsByHandle < Liquid::Drop
     yield
   ensure
     @items = nil
+  end
+
+  # The gem calls this when a file reads the name of the list.
+  def to_liquid
+    @items.is_a?(Unknown) ? @items : self
   end
 
   def to_s

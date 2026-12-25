@@ -24,8 +24,8 @@ class PaginateTag < Liquid::Block
     super
     parse_with_selected_parser(markup)
   rescue Liquid::SyntaxError
-    # As in form_tag.rb.
-    @list = nil
+    # As in form_tag.rb. The list can be known all the same, when the mistake comes after it.
+    @size = nil
   end
 
   def render_to_output_buffer(context, output)
@@ -36,24 +36,29 @@ class PaginateTag < Liquid::Block
     unless list.is_a?(Unknown) || (size.is_a?(Integer) && PAGE_SIZES.cover?(size))
       list = size.is_a?(Unknown) ? size : context.unknown("paginate by something else than 1 to 250")
     end
-    return context.stack({ "paginate" => list }) { super } if list.is_a?(Unknown)
 
-    context.stack({ "paginate" => paginate(list, size, owner.is_a?(Settings), context) }) do
-      owner.with_only(property, list.first(size)) { super }
+    # How many items the page has isn't known, so the whole list isn't either in here.
+    is_unknown = list.is_a?(Unknown)
+    items = is_unknown ? list : list.first(size)
+    pagination = is_unknown ? list : paginate(list, size, owner.is_a?(Settings), context)
+    context.stack({ "paginate" => pagination }) do
+      owner.respond_to?(:with_only) ? owner.with_only(property, items) { super } : super
     end
   end
 
   private
 
-  # `collection` and `products` for `collection.products`.
+  # What the tag names, in two parts: `collection` and `products` for `collection.products`,
+  # and `collections` with nil.
   def owner_and_property(context)
-    return [context.evaluate(@list), nil] unless @list.is_a?(Liquid::VariableLookup) && @list.lookups.any?
+    is_path = @list.is_a?(Liquid::VariableLookup) && @list.lookups.any?
+    return [context.evaluate(@list), nil] unless is_path
 
-    *before, last = @list.lookups.map { |part| context.evaluate(part) }
-    owner = before.reduce(context.find_variable(context.evaluate(@list.name))) do |object, part|
-      object.respond_to?(:key?) ? object[part] : nil
-    end
-    [owner, last]
+    *steps, property = @list.lookups.map { |step| context.evaluate(step) }
+    # For `section.settings.collection.products`, from `section` to the collection.
+    owner = context.find_variable(context.evaluate(@list.name))
+    steps.each { |step| owner = owner.respond_to?(:key?) ? owner[step] : nil }
+    [owner, property]
   end
 
   def list_of(owner, property, context)

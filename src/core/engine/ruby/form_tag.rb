@@ -115,6 +115,10 @@ class FormHtml
   def start
     method = { "method" => "post", "action" => nil, "id" => nil, "accept-charset" => "UTF-8" }
     of_type = TYPES[@type].transform_values { |value| value.sub("{}") { @from_object.to_s } }
+    # The page only shows it with the usual ID, which is what follows the `#`.
+    if of_type["action"].include?("#") && @options.key?("id")
+      of_type["action"] = unknown("the action of the form #{@type} with an id of its own")
+    end
     attributes = method.merge(of_type, @options.except("return_to")).reject { |name, _| missing?(name, of_type) }
     "<form#{html_attributes(attributes)}>#{hidden("form_type", @type)}#{hidden("utf8", "✓")}#{more_inputs}"
   end
@@ -122,7 +126,7 @@ class FormHtml
   def end
     last =
       case @type
-      when "product" then hidden("product-id", @from_object)
+      when "product" then "#{hidden("product-id", @from_object)}#{after_product_id}"
       when "guest_login" then hidden("guest", "true")
       end
     "#{last}</form>"
@@ -143,6 +147,11 @@ class FormHtml
 
   def hidden(name, value)
     "<input#{html_attributes({ "type" => "hidden", "name" => name, "value" => value })} />"
+  end
+
+  # In a section there's one more input on Shopify, and the page doesn't describe it.
+  def after_product_id
+    unknown("what follows product-id in the form of a section") if @context.part
   end
 
   # The part of the HTML that depends on the object.
