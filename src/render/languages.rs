@@ -34,8 +34,14 @@ pub fn choose_languages(
         without_texts: Vec::new(),
         default,
     };
+    // A region such as `fr-CA` takes its texts from `fr`, and a theme without any texts needs none.
+    let has_texts = |wanted: &str| {
+        let without_region = wanted.split('-').next();
+        let mut names = of_theme.iter().map(String::as_str);
+        names.any(|name| name == wanted || Some(name) == without_region)
+    };
     if let Some(wanted) = wanted {
-        if !of_theme.iter().any(|language| language == wanted) {
+        if !has_texts(wanted) {
             let message = format!(
                 "The theme has no file locales/{wanted}.json. Its languages are: {}",
                 of_theme.join(", ")
@@ -46,7 +52,7 @@ pub fn choose_languages(
         return Ok(languages);
     }
     for language in store.listed_languages() {
-        let list = if of_theme.contains(language) {
+        let list = if has_texts(language) || *language == languages.default {
             &mut languages.rendered
         } else {
             &mut languages.without_texts

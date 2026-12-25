@@ -47,6 +47,18 @@ use typed_values::TypedValues;
 /// The name under which a file has the variables for every file.
 const GLOBALS: &str = "globals";
 
+/// The sample store has these for a page that shows no object. Each page sets its own.
+const OF_THE_PAGE: [&str; 8] = [
+    "canonical_url",
+    "current_page",
+    "current_tags",
+    "handle",
+    "page_description",
+    "page_image",
+    "page_title",
+    "template",
+];
+
 /// The data in the form that theme_data.rb reads.
 #[derive(Clone, Serialize)]
 pub struct Store {
@@ -187,23 +199,39 @@ impl Store {
             values.report(*line, message);
             return;
         }
+        // Only a value that may be missing, such as `customer`, is nothing in the sample store.
+        let is_needed = self.globals.get(name).is_some_and(|value| !value.is_null());
+        if is_own && is_needed && matches!(value.content, JsonContent::Null) {
+            values.report(
+                *line,
+                format!("`{name}` is there in every shop, so it can't be null"),
+            );
+            return;
+        }
         let value = values.read(value, &expected);
-        change(
+        put_over(
             self.globals.entry(name.clone()).or_insert(Value::Null),
             value,
         );
     }
 
     /// A theme can set the variables that the sample store has, but not a list of everything,
-    /// such as `collections`, nor these two, which depend on the page.
+    /// such as `collections`, nor what depends on the page.
     fn can_be_changed(&self, variable: &str) -> bool {
         let value = self.globals.get(variable);
-        value.is_some_and(|value| value.get("$all").is_none())
-            && !["handle", "template"].contains(&variable)
+        value.is_some_and(|value| value.get("$all").is_none()) && !OF_THE_PAGE.contains(&variable)
     }
 
     fn add_object_of_file(&mut self, entry: &Entry, list: &ObjectList, values: &mut TypedValues) {
-        let name = &entry.property.name;
+        let JsonProperty { name, line, value } = &entry.property;
+        if matches!(value.content, JsonContent::Null) {
+            let kind = &entry.kind;
+            values.report(
+                *line,
+                format!("the {kind} `{name}` has to be an object, not null"),
+            );
+            return;
+        }
         let mut object = values.read(&entry.property.value, &Type::object(&entry.kind));
         // `{ "$handle": "linen-shirt" }` alone makes a copy here, with a handle of its own.
         if let Some(original) = object.get("$object") {
@@ -216,7 +244,7 @@ impl Store {
         {
             properties.insert("handle".to_string(), json!(name));
         }
-        change(self.objects.entry(entry.id()).or_default(), object);
+        put_over(self.objects.entry(entry.id()).or_default(), object);
     }
 
     /// Gives back what would need a copy of itself.
@@ -225,27 +253,42 @@ impl Store {
         let mut mistakes = Vec::new();
         for entry in entries {
             let mut copies = Copies::of(&written);
-            let id = entry.id();
-            let name = &entry.property.name;
-            let (place, value) = match self.globals.get_mut(name) {
-                Some(global) if entry.kind == GLOBALS => {
-                    let value = copies.finish(global);
-                    (Some(global), value)
-                }
-                _ => (self.objects.get_mut(&id), copies.object(&id)),
+            let made = if entry.kind == GLOBALS {
+                self.make_copies_in_global(&entry.property.name, &mut copies)
+            } else {
+                self.make_copies_in_object(entry.id(), &mut copies)
             };
-            match (place, value) {
-                (Some(place), Ok(value)) => *place = value,
-                (_, Err(CopyOfItself(original))) => mistakes.push(DataMistake {
+            if let Err(CopyOfItself(original)) = made {
+                mistakes.push(DataMistake {
                     path: entry.path.clone(),
                     line: entry.property.line,
                     message: format!("`{original}` would need a copy of itself"),
-                }),
-                // Its mistake was reported already.
-                (None, _) => {}
+                });
             }
         }
         mistakes
+    }
+
+    fn make_copies_in_global(
+        &mut self,
+        name: &str,
+        copies: &mut Copies,
+    ) -> Result<(), CopyOfItself> {
+        // One that isn't there was a mistake, which was reported already.
+        if let Some(global) = self.globals.get_mut(name) {
+            *global = copies.finish(global)?;
+        }
+        Ok(())
+    }
+
+    fn make_copies_in_object(
+        &mut self,
+        id: String,
+        copies: &mut Copies,
+    ) -> Result<(), CopyOfItself> {
+        let object = copies.object(&id)?;
+        self.objects.insert(id, object);
+        Ok(())
     }
 
     /// A variable that every file can read, such as `request`.
@@ -274,7 +317,7 @@ impl Entry {
 
 /// Puts the properties of the new object in place of those that the old one has. Anything else,
 /// and a copy of another object, takes the place of the old value.
-fn change(old: &mut Value, new: Value) {
+fn put_over(old: &mut Value, new: Value) {
     match (old, new) {
         (Value::Object(old), Value::Object(new))
             if !new.contains_key(COPY_OF) && !new.contains_key("$object") =>

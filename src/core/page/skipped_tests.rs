@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::{ThemePages, Wanted, read_pages};
+use super::{PageChoice, ThemePages, read_pages};
 use crate::core::engine::Rendered;
 use crate::core::engine::store::sample::sample_store;
 use crate::core::engine::tests::engine;
@@ -16,7 +16,7 @@ fn read_theme(skips_unchanged: bool) -> ThemePages {
     let themes = Path::new(env!("CARGO_MANIFEST_DIR")).join("reference-themes");
     let list = reference_list();
     let store = sample_store(&list).unwrap();
-    let wanted = Wanted {
+    let wanted = PageChoice {
         language: "en",
         states: true,
         skips_unchanged,

@@ -142,7 +142,7 @@ impl PlacedPart {
 }
 
 /// Which pages a run needs.
-pub struct Wanted<'a> {
+pub struct PageChoice<'a> {
     pub language: &'a str,
     /// Also the pages in other states than the usual one.
     pub states: bool,
@@ -159,7 +159,7 @@ pub fn read_pages(
     list_folder: &Path,
     list: &ObjectList,
     mut store: Store,
-    wanted: &Wanted,
+    wanted: &PageChoice,
 ) -> Result<ThemePages, Problem> {
     let mut shared = read_theme(theme_root, list_folder, list, Store::empty())?;
     let editor_texts = read_editor_texts(theme_root)?;

@@ -20,7 +20,7 @@ use crate::core::engine::store::sample::sample_store;
 use crate::core::error::Error;
 use crate::core::message::print_message;
 use crate::core::objects::list::ObjectList;
-use crate::core::page;
+use crate::core::page::PageChoice;
 use crate::core::page::Role;
 use crate::core::page::read_pages;
 use crate::core::project;
@@ -133,7 +133,7 @@ fn render_theme(
     let mut not_used = Vec::new();
     for language in &languages.rendered {
         let is_first = runs.is_empty();
-        let wanted = page::Wanted {
+        let wanted = PageChoice {
             language,
             states: is_first,
             skips_unchanged: true,

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use super::{ThemePages, Wanted, read_pages};
+use super::{PageChoice, ThemePages, read_pages};
 use crate::core::engine::Rendered;
 use crate::core::engine::store::sample::sample_store;
 use crate::core::engine::tests::{engine, temporary_folder};
@@ -56,7 +56,7 @@ pub fn read(name: &str, files: &[(&str, &str)]) -> ThemePages {
     let store = sample_store(&list).unwrap();
     let theme = write_theme(name, files);
     let language = default_language(&theme).map_err(|problem| problem.message);
-    let wanted = Wanted {
+    let wanted = PageChoice {
         language: &language.unwrap().unwrap_or("en".to_string()),
         states: true,
         skips_unchanged: true,

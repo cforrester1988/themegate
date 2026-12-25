@@ -25,11 +25,7 @@ impl Store {
     /// no other one: nothing says what each address is in a second language, and in a shop with
     /// a single language they're all known.
     pub fn set_language(&mut self, language: &str) {
-        let shop = self.globals.get("shop");
-        let published = shop.and_then(|shop| shop.get("published_locales"));
-        let published = published.and_then(Value::as_array);
-        let mut published = published.into_iter().flatten();
-        let listed = published.find(|locale| locale["iso_code"] == language);
+        let listed = self.published_locale(language);
         let is_main = listed.is_some_and(|locale| locale["primary"] == true);
         let locale = match listed {
             Some(locale) if is_main => locale.clone(),
@@ -42,6 +38,12 @@ impl Store {
             self.set("localization", "available_languages", &only);
             self.set("shop", "published_locales", &only);
         }
+    }
+
+    fn published_locale(&self, language: &str) -> Option<&Value> {
+        let locales = self.globals.get("shop")?.get("published_locales")?;
+        let mut locales = locales.as_array()?.iter();
+        locales.find(|locale| locale["iso_code"] == language)
     }
 
     /// Takes over what the theme's own files say about the shop's languages.

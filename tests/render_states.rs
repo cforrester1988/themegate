@@ -222,7 +222,9 @@ fn a_theme_adds_objects_and_changes_those_of_the_sample_store() {
 fn a_mistake_in_a_themes_data_ends_the_run_with_its_line() {
     let data = "{\n\"product\": {\n\"linen-shirt\": { \"titel\": \"Shirt\" },\n\
         \"new\": { \"collections\": [{ \"$handle\": \"sale\" }] }\n},\n\
-        \"globals\": { \"product\": {}, \"shop\": {}, \"theme\": 5 }\n}";
+        \"globals\": { \"product\": {}, \"shop\": {}, \"theme\": 5,\n\
+        \"current_page\": 2, \"cart\": null },\n\
+        \"collection\": { \"summer\": null }\n}";
     let other = r#"{ "product": { "new": {} } }"#;
     let files = [
         ("tests/store/a.json", data),
@@ -243,6 +245,9 @@ fn a_mistake_in_a_themes_data_ends_the_run_with_its_line() {
         "tests/store/a.json:4: the data has no `collection/sale`",
         "tests/store/a.json:6: `product` can't be set for all pages.",
         "tests/store/a.json:6: this has to be an object of the type `theme`, not a number",
+        "tests/store/a.json:7: `current_page` can't be set for all pages.",
+        "tests/store/a.json:7: `cart` is there in every shop, so it can't be null",
+        "tests/store/a.json:8: the collection `summer` has to be an object, not null",
         "tests/store/b.json:1: there is another product `new`",
     ] {
         assert!(message.contains(line), "{message}");
@@ -307,4 +312,48 @@ fn a_section_that_only_one_state_has_is_rendered_there() {
     ];
     let expected = expected.map(|(line, place)| (line, place.to_string()));
     assert_eq!(found("render-only-in-state", &theme, &[]), expected);
+}
+
+/// Lists these languages, with the first as the main one.
+fn data_with_languages(codes: &[&str]) -> String {
+    let locales = codes.iter().map(|code| {
+        let is_main = *code == codes[0];
+        json!({ "iso_code": code, "primary": is_main })
+    });
+    let locales: Vec<Value> = locales.collect();
+    json!({ "globals": { "shop": { "published_locales": locales } } }).to_string()
+}
+
+#[test]
+fn a_region_uses_the_texts_of_its_language_and_a_theme_without_texts_needs_none() {
+    let data = data_with_languages(&["en", "fr-CA"]);
+    let template = "{% layout 'theme' %}{% layout none %}\
+        {{ 'button' | t }}";
+    let name = "render-region";
+    let files = [
+        ("templates/search.liquid", template),
+        ("locales/en.default.json", r#"{ "button": "Buy" }"#),
+        ("locales/fr.json", r#"{ "button": "Acheter" }"#),
+        ("tests/store/shop.json", data.as_str()),
+    ];
+    let theme_with_texts = theme(name, &files);
+    let (folder, report) = html_of(name, &theme_with_texts);
+    assert_eq!(report["rendered"]["languages"], json!(["en", "fr-CA"]));
+    // It's the same in every state and language, so it's told once.
+    let left_out = "the layout of templates/search.liquid, because more than one `layout` tag ran";
+    assert_eq!(report["rendered"]["leftOut"], json!({ left_out: 1 }));
+    let page = folder.join("languages/fr-CA/templates/search.liquid/template.html");
+    assert_eq!(fs::read_to_string(page).unwrap(), "Acheter");
+    let french = render_report(name, &theme_with_texts, &["--language", "fr-CA"]).1;
+    assert_eq!(french["finished"], true, "{french}");
+
+    let name = "render-without-texts";
+    let data = data_with_languages(&["en"]);
+    let files = [
+        ("templates/search.liquid", "{{ search.terms }}"),
+        ("tests/store/shop.json", data.as_str()),
+    ];
+    let (_, report) = html_of(name, &theme(name, &files));
+    assert_eq!(report["rendered"]["languages"], json!(["en"]));
+    assert_eq!(report["rendered"]["leftOut"], json!({}));
 }

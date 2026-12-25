@@ -81,6 +81,11 @@ fn handle_in(id: &str) -> &str {
 /// Makes a copy an object of its own. `id` is the new one, such as `product/linen-shirt`.
 pub fn rename(copy: &mut Value, old_handle: &str, id: &str) {
     let handle = handle_in(id);
+    // The address of a variant ends with its ID, as in `?variant=1018`.
+    let old_number = copy["id"]
+        .as_u64()
+        .map(|number| format!("variant={number}"));
+    let number = format!("variant={}", id_for(id));
     for (property, value) in copy.as_object_mut().into_iter().flatten() {
         match property.as_str() {
             "handle" => *value = json!(handle),
@@ -88,7 +93,10 @@ pub fn rename(copy: &mut Value, old_handle: &str, id: &str) {
             "id" => *value = json!(id_for(id)),
             // An address ends with the handle, and that of an image with its file name.
             "url" | "src" => {
-                let new = value.as_str().map(|text| text.replace(old_handle, handle));
+                let new = value.as_str().map(|text| match &old_number {
+                    Some(old) if text.ends_with(old) => text.replace(old, &number),
+                    _ => text.replace(old_handle, handle),
+                });
                 *value = new.map_or(Value::Null, Value::from);
             }
             _ => {}

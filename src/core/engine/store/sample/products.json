@@ -236,7 +236,10 @@
       "price_max": 2600,
       "available": false,
       "images": [{"$handle": "cotton-scarf-1.jpg"}],
-      "media": [{"$handle": "cotton-scarf-1.jpg", "$type": "image"}],
+      "media": [
+        {"$handle": "cotton-scarf-1.jpg", "$type": "image"},
+        {"$handle": "cotton-scarf-video", "$type": "video"}
+      ],
       "featured_image": {"$handle": "cotton-scarf-1.jpg"},
       "featured_media": {"$handle": "cotton-scarf-1.jpg", "$type": "image"},
       "options_with_values": [

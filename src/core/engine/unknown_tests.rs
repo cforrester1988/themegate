@@ -599,9 +599,13 @@ fn an_object_can_be_a_changed_copy_of_another() {
                 "variants": [{ "$handle": "small" }]
             },
             "sold-out-shirt": { "$handle": "shirt", "available": false },
-            "sold-out-hat": { "$handle": "sold-out-shirt", "title": "Hat" }
+            "sold-out-hat": { "$handle": "sold-out-shirt", "title": "Hat" },
+            "tent": { "variants": [{ "$handle": "large" }] }
         },
-        "variant": { "small": { "title": "Small" } },
+        "variant": {
+            "small": { "title": "Small", "id": 18, "url": "/products/shirt?variant=18" },
+            "large": { "$handle": "small", "title": "Large" }
+        },
         "globals": {
             "collection": { "products": [
                 { "$handle": "shirt", "variants": [{ "$handle": "small", "title": "S" }] }
@@ -613,14 +617,20 @@ fn an_object_can_be_a_changed_copy_of_another() {
     let text = format!(
         "{{% assign hat = all_products['sold-out-hat'] %}}{}\n\
          {{% assign shirt = collection.products[0] %}}{}\n\
-         {{% if hat != product and shirt == product %}}right{{% endif %}}",
+         {{% if hat != product and shirt == product %}}right{{% endif %}}\n\
+         {{% assign tent = all_products['tent'].variants[0] %}}{{{{ tent.id }}}} {{{{ tent.url }}}}",
         line.replace("p.", "hat."),
         line.replace("p.", "shirt.")
     );
     let rendered = render(&[("sections/a.liquid", &text)], data);
     let expected = "Hat sold-out-hat /products/sold-out-hat false Small\n\
                     Shirt shirt /products/shirt true S\n";
-    assert_eq!(rendered.text, format!("{expected}right"));
+    // The address has the ID of the copy.
+    let (before, tent) = rendered.text.rsplit_once('\n').unwrap();
+    assert_eq!(before, format!("{expected}right"));
+    let (id, address) = tent.split_once(' ').unwrap();
+    assert_ne!(id, "18");
+    assert_eq!(address, format!("/products/shirt?variant={id}"));
 
     let data = r#"{ "product": {
         "a": { "$handle": "b" },

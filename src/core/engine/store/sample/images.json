@@ -276,6 +276,34 @@
       "presentation": {"focal_point": {"x": 50, "y": 50}}
     }
   },
+  "video": {
+    "cotton-scarf-video": {
+      "id": 1130,
+      "aspect_ratio": 1.779,
+      "duration": 12400,
+      "alt": "Cotton scarf being folded",
+      "media_type": "video",
+      "position": 2,
+      "preview_image": {
+        "src": "files/cotton-scarf-video.jpg",
+        "width": 1920,
+        "height": 1080,
+        "aspect_ratio": 1.7777777777777777,
+        "alt": "Cotton scarf being folded",
+        "id": null,
+        "presentation": null
+      },
+      "sources": [
+        {
+          "format": "mp4",
+          "mime_type": "video/mp4",
+          "width": 1920,
+          "height": 1080,
+          "url": "//sample-shop.example/cdn/shop/videos/c/vp/cotton-scarf/cotton-scarf.HD-1080p-7.2Mbps.mp4?v=0"
+        }
+      ]
+    }
+  },
   "external_video": {
     "linen-shirt-video": {
       "id": 1040,
