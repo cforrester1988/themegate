@@ -53,8 +53,13 @@ impl Watching {
 
     /// Doesn't wait for one.
     pub fn result_until_now(&self) -> Option<Value> {
-        let line = self.lines.try_recv().ok()?;
+        let line = self.line_until_now()?;
         Some(serde_json::from_str(&line).unwrap())
+    }
+
+    /// Doesn't wait for one either.
+    pub fn line_until_now(&self) -> Option<String> {
+        self.lines.try_recv().ok()
     }
 }
 

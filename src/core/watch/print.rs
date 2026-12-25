@@ -30,7 +30,7 @@ pub struct Printer {
     style: Style,
     /// Whether the line for the beginning is printed and the one for the end isn't yet.
     has_begun: bool,
-    /// The messages of the last run that had any.
+    /// The messages of the last result.
     last_messages: String,
 }
 
@@ -87,7 +87,9 @@ impl Printer {
         }
     }
 
+    /// The result with `files-keep-changing` can come when no run has begun.
     fn end_run(&mut self, text: String) -> io::Result<()> {
+        self.begin_run()?;
         self.has_begun = false;
         print(&(text + END))
     }
@@ -96,8 +98,8 @@ impl Printer {
         let is_known = messages == self.last_messages;
         if !messages.is_empty() && !(only_if_new && is_known) {
             print_message(messages.trim_end());
-            self.last_messages = messages.to_string();
         }
+        self.last_messages = messages.to_string();
     }
 }
 

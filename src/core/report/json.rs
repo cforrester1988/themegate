@@ -67,7 +67,7 @@ fn report_json(report: &Report) -> Value {
             "warnings": report.count(Severity::Warning),
             "infos": report.count(Severity::Info),
             "filesChecked": report.files.len(),
-            "baselined": report.baselined,
+            "baselined": report.accepted.len(),
             "staleBaseline": report.stale_baseline(),
         },
     });

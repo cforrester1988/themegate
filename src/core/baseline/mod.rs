@@ -23,11 +23,10 @@ impl Baseline {
         }
     }
 
-    /// Moves the accepted findings out of the report and returns them. When there are
-    /// more of a kind than were accepted, all of them stay: nothing tells which is new.
-    pub fn leave_out_accepted(&self, report: &mut Report) -> Vec<Finding> {
+    /// Takes the accepted findings out of the report's list and puts them in one of their own.
+    /// When there are more of a kind than were accepted, all of them stay: nothing tells which is new.
+    pub fn leave_out_accepted(&self, report: &mut Report) {
         let found = count_alike(&report.findings);
-        let mut left_out = Vec::new();
         for mut finding in mem::take(&mut report.findings) {
             let fingerprint = Fingerprint::of(&finding);
             let accepted = count_of(&self.accepted, &fingerprint);
@@ -37,12 +36,10 @@ impl Baseline {
                 finding.ambiguous = true;
                 report.findings.push(finding);
             } else {
-                left_out.push(finding);
+                report.accepted.push(finding);
             }
         }
-        report.baselined = left_out.len();
         report.not_found = count_missing(&self.accepted, &found);
-        left_out
     }
 
     /// Accepts what either of the two does.

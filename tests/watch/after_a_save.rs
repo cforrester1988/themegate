@@ -8,11 +8,14 @@ use std::time::{Duration, Instant};
 
 use crate::common::small_themes::{folder, theme};
 use crate::common::{command_for, gate_check, run};
-use crate::watching::{SlowList, Watching, changed, delete, fresh_result, save, without_watch};
+use crate::watching::{
+    SlowList, Watching, changed, delete, fresh_result, save, watch_command, without_watch,
+};
 use serde_json::{Value, json};
 
 const JSON: [&str; 2] = ["--format", "json"];
 const PAGE: &str = "templates/page.liquid";
+const HALF: &str = "templates/half.liquid";
 
 /// The messages of the new or fixed findings, or nothing when they aren't known.
 fn messages(result: &Value, which: &str) -> Option<Vec<String>> {
@@ -227,6 +230,125 @@ fn findings_that_were_only_hidden_are_neither_new_nor_fixed() {
     }
 }
 
+/// The half tag stays, so what's fixed isn't known. But the page can be read, and there the
+/// mistake is really gone.
+#[test]
+fn a_mistake_made_again_beside_a_half_tag_is_new_again() {
+    let theme = theme("watch-again", &[(PAGE, "{{ one }}\n{{ two }}\n")]);
+    let watching = Watching::start("watch-again", &theme, &JSON);
+    watching.next_result();
+    let one = || Some(vec![unknown_object("one")]);
+
+    for (file, text, new, fixed) in [
+        (HALF, "{% if ", None, None),
+        (PAGE, "{{ two }}\n", Some(vec![]), None),
+        (PAGE, "{{ one }}\n{{ two }}\n", one(), None),
+        (PAGE, "{{ two }}\n", Some(vec![]), None),
+        // Nothing can be checked here, so this says nothing about the page.
+        (".theme-check.yml", "ignore: [\n", Some(vec![]), None),
+        (PAGE, "{{ two }}\n{{ three }}\n", Some(vec![]), None),
+        (
+            ".theme-check.yml",
+            "{}\n",
+            Some(vec![unknown_object("three")]),
+            None,
+        ),
+        (HALF, "", Some(vec![]), one()),
+    ] {
+        save(&theme, file, text);
+        let result = watching.next_result();
+        if new.is_some() {
+            assert_eq!(messages(&result, "new"), new, "{file}: {text}");
+        }
+        let fixed_now = messages(&result, "fixed").map(|mut fixed| {
+            fixed.retain(|message| message.starts_with("Unknown object"));
+            fixed
+        });
+        assert_eq!(fixed_now, fixed, "{file}: {text}");
+    }
+}
+
+#[test]
+fn accepted_findings_leave_without_a_word() {
+    const BASELINE: &str = ".themegate-baseline.json";
+    let theme = theme("watch-accept", &[(PAGE, "{{ one }}\n")]);
+    let mut accept = command_for("watch-accept", &["baseline", "write"], &theme);
+    assert_eq!(run(&mut accept).code, Some(0));
+    let accepted = fs::read_to_string(theme.join(BASELINE)).unwrap();
+    delete(&theme, BASELINE);
+    let watching = Watching::start("watch-accept", &theme, &JSON);
+    assert_eq!(watching.next_result()["summary"]["warnings"], 1);
+
+    save(&theme, BASELINE, &accepted);
+    let result = watching.next_result();
+    assert_eq!(result["summary"]["baselined"], 1);
+    assert_eq!(messages(&result, "fixed"), Some(vec![]));
+
+    // Half of it lists the accepted finding again, but that's neither new nor fixed later.
+    save(&theme, PAGE, "{{ one }}\n{{ two }}\n");
+    let new = Some(vec![unknown_object("two")]);
+    assert_eq!(messages(&watching.next_result(), "new"), new);
+    save(&theme, BASELINE, &accepted[..accepted.len() / 2]);
+    let half = watching.next_result();
+    assert_eq!(half["problems"][0]["code"], "bad-baseline");
+    assert_eq!(half["summary"]["warnings"], 2);
+    assert_eq!(messages(&half, "new"), Some(vec![]));
+    assert_eq!(messages(&half, "fixed"), None);
+    save(&theme, BASELINE, &accepted);
+    let whole = watching.next_result();
+    assert_eq!(messages(&whole, "new"), Some(vec![]));
+    assert_eq!(messages(&whole, "fixed"), Some(vec![]));
+}
+
+/// The first file leads gate to the second, so it's read from now on too.
+#[test]
+fn a_file_that_comes_with_the_one_that_leads_to_it_is_named() {
+    let files = [("shopify.app.toml", ""), ("extensions/a.txt", "")];
+    let app = folder("watch-extension", &files);
+    let watching = Watching::start("watch-extension", &app, &JSON);
+    watching.next_result();
+
+    let new = folder("watch-extension-new", &[]);
+    fs::write(new.join("shopify.extension.toml"), "type = \"theme\"\n").unwrap();
+    fs::create_dir(new.join("blocks")).unwrap();
+    fs::write(new.join("blocks/star.liquid"), "{{ nothing }}").unwrap();
+    fs::rename(new, app.join("extensions/new")).unwrap();
+    let result = watching.next_result();
+    assert_eq!(result["summary"]["warnings"], 1);
+    let files = changed(&result);
+    for file in ["shopify.extension.toml", "blocks/star.liquid"] {
+        let file = format!("extensions/new/{file}");
+        assert!(files.contains(&file.as_str()), "{file}: {files:?}");
+    }
+}
+
+/// The paths are those of the findings in the same result.
+#[test]
+fn a_new_root_counts_for_the_names_too() {
+    let theme = theme("watch-root", &[]);
+    let watching = Watching::start("watch-root", &theme, &JSON);
+    watching.next_result();
+    save(&theme, ".theme-check.yml", "root: ./dist\n");
+    let result = watching.next_result();
+    assert_eq!(changed(&result), ["../.theme-check.yml"]);
+}
+
+#[test]
+fn an_app_without_its_last_extension_has_nothing_to_check() {
+    let files = [
+        ("shopify.app.toml", ""),
+        ("extensions/a/shopify.extension.toml", "type = \"theme\"\n"),
+        ("extensions/a/blocks/star.liquid", "a"),
+    ];
+    let app = folder("watch-last", &files);
+    let watching = Watching::start("watch-last", &app, &[]);
+    watching.lines_until("Checked");
+    delete(&app, "extensions/a");
+    let lines = watching.lines_until("Checked");
+    let nothing = "Nothing to check: this app has no theme app extension.";
+    assert_eq!(lines[lines.len() - 2], nothing);
+}
+
 /// The example under "With --watch".
 fn documented_text() -> String {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/output.md");
@@ -266,21 +388,15 @@ fn an_editor_gets_every_finding_and_problem_between_two_lines() {
         let lines = watching.lines_until("Run ends");
         assert_eq!(lines[0], "Run begins");
         assert_eq!(lines[1], finding);
-        assert_eq!(
-            lines[lines.len() - 2],
-            "Checked 4 files: 0 errors, 1 warning, 0 infos"
-        );
-        save(&theme, "snippets/a.liquid", "{{ 'a' }}");
-        delete(&theme, "snippets/a.liquid");
+        let total = "Checked 4 files: 0 errors, 1 warning, 0 infos";
+        assert_eq!(lines[lines.len() - 2], total);
         save(&theme, PAGE, "{{ one }}\n");
     }
+    // For the save at the end of the loop.
+    watching.lines_until("Run ends");
 
     save(&theme, ".theme-check.yml", "ignore: [\n");
-    let mut lines = watching.lines_until("Run ends");
-    if lines[1] == finding {
-        // The third run of the loop, when it was done before this save.
-        lines = watching.lines_until("Run ends");
-    }
+    let lines = watching.lines_until("Run ends");
     assert!(
         lines[1].starts_with(".:1:1: error[bad-config]: The config "),
         "{lines:?}"
@@ -288,6 +404,58 @@ fn an_editor_gets_every_finding_and_problem_between_two_lines() {
     assert_eq!(lines.len(), 4, "{lines:?}");
     let not_finished = "This run isn't finished, so there can be more to find.";
     assert_eq!(lines[2], not_finished);
+}
+
+#[test]
+fn every_end_for_an_editor_has_a_beginning() {
+    let theme = theme("watch-pairs", &[]);
+    let watching = Watching::start("watch-pairs", &theme, &["--list-all"]);
+    watching.lines_until("Run ends");
+
+    let start = Instant::now();
+    let mut lines = Vec::new();
+    while !lines
+        .iter()
+        .any(|line: &String| line.contains("files-keep-changing"))
+    {
+        save(&theme, PAGE, "a");
+        thread::sleep(Duration::from_millis(50));
+        lines.extend(watching.line_until_now());
+        assert!(start.elapsed() < Duration::from_secs(90));
+    }
+    lines.extend(watching.lines_until("Run ends"));
+    lines.extend(watching.lines_until("Run ends"));
+    let marks: Vec<&str> = lines
+        .iter()
+        .map(String::as_str)
+        .filter(|line| line.starts_with("Run "))
+        .collect();
+    for pair in marks.chunks(2) {
+        assert_eq!(pair, ["Run begins", "Run ends"], "{lines:?}");
+    }
+}
+
+#[test]
+fn a_warning_that_comes_back_is_shown_again() {
+    const CONFIG: &str = ".theme-check.yml";
+    let theme = theme("watch-warning", &[(CONFIG, "require: ./a.js\n")]);
+    let messages = theme.with_extension("messages");
+    let mut command = watch_command("watch-warning", &theme, &JSON);
+    command.stderr(fs::File::create(&messages).unwrap());
+    let watching = Watching::start_command(command);
+    watching.next_result();
+    // Not after each save, but once it was gone.
+    for (config, times) in [
+        ("require: ./b.js\n", 1),
+        ("{}\n", 1),
+        ("require: ./a.js\n", 2),
+    ] {
+        save(&theme, CONFIG, config);
+        watching.next_result();
+        let messages = fs::read_to_string(&messages).unwrap();
+        let warning = "loads custom checks with `require`";
+        assert_eq!(messages.matches(warning).count(), times, "{config}");
+    }
 }
 
 /// Breaks the theme in one way and repairs it. Both have to give what a fresh run gives.

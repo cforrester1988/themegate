@@ -134,8 +134,8 @@ pub struct Report {
     /// Whether Shopify could be asked for the newest object list. Otherwise a copy that this
     /// computer has was used, or none.
     pub has_newest_list: bool,
-    /// How many findings were left out because the baseline accepts them.
-    pub baselined: usize,
+    /// The findings that were left out because the baseline accepts them.
+    pub accepted: Vec<Finding>,
     /// How many findings the baseline accepts that weren't found.
     pub not_found: usize,
     /// The files that Shopify's parser can't get through, which can be why findings

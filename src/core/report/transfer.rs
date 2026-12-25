@@ -70,6 +70,7 @@ impl SentReport {
 fn places_in(report: &mut Report) -> Vec<&mut Place> {
     let findings = report.findings.iter_mut();
     let mut places: Vec<&mut Place> = findings.map(|finding| &mut finding.place).collect();
+    places.extend(report.accepted.iter_mut().map(|finding| &mut finding.place));
     for coverage in &mut report.coverage {
         places.extend(&mut coverage.unread_code);
     }

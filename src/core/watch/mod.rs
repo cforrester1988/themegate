@@ -28,8 +28,8 @@ pub use print::Style;
 pub struct Outcome {
     /// Or the problem that kept anything from being looked at.
     pub result: Result<Report, Problem>,
-    /// Whether a file can't be parsed. It hides findings in itself and in files that use it.
-    pub has_broken_files: bool,
+    /// The files that can't be parsed. They hide findings in themselves and in files that use them.
+    pub broken_files: Vec<String>,
     /// For standard error.
     pub messages: String,
 }
@@ -81,8 +81,7 @@ fn print_outcome(
         *known = Some(Known::new(&report.findings));
         return printer.print_first(&report, &messages);
     };
-    let saw_everything = report.is_finished() && !outcome.has_broken_files;
-    let difference = known.compare(&report.findings, saw_everything);
+    let difference = known.compare(&report, &outcome.broken_files, &changed);
     let since_last = SinceLast {
         changed,
         new: Some(difference.new),

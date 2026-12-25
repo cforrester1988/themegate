@@ -169,8 +169,8 @@ fn check_folder(folder: &Path, kind: FolderKind) -> Result<Report, Problem> {
 
 /// Also tells what the user can't see from the findings that are left.
 fn apply_baseline(baseline: &Baseline, report: &mut Report) {
-    let left_out = baseline.leave_out_accepted(report);
-    for finding in left_out {
+    baseline.leave_out_accepted(report);
+    for finding in &report.accepted {
         if SYNTAX_RULES.contains(&finding.check.as_str()) {
             name_unread_code(&finding.place, &mut report.coverage);
         }

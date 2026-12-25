@@ -41,21 +41,21 @@ const BETWEEN_QUESTIONS: Duration = Duration::from_millis(50);
 #[derive(Serialize, Deserialize)]
 struct Answer {
     result: Result<SentReport, Problem>,
-    has_broken_files: bool,
+    broken_files: Vec<String>,
 }
 
 /// The side of the program. Its messages go to standard error as usual.
 pub fn answer(path: &Path, uses_baseline: bool) -> Result<String, serde_json::Error> {
     end_with_starter();
     let result = check_and_leave_out_accepted(path, uses_baseline);
-    let mut has_broken_files = false;
+    let mut broken_files = Vec::new();
     if let Ok(report) = &result {
         print_messages(report);
-        has_broken_files = !find_broken_files(&report.theme_root, &report.files).is_empty();
+        broken_files = find_broken_files(&report.theme_root, &report.files);
     }
     serde_json::to_string(&Answer {
         result: result.map(SentReport::new),
-        has_broken_files,
+        broken_files,
     })
 }
 
@@ -97,7 +97,7 @@ impl Checks {
         self.has_list |= result.as_ref().is_ok_and(|report| report.has_newest_list);
         Some(Outcome {
             result,
-            has_broken_files: answer.has_broken_files,
+            broken_files: answer.broken_files,
             messages,
         })
     }
@@ -187,7 +187,7 @@ fn no_answer(reason: &str, messages: String) -> Outcome {
     );
     Outcome {
         result: Err(Problem::new(ProblemCode::Crashed, message)),
-        has_broken_files: false,
+        broken_files: Vec::new(),
         messages,
     }
 }
